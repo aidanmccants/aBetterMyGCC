@@ -76,6 +76,7 @@
     else if(key==='--x-speed')property='transition-duration';
     else if(key==='--x-ease')property='transition-timing-function';
     else if(key==='--x-art-rendering')property='image-rendering';
+    else if(key==='--x-header-art-position-narrow')property='background-position';
     if(!CSS.supports(property,value))throw new Error('Unsupported '+property+' value for '+key);
     if(['--x-search-bg','--x-search-hover-bg'].includes(key) && !/^#[0-9a-f]{6}$/i.test(value))throw new Error('Search backgrounds must use opaque #RRGGBB colors.');
     theme[mode][key]=value;
@@ -100,11 +101,13 @@
   stamp=nextStamp;
   for(const key of applied)root.style.removeProperty(key);
   applied=new Set();
-  if(!ownUI && settings.enabled===false){delete root.dataset.gccxTheme;delete root.dataset.gccxMotion;root.removeAttribute('data-gccx-animated-art');root.style.removeProperty('color-scheme');return;}
+  if(!ownUI && settings.enabled===false){delete root.dataset.gccxTheme;delete root.dataset.gccxMotion;root.removeAttribute('data-gccx-animated-art');root.removeAttribute('data-gccx-page-snow');root.style.removeProperty('color-scheme');return;}
   // Tokens a pack leaves out inherit the baked-in GCC theme.
   const values={...baked[mode],...result.theme[mode]};
   const hasAnimation=/^url\("data:image\/gif;base64,/.test(values['--x-header-art']||'');
   root.toggleAttribute('data-gccx-animated-art',hasAnimation);
+  // Falling page snow is drawn only for themes that set it (see theme.css).
+  root.toggleAttribute('data-gccx-page-snow',values['--x-page-snow-near-art']!=='none'||values['--x-page-snow-far-art']!=='none');
   root.dataset.gccxMotion=allowMotion?'animated':'static';
   if(hasAnimation && !allowMotion)values['--x-header-art']=values['--x-header-still-art']||'none';
   for(const [key,value]of Object.entries(values))if(keys.has(key)){root.style.setProperty(key,value);applied.add(key);}

@@ -51,7 +51,10 @@
     "--x-search-hover-bg": "#680000",
     "--x-search-ink": "#ffffff",
     "--x-search-border": "#d98282",
-    "--x-header-still-art": "none"
+    "--x-header-still-art": "none",
+    "--x-page-snow-near-art": "none",
+    "--x-page-snow-far-art": "none",
+    "--x-header-art-position-narrow": "left center"
   },
   "dark": {
     "--x-bg": "#161618",
@@ -100,6 +103,9 @@
     "--x-search-hover-bg": "#490000",
     "--x-search-ink": "#ffffff",
     "--x-search-border": "#d98282",
-    "--x-header-still-art": "none"
+    "--x-header-still-art": "none",
+    "--x-page-snow-near-art": "none",
+    "--x-page-snow-far-art": "none",
+    "--x-header-art-position-narrow": "left center"
   }
 }
