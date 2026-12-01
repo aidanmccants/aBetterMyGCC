@@ -163,6 +163,16 @@ jobs:
           fi
           echo "version=$manifest" >> "$GITHUB_OUTPUT"
 
+      - name: Tagged code supports Firefox
+        if: env.FIREFOX == 'true'
+        run: |
+          # Versions tagged before the Firefox build existed can't be built for Firefox:
+          # their pack.js has no --firefox and their background worker needs importScripts.
+          if ! grep -q 'firefoxManifest' scripts/pack.js || ! grep -q "typeof importScripts === 'function'" src/background.js; then
+            echo "::error::$TAG was made before Firefox support, so it can't be built for Firefox. Release a new version (bump patch, browsers firefox or both) instead."
+            exit 1
+          fi
+
       # ---- Chrome ----
       - name: Build Chrome zip
         if: env.CHROME == 'true'

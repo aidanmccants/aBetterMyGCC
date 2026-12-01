@@ -120,6 +120,8 @@ module.exports = { pack, packFiles, zipName, hasZip, manifestVersion, firefoxMan
 
 if (require.main === module) {
   try {
+    const unknown = process.argv.slice(2).filter((a) => !['--list', '--firefox'].includes(a));
+    if (unknown.length) throw new Error(`unknown option ${unknown.join(', ')} (use --list and/or --firefox)`);
     const version = manifestVersion();
     const target = process.argv.includes('--firefox') ? 'firefox' : 'chrome';
     if (process.argv.includes('--list')) {
