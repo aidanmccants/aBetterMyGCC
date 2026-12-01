@@ -55,7 +55,7 @@
   function sync() { controls.forEach((c) => c._sync()); }
 
   const FEATURES = () => [
-    ['Your day on My Info', 'Classes with rooms and professors, chapel credits, account balance, degree progress, and what’s for dinner at Hicks and MAP. Home keeps campus news and events.'],
+    ['Your day on My Info', 'Classes with rooms and professors, chapel credits, degree progress, and what’s for dinner at Hicks and MAP. Home keeps campus news and events.'],
     ['Course planner on Add/Drop', 'Save sections, see conflicts on a week calendar, then register for everything at once. Export as text or CSV.'],
     ['Search', `Press ${isMac ? '⌘ K' : 'Ctrl K'} on any page to jump anywhere.`],
     ['Term dropdowns', 'They start at the current term and are color-coded by season.'],

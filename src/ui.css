@@ -159,16 +159,9 @@ html.gccx .ux-muted { color: var(--x-muted); }
 
 /* ---------- states: loading, nothing to show, could not load, showing a saved copy ---------- */
 html.gccx .ux-state { color: var(--x-muted); font-size: var(--x-fs-small); line-height: 1.45; padding: var(--x-s1) 0; }
-html.gccx .ux-state[data-kind="loading"] { display: grid; gap: var(--x-s2); color: transparent; user-select: none; }
-html.gccx .ux-state[data-kind="loading"]::before, html.gccx .ux-state[data-kind="loading"]::after {
-  content: ""; height: 12px; border-radius: 6px; background: var(--x-ground-muted); animation: ux-pulse 1.4s ease-in-out infinite;
-}
-html.gccx .ux-state[data-kind="loading"]::after { width: 60%; }
 html.gccx .ux-state[data-kind="error"] { color: var(--x-ink); padding: var(--x-s2) var(--x-s3); border-radius: var(--x-radius-control); background: var(--x-bad-soft); }
 html.gccx .ux-state[data-kind="stale"] { font-size: var(--x-fs-micro); margin-top: var(--x-s2) !important; }
-@keyframes ux-pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
-  html.gccx .ux-state[data-kind="loading"]::before, html.gccx .ux-state[data-kind="loading"]::after { animation: none; }
   html.gccx a.ux-stat:hover { transform: none; }
 }
 
