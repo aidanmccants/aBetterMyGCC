@@ -40,6 +40,19 @@
         { title: 'My plan stays how you left it', desc: 'Leave My plan open or closed and it stays that way as you move between pages.' },
       ],
     },
+    '1.2.2': {
+      sub: 'Home, My Info and Academics got another round of polish.',
+      features: [
+        { title: 'Your day at a glance', desc: 'My Info opens with your next class, dining, chapel and library, with everything else sorted below.' },
+        { title: 'A calmer Home', desc: 'See what’s still happening on campus today, then announcements and a week calendar that marks what’s next.' },
+        { title: 'Academics with room to breathe', desc: 'Degree progress, advisor and major sit in tiles, and your course calendar gets the full width.' },
+      ],
+      fixes: [
+        { title: 'No more gray loading blocks', desc: 'Pages stay put until the next one is ready, and nothing loads just because you hovered over a link.' },
+        { title: 'My plan remembers, even in a new tab', desc: 'Leave My plan open or closed and it stays that way.' },
+        { title: 'Tidier cards and buttons', desc: 'Cards line up, buttons are easier to read in dark mode, and missing pictures no longer leave a blank card.' },
+      ],
+    },
   };
   const SECTIONS = [['features', 'New'], ['fixes', 'Fixed']];
 
