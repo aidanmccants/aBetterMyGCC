@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "A Better myGCC – Unofficial myGCC Upgrade",
+  "name": "A Better myGCC – myGCC Upgrade",
   "short_name": "aBetterMyGCC",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Unofficial upgrade for Grove City College's myGCC: Today dashboard, course planner, register-all, dark mode, AI. Not affiliated.",
   "icons": {
     "16": "icons/16.png",
@@ -58,13 +58,23 @@
         "src/forums.css",
         "src/quicklinks.css",
         "src/home-portlets.css",
-        "src/feedback.css"
+        "src/weekcal.css",
+        "src/home.css",
+        "src/feedback.css",
+        "src/academics.css",
+        "src/myinfo.css",
+        "src/advsearch.css",
+        "src/searchnote.css"
       ],
       "js": [
         "src/theme-engine/default-theme.js",
         "src/theme-engine/runtime.js",
         "src/loading.js",
         "src/lib.js",
+        "src/machines.js",
+        "src/weekcal.js",
+        "src/campusfeed.js",
+        "src/searchnote.js",
         "src/terms.js",
         "src/facilities.js",
         "src/content.js",
@@ -73,11 +83,14 @@
         "src/signedout.js",
         "src/onboarding.js",
         "src/whatsnew.js",
+        "src/academics.js",
+        "src/myinfo.js",
         "src/contrast.js",
         "src/links.js",
         "src/community.js",
         "src/forums.js",
         "src/home-portlets.js",
+        "src/home.js",
         "src/feedback.js"
       ],
       "run_at": "document_start"
@@ -87,7 +100,18 @@
         "https://custom.gcc.edu/gcc_misc/chapel.aspx*"
       ],
       "js": [
+        "src/lib.js",
         "src/chapel.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://custom.gcc.edu/gcc_misc/*"
+      ],
+      "js": [
+        "src/framefit.js"
       ],
       "all_frames": true,
       "run_at": "document_idle"

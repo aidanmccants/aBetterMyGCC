@@ -6,6 +6,10 @@
    waive 47a: .page-title-bar is JICS's own page header, not re-drawn chrome.
    waive 39a: inputs also get the global 2px :focus-visible outline below; the border tint on :focus is additive. */
 
+/* Off-switch safety net: anything the extension inserted (every gccx- id) disappears the moment
+   the extension is switched off, even if a script has no live teardown for it yet. */
+html:not(.gccx) [id^="gccx-"] { display: none !important; }
+
 /* aBetterMyGCC theme. Everything is scoped to html.gccx so the extension can be
    switched off from the popup without reloading styles.
    Palette: Grove City College brand (gcc.edu): crimson #a60000, red #cc0000, hover #990000,
@@ -69,6 +73,10 @@ html.gccx #sitemasthead img[src*="logo" i], html.gccx #sitemasthead .logo img { 
   html.gccx #sitemasthead #logo-heading a { display: block; height: 31px; top: 0 !important; margin: 0 !important; }
   html.gccx #sitemasthead #logo-heading img { max-height: 31px !important; }
 }
+/* phones: themes can shift the header art so its main subject sits between the logo and the buttons */
+@media (max-width: 480px) {
+  html.gccx #sitemasthead { background-position: var(--x-header-art-position-narrow, left center) !important; }
+}
 html.gccx nav.top-nav-bar {
   top: 56px !important;
   background: var(--x-nav-bg, var(--x-surface)) !important;
@@ -93,11 +101,12 @@ html.gccx #main-nav > li.selected > a { color: var(--x-ink) !important; border-b
 html.gccx #mainCrumbs {
   background: transparent !important;
   border: 0 !important;
-  font-size: 13px;
-  color: var(--x-faint);
+  font-size: 14px;
+  color: var(--x-muted);
 }
 html.gccx #mainCrumbs a { color: var(--x-muted) !important; text-decoration: none; }
-html.gccx #mainCrumbs .breadcrumbs-title { color: var(--x-faint) !important; font-weight: 500 !important; }
+html.gccx #mainCrumbs a:hover { color: var(--x-ink) !important; text-decoration: underline; text-underline-offset: 3px; }
+html.gccx #mainCrumbs .breadcrumbs-title { color: var(--x-muted) !important; font-weight: 500 !important; }
 html.gccx #sideBar .sidebar-link-title a, html.gccx #thisContext .sidebar-link-title a { color: var(--x-accent) !important; text-decoration: none !important; }
 
 /* ---------- layout ---------- */
@@ -189,12 +198,23 @@ html.gccx .portlet {
   margin-bottom: 24px !important;
   overflow: visible;
 }
+/* One 20px gutter between stacked cards and between side-by-side columns (Academics sub-pages, course pages, any portlet grid).
+   Outer column padding stays 5px so card edges still line up with the page title; only the inner side of each column gets 10px. */
+html.gccx .portlet-column > .portlet { margin-top: 0 !important; margin-bottom: 20px !important; }
+@media (min-width: 992px) {
+  html.gccx .portlet-grid > .row > .portlet-column:not(:last-child) { padding-right: 10px; }
+  html.gccx .portlet-grid > .row > .portlet-column:not(:first-child) { padding-left: 10px; }
+}
 /* wide tables scroll inside their portlet instead of being cut off at its edge or pushing the page sideways */
 html.gccx .portlet div:not([class*="fc-"]):not([class*="ui-datepicker"]):has(> table) { overflow-x: auto; max-width: 100%; }
 html.gccx .portlet .wysiwygtext { overflow-x: auto; max-width: 100%; overflow-wrap: break-word; }
 /* tables pasted from Word carry fixed point widths; let them shrink to the column first */
 html.gccx .portlet .wysiwygtext table { width: auto !important; max-width: 100%; height: auto !important; }
 html.gccx .portlet .wysiwygtext img { max-width: 100%; height: auto; }
+/* dark theme: authors paste text with fixed black / white-highlight / dark-blue inline colours; keep it readable on the dark card */
+html.gccx.gccx-dark .portlet .wysiwygtext [style*="background"] { background-color: transparent !important; }
+html.gccx.gccx-dark .portlet .wysiwygtext [style*="color"] { filter: brightness(1.6); }
+html.gccx.gccx-dark .portlet .wysiwygtext :is([style*="color: rgb(0, 0, 0)"], [style*="color:#000"], [style*="color: #000"], [style*="color: black"], [style*="color:black"]) { color: var(--x-ink) !important; filter: none; }
 html.gccx .portlet .pSection > iframe { max-width: 100%; }
 html.gccx .portlet-header-bar {
   background: transparent !important;
@@ -434,8 +454,11 @@ html.gccx.gccx-dark iframe { color-scheme: light; }
 #gccx-dash .x-hello { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 4px 0 20px; }
 #gccx-dash .x-hello h2 { font-size: 36px !important; margin: 0 !important; font-weight: 650; letter-spacing: -0.025em; }
 #gccx-dash .x-date { color: var(--x-muted); font-size: 16px; }
-#gccx-dash .x-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; }
-@media (max-width: 1000px) { #gccx-dash .x-grid { grid-template-columns: 1fr; } }
+#gccx-dash { container-type: inline-size; container-name: gccxdash; }
+#gccx-dash .x-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+@container gccxdash (max-width: 760px) { #gccx-dash .x-grid { grid-template-columns: minmax(0, 1fr); } } /* same point as the portal cards below (myinfo.css) */
+#gccx-dash .x-col { display: grid; gap: 20px; min-width: 0; align-content: start; }
+#gccx-dash .x-col > * { margin-top: 0 !important; }
 #gccx-dash .x-card {
   background: var(--x-surface);
   border: 1px solid var(--x-rule);
@@ -451,6 +474,7 @@ html.gccx.gccx-dark iframe { color-scheme: light; }
 #gccx-dash .x-card h3 a.x-aside:hover { color: var(--x-accent); }
 #gccx-dash .x-muted { color: var(--x-muted); }
 #gccx-dash .x-empty { color: var(--x-muted); font-style: italic; margin: 4px 0 0; }
+#gccx-dash .x-stale { color: var(--x-muted); font-size: 13px; line-height: 1.4; margin: 8px 0 0; } /* "Couldn't refresh · showing info from 2 h ago" */
 
 /* today timeline */
 #gccx-dash .x-class { display: grid; grid-template-columns: 92px 1fr auto; gap: 14px; padding: 12px 0; border-top: 1px solid var(--x-rule); align-items: baseline; }
@@ -479,7 +503,9 @@ html.gccx.gccx-dark iframe { color-scheme: light; }
 #gccx-dash .x-warn { color: var(--x-accent); }
 #gccx-dash .x-bar { height: 4px; border-radius: 2px; background: var(--x-rule); margin-top: 8px; overflow: hidden; }
 #gccx-dash .x-bar > i { display: block; height: 100%; background: var(--x-accent); border-radius: 2px; }
-#gccx-dash .x-reqs { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14.5px; color: var(--x-muted); columns: 2; column-gap: 18px; }
+#gccx-dash .x-glance { container-type: inline-size; container-name: gccxglance; }
+#gccx-dash .x-reqs { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14.5px; color: var(--x-muted); columns: 1; column-gap: 18px; }
+@container gccxglance (min-width: 440px) { #gccx-dash .x-reqs { columns: 2; } }
 #gccx-dash .x-reqs li { break-inside: avoid; padding: 1px 0; }
 #gccx-dash .x-reqs li.is-met { color: var(--x-faint); text-decoration: line-through; text-decoration-color: var(--x-rule-strong); }
 
@@ -531,24 +557,103 @@ html.gccx #siteNavBar_searchBox_SearchButton { visibility: hidden; }
 #gccx-palette li.is-active a { background: var(--x-accent-soft); }
 #gccx-palette .x-hint { padding: 8px 20px 10px; color: var(--x-faint); font-size: 13px; border-top: 1px solid var(--x-rule); }
 
+html.gccx { --gccx-warn: #8a5300; --gccx-warn-soft: rgba(232, 152, 46, 0.16); }
+html.gccx.gccx-dark { --gccx-warn: #f0b459; --gccx-warn-soft: rgba(232, 152, 46, 0.18); }
+
 /* ---------- schedule builder (Add/Drop) ---------- */
-.gccx-save {
+html.gccx .gccx-save {
   all: unset; cursor: pointer; display: inline-block; margin: 4px 0 0 6px;
   font: 14px var(--x-sans); color: var(--x-accent);
   border: 1px solid var(--x-rule-strong); border-radius: var(--x-radius-control); padding: 2px 10px; line-height: 1.4; white-space: nowrap;
 }
-.gccx-save:hover { border-color: var(--x-accent); }
-.gccx-save:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
-.gccx-save[aria-pressed="true"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
-.gccx-save-detail { margin: 0 14px 0 0; padding: 3px 12px; }
+html.gccx .gccx-save:hover { border-color: var(--x-accent); }
+html.gccx .gccx-save:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+html.gccx .gccx-save[aria-pressed="true"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
+/* Course details action row: title left, Back / Save to plan / Add Course in one aligned, wrapping row */
+html.gccx .row:has(> .col-xs-2 > .gccx-save-detail) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+html.gccx .row:has(> .col-xs-2 > .gccx-save-detail)::before,
+html.gccx .row:has(> .col-xs-2 > .gccx-save-detail)::after { display: none; }
+html.gccx .row:has(> .col-xs-2 > .gccx-save-detail) > .col-xs-8 { flex: 1 1 240px; width: auto; float: none; padding: 0; }
+html.gccx .row:has(> .col-xs-2 > .gccx-save-detail) > .col-xs-2:empty { display: none; }
+html.gccx .row > .col-xs-2:has(> .gccx-save-detail) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; width: auto; float: none; padding: 0; margin-left: auto; }
+html.gccx .col-xs-2 > .gccx-save-detail,
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkBack"],
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkAddCourse"] {
+  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; margin: 0; padding: 0 16px; font: 600 14px/1 var(--x-sans); text-decoration: none; white-space: nowrap;
+  border: 1px solid var(--x-rule-strong); border-radius: var(--x-radius-control); background: transparent; color: var(--x-ink);
+  cursor: pointer; transition: background-color .15s, border-color .15s, color .15s;
+}
+html.gccx .col-xs-2 > .gccx-save-detail { color: var(--x-accent); }
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a img { width: 16px; height: 16px; }
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkAddCourse"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
+html.gccx .col-xs-2 > .gccx-save-detail:hover,
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkBack"]:hover { border-color: var(--x-accent); background: var(--x-accent-soft); }
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkAddCourse"]:hover { background: var(--x-accent-hover); border-color: var(--x-accent-hover); }
+html.gccx .col-xs-2 > .gccx-save-detail:active,
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a:active { transform: translateY(1px); }
+html.gccx .col-xs-2 > .gccx-save-detail[aria-pressed="true"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
+html.gccx .col-xs-2:has(> .gccx-save-detail) > a:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { html.gccx .col-xs-2 > .gccx-save-detail, html.gccx .col-xs-2:has(> .gccx-save-detail) > a { transition: none; } }
 
-.gccx-fit { font-size: 13px; margin-top: 3px; line-height: 1.3; white-space: normal; }
-.gccx-fit.is-fit { color: var(--x-ok) !important; }
-.gccx-fit.is-clash { color: var(--x-bad) !important; }
+/* Badges: fit tag and seat badge. The shape rule comes before the fit white-space rule so clash lists can wrap. */
+html.gccx .gccx-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
+html.gccx .gccx-fit, html.gccx .gccx-seat { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--x-radius-chip); font: 600 13px/1.4 var(--x-sans); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+html.gccx :is(.gccx-fit, .gccx-seat).is-ok { color: var(--x-ok) !important; background: color-mix(in srgb, var(--x-ok) 12%, transparent); }
+html.gccx :is(.gccx-fit, .gccx-seat).is-bad { color: var(--x-bad) !important; background: var(--x-bad-soft); }
+html.gccx :is(.gccx-fit, .gccx-seat).is-warn { color: var(--gccx-warn) !important; background: var(--gccx-warn-soft); }
+html.gccx :is(.gccx-fit, .gccx-seat).is-neutral { color: var(--x-muted) !important; background: var(--x-ground-muted); }
+html.gccx .gccx-fit:empty { display: none; }
+html.gccx .gccx-fit { white-space: normal; }  /* clash lists may wrap */
 
-#gccx-fit-filter { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; font: 15px var(--x-sans); color: var(--x-ink); cursor: pointer; font-weight: 400; }
-#gccx-fit-filter input { accent-color: var(--x-accent); width: 16px; height: 16px; margin: 0; }
-#gccx-fit-filter span { color: var(--x-muted); font-size: 14px; }
+html.gccx #gccx-fit-filter { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; font: 15px var(--x-sans); color: var(--x-ink); cursor: pointer; font-weight: 400; }
+html.gccx #gccx-fit-filter input { accent-color: var(--x-accent); width: 16px; height: 16px; margin: 0; }
+html.gccx #gccx-fit-filter span { color: var(--x-muted); font-size: 14px; }
+
+/* Results filters row: fit filter + Open seats only */
+html.gccx #gccx-result-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 6px 0 12px; }
+html.gccx #gccx-result-filters #gccx-fit-filter { margin: 0; }
+html.gccx #gccx-open-filter { display: flex; align-items: center; gap: 8px; font: 400 15px var(--x-sans); color: var(--x-ink); cursor: pointer; }
+html.gccx #gccx-open-filter input { accent-color: var(--x-accent); width: 16px; height: 16px; margin: 0; }
+html.gccx :is(#gccx-fit-filter, #gccx-open-filter) input:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+
+/* Status and Seats columns: visually hidden, still in the DOM (Save data, screen readers) */
+html.gccx .pt_CourseSchedules .gccx-col-merged { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+
+/* Results table: names wrap between words, schedule wraps at the meeting separator, table scrolls inside its card */
+html.gccx .pt_CourseSchedules .addDropSearchResults { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+html.gccx .pt_CourseSchedules [id$="dgCourses"] td, html.gccx .pt_CourseSchedules [id$="dgCourses"] th { overflow-wrap: normal; word-break: normal; }
+html.gccx .pt_CourseSchedules .gccx-col-fac { min-width: 14ch; }
+html.gccx .pt_CourseSchedules .gccx-col-sched { min-width: 22ch; white-space: normal; }
+html.gccx .pt_CourseSchedules [id$="dgCourses"] { min-width: 900px; }
+html.gccx .pt_CourseSchedules [id$="dgCourses"] .gccx-col-code { min-width: 200px; }
+html.gccx .gccx-col-code .gccx-fit { max-width: 100%; overflow-wrap: normal; }
+
+/* Results Save to plan (accent outline; filled when saved) */
+html.gccx .gccx-save.gccx-save-row { display: flex; width: max-content; margin: 8px 0 0; padding: 4px 12px; min-height: 32px; box-sizing: border-box; align-items: center; font: 600 14px/1.2 var(--x-sans); color: var(--x-accent); border: 1px solid var(--x-accent); border-radius: var(--x-radius-control); background: transparent; transition: background-color var(--x-speed) var(--x-ease), transform var(--x-speed) var(--x-ease); }
+html.gccx .gccx-save.gccx-save-row:hover { background: var(--x-accent-soft); transform: translateY(-1px); }
+html.gccx .gccx-save.gccx-save-row:active { transform: none; }
+html.gccx .gccx-save.gccx-save-row[aria-pressed="true"] { background: var(--x-accent); color: var(--x-accent-ink); }
+html.gccx .gccx-save.gccx-save-row[aria-pressed="true"]:hover { background: var(--x-accent-hover); border-color: var(--x-accent-hover); }
+
+/* Add course label (plain text, ink, never accent) */
+html.gccx .pt_CourseSchedules td:has(> .gccx-addlbl) { white-space: nowrap; }
+html.gccx .gccx-addlbl { display: inline; margin: 0 0 0 6px; font: 400 14px/1.4 var(--x-sans); color: var(--x-ink); cursor: pointer; text-decoration: none; }
+html.gccx .gccx-addlbl:hover { color: var(--x-ink); text-decoration: underline; text-underline-offset: 2px; }
+html.gccx .pt_CourseSchedules td:has(> .gccx-addlbl) input[type="checkbox"] { accent-color: var(--x-ink); width: 16px; height: 16px; vertical-align: middle; }
+html.gccx .pt_CourseSchedules td:has(> .gccx-addlbl) input[type="checkbox"]:focus-visible { outline: 2px solid var(--x-ink); outline-offset: 2px; }
+
+/* Search form: More filters disclosure, pinned Search row */
+html.gccx #gccx-more-filters { margin: 8px 0 12px; padding: 0; border: 0; }
+html.gccx #gccx-more-filters > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; font: 600 14px var(--x-sans); color: var(--x-ink); list-style: none; border-radius: var(--x-radius-control); }
+html.gccx #gccx-more-filters > summary::-webkit-details-marker { display: none; }
+html.gccx #gccx-more-filters > summary::before { content: ""; width: 10px; height: 10px; background: currentColor; clip-path: polygon(25% 10%, 80% 50%, 25% 90%); transition: transform var(--x-speed) var(--x-ease); }
+html.gccx #gccx-more-filters[open] > summary::before { transform: rotate(90deg); }
+html.gccx #gccx-more-filters > summary:hover { text-decoration: underline; text-underline-offset: 2px; }
+html.gccx #gccx-more-filters > summary:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+html.gccx #gccx-more-filters[open] { background: var(--x-ground-muted); border-radius: var(--x-radius-control); padding: 4px 12px 12px; }
+html.gccx .gccx-search-actions { position: sticky; bottom: 0; z-index: 2; background: var(--x-surface); padding-block: 12px; margin-top: 4px; border-top: 1px solid var(--x-rule); }
+@media (prefers-reduced-motion: reduce) { html.gccx #gccx-more-filters > summary::before { transition: none; } }
 
 #gccx-plan-toggle {
   all: unset; cursor: pointer; position: fixed; z-index: 1040; right: 20px; bottom: 20px;
@@ -559,9 +664,9 @@ html.gccx #siteNavBar_searchBox_SearchButton { visibility: hidden; }
 #gccx-plan-toggle:hover { background: var(--x-accent-hover); transform: translateY(-1px); }
 #gccx-plan-toggle:active { transform: none; }
 #gccx-plan-toggle:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 3px; }
-html.gccx-plan-open #gccx-plan-toggle { display: none; }
-html.gccx-plan-open body { margin-right: 380px !important; }
-html.gccx-plan-open #gccx-search-btn { right: 540px; }
+html.gccx.gccx-plan-open #gccx-plan-toggle { display: none; }
+html.gccx.gccx-plan-open body { margin-right: 380px !important; }
+html.gccx.gccx-plan-open #gccx-search-btn { right: 540px; }
 
 #gccx-plan {
   position: fixed; z-index: 1035; top: 0; right: 0; bottom: 0; width: 380px; overflow-y: auto;
@@ -605,6 +710,7 @@ html.gccx-plan-open #gccx-search-btn { right: 540px; }
 #gccx-plan .x-title { font-size: 16px; }
 #gccx-plan .x-sub { color: var(--x-muted); font-size: 14px; }
 #gccx-plan .x-conflict { color: var(--x-bad); font-size: 14px; margin-top: 2px; }
+#gccx-plan .x-ai-did { margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--x-muted); } /* what an interrupted AI run had already changed */
 #gccx-plan .x-export { display: flex; gap: 16px; margin: -6px 0 14px; }
 #gccx-plan .x-total { color: var(--x-muted); font-size: 14px; border-top: 1px solid var(--x-rule); padding-top: 10px; margin: 0 0 14px; }
 
@@ -625,7 +731,22 @@ html.gccx-plan-open #gccx-search-btn { right: 540px; }
 #gccx-plan .x-job li { display: flex; justify-content: space-between; font-size: 14.5px; padding: 3px 0; }
 #gccx-plan .x-ok { color: var(--x-ok); }
 #gccx-plan .x-bad { color: var(--x-bad); }
-@media (max-width: 1100px) { html.gccx-plan-open body { margin-right: 0 !important; } html.gccx-plan-open #gccx-search-btn { right: 160px; } #gccx-plan { box-shadow: var(--x-shadow-pop); } }
+
+/* Plan drawer: planning line, export row, outline Copy / Remove buttons, hint copy */
+html.gccx #gccx-plan .x-planning { margin: 4px 0 4px; font-size: 15px; color: var(--x-muted); }
+html.gccx #gccx-plan .x-planning b { color: var(--x-ink); font-weight: 600; }
+html.gccx #gccx-plan .x-line { align-items: center; }
+@media (max-width: 480px) { html.gccx #gccx-plan .x-line { flex-wrap: wrap; } }
+html.gccx #gccx-plan .x-line .x-remove { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; font-size: 14px; color: var(--x-muted); text-decoration: none; border: 1px solid var(--x-rule-strong); border-radius: var(--x-radius-control); transition: border-color var(--x-speed) var(--x-ease), color var(--x-speed) var(--x-ease); }
+html.gccx #gccx-plan .x-line .x-remove:hover:not(:disabled) { border-color: var(--x-accent); color: var(--x-ink); }
+html.gccx #gccx-plan .x-line .x-remove:active:not(:disabled) { transform: translateY(1px); }
+html.gccx #gccx-plan .x-line .x-remove:disabled { color: var(--x-faint); background: var(--x-ground-muted); border-color: var(--x-rule); }
+html.gccx #gccx-plan .x-export { flex-wrap: wrap; gap: 8px 16px; }
+html.gccx #gccx-plan .x-export .x-link { min-height: 32px; display: inline-flex; align-items: center; }
+html.gccx #gccx-plan .x-hint { margin: 6px 0 2px; font-size: 14px; color: var(--x-muted); }
+html.gccx #gccx-plan .x-ref-help { margin: 8px 0 12px; }
+@media (prefers-reduced-motion: reduce) { html.gccx #gccx-plan .x-line .x-remove { transition: none; transform: none; } }
+@media (max-width: 1100px) { html.gccx.gccx-plan-open body { margin-right: 0 !important; } html.gccx.gccx-plan-open #gccx-search-btn { right: 160px; } #gccx-plan { box-shadow: var(--x-shadow-pop); } }
 @media (max-width: 480px) { #gccx-plan { width: 100%; } }
 
 /* ---------- term dropdowns: color by season ---------- */
@@ -654,16 +775,16 @@ html.gccx select.gccx-term-select { font-weight: 600 !important; border-color: c
 #gccx-plan .x-ai-log li { padding: 2px 0; }
 #gccx-plan .x-ai-log li.x-bad { color: var(--x-accent); }
 #gccx-plan .x-ai-summary { margin-top: 12px; padding: 10px 12px; background: var(--x-bg); border-radius: var(--x-radius-control); font-size: 14.5px; line-height: 1.5; }
-.gccx-ai-btn {
+html.gccx .gccx-ai-btn {
   all: unset; cursor: pointer; display: inline-block; box-sizing: border-box;
   font: 600 14px var(--x-sans) !important; color: var(--x-accent) !important;
   border: 1px solid var(--x-accent); border-radius: var(--x-radius-control); padding: 6px 12px; line-height: 1.3; white-space: nowrap;
   transition: background-color var(--x-speed) var(--x-ease), color var(--x-speed) var(--x-ease);
 }
-.gccx-ai-btn:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
-.gccx-ai-btn:hover { background: var(--x-accent); color: var(--x-accent-ink) !important; }
-.gccx-ai-btn.is-head { float: right; margin: -2px 40px 0 12px; max-width: calc(100% - 52px); }
-.gccx-ai-btn.is-inline { margin-left: 10px; vertical-align: middle; }
+html.gccx .gccx-ai-btn:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+html.gccx .gccx-ai-btn:hover { background: var(--x-accent); color: var(--x-accent-ink) !important; }
+html.gccx .gccx-ai-btn.is-head { float: right; margin: -2px 40px 0 12px; max-width: calc(100% - 52px); }
+html.gccx .gccx-ai-btn.is-inline { margin-left: 10px; vertical-align: middle; }
 
 /* ---------- Add/Drop tabs and forms: real spacing ---------- */
 /* tabs */
@@ -751,33 +872,39 @@ html.gccx .pt_CourseSchedules .tabbox > .row > .col-xs-12:only-child { white-spa
 /* "Reference Number" column headings repeat what the numbered boxes say */
 html.gccx .pt_CourseSchedules [id$="tabRef_Panel2"] { display: none !important; }
 
-/* ===================== command center hero + registration card ===================== */
-#gccx-dash .x-hero {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  background: var(--x-surface);
-  border: 1px solid var(--x-rule);
-  border-radius: var(--x-radius);
-  box-shadow: var(--x-shadow);
-  margin: 0 0 20px;
+/* ---------- Add/Drop results header: aligned filter row ---------- */
+html.gccx .pt_CourseSchedules .addDropSearchResults > h4 { margin: 0 0 16px; padding: 0; text-indent: 0; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 20px; padding: 0;
 }
-#gccx-dash .x-hero-stat { display: block; min-width: 0; padding: 24px 28px 22px; color: var(--x-ink); text-decoration: none; }
-#gccx-dash .x-hero-stat + .x-hero-stat { border-left: 1px solid var(--x-rule); }
-#gccx-dash .x-hero-num { display: block; font-family: var(--x-display); font-size: 30px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; color: var(--x-ink); font-variant-numeric: lining-nums tabular-nums; }
-#gccx-dash .x-hero-num small { font-size: 16px; font-weight: 400; color: var(--x-muted); }
-#gccx-dash .x-hero-label { display: block; margin-top: 6px; font-size: 14px; color: var(--x-muted); }
-#gccx-dash a.x-hero-stat:hover .x-hero-num { color: var(--x-accent); }
-@media (max-width: 760px) {
-  #gccx-dash .x-hero { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #gccx-dash .x-hero-stat + .x-hero-stat { border-left: 0; }
-  #gccx-dash .x-hero-stat:nth-child(even) { border-left: 1px solid var(--x-rule); }
-  #gccx-dash .x-hero-stat:nth-child(n + 3) { border-top: 1px solid var(--x-rule); }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"])::before,
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"])::after { display: none; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > br { display: none; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div { float: none; width: auto; padding: 0; margin: 0; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> a[id$="glbSearchAgain"]),
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> .hint) { flex: 1 1 100%; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> select) { display: flex; flex-direction: column; gap: 6px; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) label { margin: 0 !important; font-size: 13px; color: var(--x-muted); line-height: 1.2; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) select { height: 40px; min-width: 200px; max-width: 100%; margin: 0; box-sizing: border-box; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) input[type="submit"] { height: 40px; padding: 0 20px !important; margin: 0; box-sizing: border-box; }
+html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"] {
+  display: inline-flex; align-items: center; min-height: 32px; font-size: 13px; font-weight: 600; color: var(--x-muted); text-decoration: none; border-radius: var(--x-radius-control);
+  transition: color var(--x-speed) var(--x-ease);
+}
+html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]::before { content: "\2190"; margin-right: 6px; }
+html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]:hover { color: var(--x-accent-hover); text-decoration: underline; }
+html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]:active { color: var(--x-accent); }
+html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]:focus-visible { outline: 2px solid var(--x-ink); outline-offset: 2px; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) .hint { margin: 0; padding: 0; background: none; border: 0; font-size: 13px; color: var(--x-muted); line-height: 1.4; }
+@media (max-width: 520px) {
+  html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> select) { flex: 1 1 100%; }
+  html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) select { width: 100%; }
 }
 
+/* ===================== command center hero + registration card ===================== */
 #gccx-dash .x-reg { background: var(--x-accent-soft); border-color: transparent; }
 #gccx-dash .x-reg h3 { margin: 0 0 6px !important; }
-#gccx-dash .x-reg p { margin: 0 0 14px; color: var(--x-ink); font-size: 15.5px; line-height: 1.5; }
+#gccx-dash .x-reg p { max-width: 68ch; margin: 0 0 14px; color: var(--x-ink); font-size: 15.5px; line-height: 1.5; }
 #gccx-dash .x-reg-btn { display: inline-block; padding: 9px 16px; border-radius: var(--x-radius-control); font-size: 15px; font-weight: 600; line-height: 1.2; text-decoration: none; background: var(--x-accent); color: var(--x-accent-ink); }
 #gccx-dash .x-reg-btn:hover { background: var(--x-accent-hover); color: var(--x-accent-ink); }
 
@@ -801,7 +928,7 @@ html.gccx .pt_StudentSchedule .groupedGrid :is(td:last-child, td:nth-last-child(
 html.gccx .pt_StudentSchedule .groupedGrid td:nth-last-child(3) { min-width: 8.6em; } /* Meets: keep "2:00 PM - 3:15" on one line */
 
 /* ---------- nothing truncated with an ellipsis: JICS cuts event and course names at 200px ---------- */
-html.gccx .portlet :is(.truncateShort, .truncateMedium, .truncateLong, .truncate) {
+html.gccx:not(.gccx-stock-page) .portlet :is(.truncateShort, .truncateMedium, .truncateLong, .truncate) {
   display: inline !important;
   white-space: normal !important;
   overflow: visible !important;
@@ -809,7 +936,7 @@ html.gccx .portlet :is(.truncateShort, .truncateMedium, .truncateLong, .truncate
   max-width: none !important;
   width: auto !important;
 }
-html.gccx .portlet .calendar-list-view a { overflow-wrap: anywhere; }
+html.gccx:not(.gccx-stock-page) .portlet .calendar-list-view a { overflow-wrap: anywhere; }
 /* link-list "cards" (Student Life, Financial) are a fixed 300px tall and hide long descriptions */
 html.gccx .portlet .sortable-list .card.item { height: auto !important; min-height: 0 !important; overflow: visible !important; }
 html.gccx .portlet .sortable-list .card.item .wysiwygtext { max-height: none !important; overflow: visible !important; }
@@ -833,8 +960,7 @@ html.gccx .footer-container { overflow-x: clip; }
 
 /* GPA privacy: press-and-hold reveal with a filling ring */
 html.gccx .x-gpa-locked { cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
-html.gccx .x-hero-num:has(.x-gpa-mask),
-#gccx-dash .x-hero-num:has(.x-gpa-mask) { position: relative; display: inline-grid; justify-items: start; }
+html.gccx .x-gpa-val { position: relative; display: inline-grid; justify-items: start; }
 html.gccx .x-gpa-mask, html.gccx .x-gpa-real { grid-area: 1 / 1; transition: opacity .35s ease, filter .35s ease, transform .35s cubic-bezier(.2,.9,.3,1.3); }
 html.gccx .x-gpa-locked .x-gpa-real { opacity: 0; filter: blur(8px); transform: scale(.85); }
 html.gccx .x-gpa-locked .x-gpa-mask { opacity: .55; letter-spacing: .08em; filter: blur(1.5px); }
@@ -883,7 +1009,7 @@ html.gccx .portlet .pSection { padding-inline: 6px; }
 #gccx-dash .x-bld-count { font-size: 13px; font-weight: 500; color: var(--x-muted); margin-left: 6px; }
 #gccx-dash .x-bld-hint { margin: 8px 0 0; font-size: 13px; color: var(--x-muted); }
 #gccx-dash .x-bld :is(a, summary):focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; border-radius: 2px; }
-#gccx-dash .x-bld-note { margin: 12px 0 0; font-size: 13px; color: var(--x-muted); }
+#gccx-dash .x-bld-note { max-width: 72ch; margin: 12px 0 0; font-size: 13px; color: var(--x-muted); }
 
 #gccx-dash .x-bld-more { margin-top: 16px; }
 #gccx-dash .x-bld-more summary { cursor: pointer; color: var(--x-accent); padding-block: 6px; }
@@ -909,3 +1035,72 @@ html.gccx #gccx-search-btn:focus-visible { outline: 2px solid currentColor !impo
 @media (prefers-reduced-motion: reduce) {
   html.gccx[data-gccx-animated-art] #sitemasthead { background-image: var(--x-header-still-art, none) !important; }
 }
+
+/* Falling page snow: two tiles drift down behind the page content. Only themes that set
+   --x-page-snow-near-art or --x-page-snow-far-art get it (runtime.js sets data-gccx-page-snow),
+   and only when theme animation is on and the OS does not ask for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html.gccx[data-gccx-page-snow][data-gccx-motion="animated"] body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--x-page-snow-near-art, none), var(--x-page-snow-far-art, none);
+    background-size: 192px 192px, 96px 96px;
+    background-repeat: repeat;
+    image-rendering: var(--x-art-rendering, auto);
+    animation: gccx-page-snow 9.6s linear infinite;
+  }
+}
+@keyframes gccx-page-snow {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 192px, 0 96px; }
+}
+
+/* Readable measure for portal-authored rich text (news posts, announcements). */
+html.gccx .wysiwygtext p { max-width: 75ch; }
+
+
+/* ===================== My Info dashboard: campus cards + academic progress ===================== */
+#gccx-dash .x-list { list-style: none; margin: 0; padding: 0; }
+#gccx-dash .x-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--x-rule); }
+#gccx-dash .x-list li:first-child { border-top: 0; padding-top: 0; }
+#gccx-dash .x-list a { color: var(--x-ink); text-decoration: none; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; min-width: 0; }
+#gccx-dash .x-list a:hover { color: var(--x-accent); text-decoration: underline; text-underline-offset: 3px; }
+#gccx-dash .x-list a:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; border-radius: 2px; }
+#gccx-dash .x-quiet { color: var(--x-muted); font-size: 13.5px; }
+#gccx-dash .x-forums li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+#gccx-dash .x-forums .x-forum, #gccx-dash .x-forums .x-forum a { font-size: 13.5px; color: var(--x-muted); font-weight: 600; }
+#gccx-dash .x-forums .x-post { font-size: 15.5px; color: var(--x-ink); text-decoration: none; overflow-wrap: anywhere; }
+#gccx-dash .x-events { overflow: hidden; }
+#gccx-dash .x-card h3 a.x-aside:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; border-radius: 2px; }
+
+#gccx-dash .x-progress-wrap { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--x-rule); }
+#gccx-dash .x-progress > summary, #gccx-dash a.x-progress-link {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; box-sizing: border-box;
+  border: 1px solid var(--x-rule-strong, var(--x-rule)); border-radius: var(--x-radius-control); background: var(--x-surface); color: var(--x-ink);
+  font: 600 15px var(--x-sans); cursor: pointer; list-style: none; text-decoration: none; transition: background .15s, border-color .15s;
+}
+#gccx-dash .x-progress > summary::-webkit-details-marker { display: none; }
+#gccx-dash .x-progress > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .15s; }
+#gccx-dash .x-progress[open] > summary::after { transform: rotate(-135deg) translate(-2px, 0); }
+#gccx-dash .x-progress > summary:hover, #gccx-dash a.x-progress-link:hover { background: var(--x-accent-soft); border-color: var(--x-accent); }
+#gccx-dash .x-progress > summary:active, #gccx-dash a.x-progress-link:active { background: var(--x-accent-soft); transform: translateY(1px); }
+#gccx-dash .x-progress > summary:focus-visible, #gccx-dash a.x-progress-link:focus-visible, #gccx-dash a.x-prog-link:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+#gccx-dash .x-prog { margin: 10px 0 0; }
+#gccx-dash .x-prog-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--x-rule); }
+#gccx-dash .x-prog-row:first-child { border-top: 0; }
+#gccx-dash .x-prog dt { font-size: 15px; color: var(--x-ink); }
+#gccx-dash .x-prog dd { margin: 0; font: 650 18px var(--x-display); font-variant-numeric: lining-nums tabular-nums; text-align: right; }
+#gccx-dash .x-prog dd small { font-size: 14px; font-weight: 400; color: var(--x-muted); }
+#gccx-dash .x-gpa-stat { display: inline-block; }
+#gccx-dash .x-prog-link { display: inline-block; margin-top: 6px; font-size: 14.5px; font-weight: 600; color: var(--x-accent); text-decoration: none; }
+#gccx-dash .x-prog-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  #gccx-dash .x-progress > summary, #gccx-dash a.x-progress-link, #gccx-dash .x-progress > summary::after { transition: none; }
+}
+
+/* Sidebar link icons: room for the icon so long labels never run under it */
+html.gccx #sideBar a.anchor-contains-icon { padding-right: 30px !important; }
+html.gccx #sideBar a.anchor-contains-icon > .sidebar-icon-link { right: 8px !important; left: auto !important; top: 50% !important; transform: translateY(-50%); margin: 0 !important; }

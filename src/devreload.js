@@ -3,13 +3,15 @@
 // While a myGCC tab is open, it re-reads the extension's own files every 1.5s.
 // When any of them changes it reloads the extension, then the myGCC tabs.
 (function () {
+  // Off switch: set to true to bring auto-reload back, then reload the extension once.
+  const AUTO_RELOAD = false;
   const FILES = [
     'manifest.json', 'themes/index.json', 'themes/gcc/theme.json', 'themes/autumn-pixels/theme.json', 'src/theme-engine/default-theme.js', 'src/theme-engine/runtime.js', 'src/theme-engine/settings.js', 'src/theme-engine/loader.js', 'src/theme-engine/tokens.css', 'src/theme-engine/fonts.css', 'src/facilities.js', 'src/theme-engine/shell.css',
-    'src/lib.js', 'src/terms.js', 'src/content.js', 'src/builder.js', 'src/contrast.js',
+    'src/lib.js', 'src/machines.js', 'src/weekcal.js', 'src/weekcal.css', 'src/campusfeed.js', 'src/home.js', 'src/home.css', 'src/terms.js', 'src/content.js', 'src/builder.js', 'src/contrast.js',
     'src/onboarding.js', 'src/degree.js', 'src/signedout.js', 'src/theme.css', 'src/chapel.js',
     'src/signedout.css', 'src/onboarding.css', 'src/builder-split.css', 'src/degree.css', 'src/search.css',
     'src/background.js', 'src/ai.js', 'src/devreload.js',
-    'src/links.js', 'src/community.js', 'src/community.css', 'src/forums.js', 'src/forums.css', 'src/quicklinks.css', 'src/home-portlets.js', 'src/home-portlets.css', 'src/whatsnew.js', 'src/whatsnew.css', 'src/feedback.js', 'src/feedback.css', 'src/loading.js', 'src/loading.css',
+    'src/links.js', 'src/community.js', 'src/community.css', 'src/forums.js', 'src/forums.css', 'src/quicklinks.css', 'src/home-portlets.js', 'src/home-portlets.css', 'src/whatsnew.js', 'src/whatsnew.css', 'src/feedback.js', 'src/feedback.css', 'src/academics.js', 'src/academics.css', 'src/myinfo.js', 'src/myinfo.css', 'src/advsearch.css','src/searchnote.js', 'src/searchnote.css', 'src/framefit.js', 'src/loading.js', 'src/loading.css',
     'logs/log.html', 'logs/log.js', 'logs/log.css', 'options/options.html', 'options/options.js', 'options/options.css',
     'popup/popup.html', 'popup/popup.js', 'popup/popup.css',
     'demo/index.html', 'demo/chapel.html', 'demo/server.js', 'demo/shim.js', 'demo/demo.css',
@@ -38,7 +40,7 @@
     if (last === null) { last = now; return; }
     if (now !== last) {
       clearInterval(timer);
-      await chrome.storage.local.set({ devReloadTabs: Date.now() });
+      await GCCX.handoff.put('local', 'devReloadTabs', true, 30000); // read after the reload, below
       chrome.runtime.reload();
     }
   }
@@ -50,12 +52,11 @@
   }
 
   chrome.management.getSelf((me) => {
-    isDev = me && me.installType === 'development';
+    isDev = AUTO_RELOAD && !!me && me.installType === 'development';
     if (!isDev) return;
     // After a dev reload, refresh any open myGCC tabs so new content scripts load.
-    chrome.storage.local.get('devReloadTabs', ({ devReloadTabs }) => {
-      if (!devReloadTabs || Date.now() - devReloadTabs > 30000) return;
-      chrome.storage.local.remove('devReloadTabs');
+    GCCX.handoff.take('local', 'devReloadTabs').then((pending) => {
+      if (!pending) return;
       chrome.tabs.query({ url: ['https://my.gcc.edu/*'] }, (tabs) => tabs.forEach((t) => chrome.tabs.reload(t.id)));
     });
     start();

@@ -7,7 +7,8 @@
 (function () {
   'use strict';
   const X = window.GCCX;
-  if (!X) return;
+  if (!X || !X.machines) return;
+  const M = X.machines; // state tables (machines.js)
 
   const $ = (sel, el = document) => el.querySelector(sel);
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -19,9 +20,34 @@
   };
   const MAIN_URL = '/ICS/Academics/Home.jnz?portlet=AddDrop_Courses';
 
+  // ---------------- live on/off ----------------
+  // `on` is true only between build() and teardown(). `gen` changes on every build and
+  // teardown, so async work started in one "on" period can tell it is stale after an await.
+  let on = false;
+  let gen = 0;
+  const alive = (g) => on && g === gen;
+  const undos = [];          // per-feature undo functions, run in reverse by teardown()
+  const timers = new Set();  // pending setTimeout ids we own
+  const rowHandlers = [];    // hover/focus listeners put on result rows
+  const hiddenOrig = new Map(); // row -> its `hidden` value before the fit filter touched it
+  const zoomOrig = new Map();   // results table -> its inline zoom before we shrank it
+  const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
+  const blog = (msg, data) => { try { X.log('warn', 'content', '[builder] ' + msg, data); } catch (e) { /* ignore */ } };
+  // run one independent feature; if it throws, log it and undo whatever it already did
+  function safe(name, fn) {
+    try {
+      const u = fn();
+      if (typeof u === 'function') undos.push(u);
+    } catch (e) {
+      blog(`${name} failed: ${(e && e.message) || e}`, { stack: e && e.stack });
+      try { sweepDom(); } catch (e2) { /* ignore */ }
+    }
+  }
+
   // Chrome ignores `javascript:__doPostBack(...)` links clicked from an extension script,
   // so do what __doPostBack does: set the two hidden fields and submit the page form.
   function postBackLink(a) {
+    if (!on) return;
     if (X.demo) return a.click(); // the demo shim routes link clicks itself
     const m = /__doPostBack\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/.exec(decodeURIComponent(a.getAttribute('href') || ''));
     const form = document.forms[0];
@@ -40,6 +66,11 @@
     if (byEnd('tbRefNum1', p)) return 'main';
     return 'other';
   }
+  // Advanced Course Search: its ddlTerm IS a search-term box (on the main screen ddlTerm is "Your Schedule")
+  function isAdvancedSearch() {
+    const p = portlet();
+    return !!(p && byEnd('ddlCourseFrom', p) && byEnd('ddlTerm', p) && !byEnd('tabSearch_ddlTermSearch', p));
+  }
   function userKey() { const u = X.parseUser(document); return u ? u.name : null; }
 
   // ---------------- plan storage (per signed-in person) ----------------
@@ -52,6 +83,46 @@
     const all = (await store.get('plans')) || {};
     all[userKey()] = items;
     await store.set('plans', all);
+  }
+
+  // ---------------- planning term (per signed-in person) ----------------
+  // chrome.storage.local.planTerm = { [user]: { value, label, ts } }; termOptions = { [user]: [{ value, label }] }
+  async function getPlanTerm() {
+    const u = userKey();
+    const all = (await store.get('planTerm')) || {};
+    return (u && all[u] && all[u].value) ? all[u] : null;
+  }
+  async function setPlanTerm(t) {
+    const u = userKey();
+    if (!u || !t || !t.value) return;
+    const all = (await store.get('planTerm')) || {};
+    if (all[u] && all[u].value === t.value) return; // unchanged: avoid a storage-change loop
+    all[u] = { value: t.value, label: t.label || '', ts: Date.now() };
+    await store.set('planTerm', all);
+  }
+  // term options of the Term box on this screen (no separator rows)
+  function termOptionsHere() {
+    const sel = byEnd('tabSearch_ddlTermSearch') || byEnd('ddlTermSearch');
+    if (!sel) return [];
+    return [...sel.options].filter((o) => o.value && !o.disabled).map((o) => ({ value: o.value, label: window.GCCX_termLabel ? window.GCCX_termLabel(o) : X.clean(o.textContent) }));
+  }
+  async function cacheTermOptions() {
+    const u = userKey(), opts = termOptionsHere();
+    if (!u || opts.length < 2) return;
+    const all = (await store.get('termOptions')) || {};
+    if (JSON.stringify(all[u]) === JSON.stringify(opts)) return;
+    all[u] = opts;
+    await store.set('termOptions', all);
+  }
+  // stored planning term, else the upcoming registration term from the cached/live term list
+  async function planTermOrDefault() {
+    const stored = await getPlanTerm();
+    if (stored) return stored;
+    const u = userKey();
+    const live = termOptionsHere();
+    const opts = live.length > 1 ? live : (((await store.get('termOptions')) || {})[u] || []);
+    const pick = window.GCCX_upcomingTerm && opts.length ? window.GCCX_upcomingTerm(opts) : null;
+    return pick ? { value: pick.value, label: pick.label } : null;
   }
 
   // ---------------- parsing ----------------
@@ -73,6 +144,7 @@
     return o ? { value: o.value, label: window.GCCX_termLabel ? window.GCCX_termLabel(o) : X.clean(o.textContent) } : null;
   }
   // The term the user last searched (kept for the details screen, which has no term box)
+  // Not a handoff: 'gccx-last-term' is a per-tab memory with no expiry (read many times, overwritten by the next search).
   function rememberTerm(t) { try { if (t && t.value) sessionStorage.setItem('gccx-last-term', JSON.stringify(t)); } catch (e) { /* ignore */ } }
   function lastTerm() { try { return JSON.parse(sessionStorage.getItem('gccx-last-term') || 'null'); } catch (e) { return null; } }
   // the term this screen is about: search term, else the Your Schedule term, else the last searched
@@ -100,12 +172,15 @@
     }
     return screenTerm();
   }
+  function resultCols(t) {
+    const head = [...t.rows[0].cells].map((c) => X.clean(c.textContent).toLowerCase());
+    const col = (n) => head.findIndex((h) => h.startsWith(n));
+    return { n: head.length, iCode: col('course code'), iName: col('name'), iFac: col('faculty'), iSeats: col('seats'), iStatus: col('status'), iSched: col('schedule'), iCred: col('credits'), iAdd: col('add') };
+  }
   function resultRows(root = document) {
     const t = byEnd('dgCourses', root);
     if (!t) return [];
-    const head = [...t.rows[0].cells].map((c) => X.clean(c.textContent).toLowerCase());
-    const col = (n) => head.findIndex((h) => h.startsWith(n));
-    const iCode = col('course code'), iName = col('name'), iFac = col('faculty'), iSeats = col('seats'), iStatus = col('status'), iSched = col('schedule'), iCred = col('credits'), iAdd = col('add');
+    const { iName, iFac, iSeats, iStatus, iSched, iCred, iAdd } = resultCols(t);
     return $$('tr', t).filter((r) => r.querySelector('a[id$="lnkCourse"]')).map((r) => ({
       row: r,
       addCell: r.cells[iAdd],
@@ -170,7 +245,7 @@
   // to the Course Search button), in addition to the plan panel.
   function addAIButtons() {
     const p = portlet();
-    if (!p) return;
+    if (!p || !on) return;
     const make = (cls) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -187,34 +262,56 @@
   async function openAI() {
     drawerOpen = true;
     await renderDrawer(true);
+    if (!on) return;
     const box = document.querySelector('#gccx-plan .x-ai');
     if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    setTimeout(() => document.getElementById('gccx-ai-input')?.focus(), 250);
+    later(() => document.getElementById('gccx-ai-input')?.focus(), 250);
   }
 
   async function decorate() {
+    const g = gen;
+    if (!on) return;
     addAIButtons();
     const sc = screen();
     const plan = await getPlan();
+    if (!alive(g)) return;
     const term = screenTerm();
     if (sc === 'results' || sc === 'main') rememberTerm(term);
+    if (sc === 'results' || sc === 'main') cacheTermOptions().catch(() => {});
+    // planTerm is written only by explicit user choices (drawer tab click, Term box change, Academics selector); never from merely viewing a screen
     const has = (code, termVal) => plan.some((p) => p.code === code && (!termVal || p.term === termVal));
     if (sc === 'results') {
       for (const r of resultRows()) {
         if (!r.row.dataset.gccxGhost) {
           r.row.dataset.gccxGhost = '1';
-          const on = () => { hoverSection = { code: r.code, schedule: r.schedule }; showGhost(hoverSection); };
+          const over = () => { hoverSection = { code: r.code, schedule: r.schedule }; showGhost(hoverSection); };
           const off = () => { hoverSection = null; clearGhost(); };
-          r.row.addEventListener('mouseenter', on);
+          const fout = (e) => { if (!r.row.contains(e.relatedTarget)) off(); };
+          r.row.addEventListener('mouseenter', over);
           r.row.addEventListener('mouseleave', off);
-          r.row.addEventListener('focusin', on);
-          r.row.addEventListener('focusout', (e) => { if (!r.row.contains(e.relatedTarget)) off(); });
+          r.row.addEventListener('focusin', over);
+          r.row.addEventListener('focusout', fout);
+          rowHandlers.push({ row: r.row, over, off, fout });
+        }
+        if (r.addCell) {
+          // name the portal's own checkbox; it is never moved or replaced
+          const cb = r.addCell.querySelector('input[type="checkbox"]');
+          if (cb && !r.addCell.querySelector('.gccx-addlbl')) {
+            if (!cb.id) blog('add label: checkbox without id');
+            else if (!r.addCell.querySelector(`label[for="${cb.id}"]`)) {
+              const lbl = document.createElement('label');
+              lbl.className = 'gccx-addlbl';
+              lbl.htmlFor = cb.id;
+              lbl.textContent = 'Add course';
+              cb.insertAdjacentElement('afterend', lbl);
+            }
+          }
         }
         if (!r.addCell || r.addCell.querySelector('.gccx-save')) continue;
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'gccx-save';
-        const sync = (saved) => { b.textContent = saved ? 'Saved' : 'Save'; b.setAttribute('aria-pressed', String(saved)); };
+        b.className = 'gccx-save gccx-save-row';
+        const sync = (saved) => { b.textContent = saved ? 'Saved to plan' : 'Save to plan'; b.setAttribute('aria-pressed', String(saved)); };
         sync(has(r.code, term && term.value));
         b.addEventListener('click', async () => {
           let items = await getPlan();
@@ -231,13 +328,16 @@
       }
       await markFit(plan, term); // after the buttons exist, so it can lock them
     }
+    if (!alive(g)) return;
     if (sc === 'details') {
       const info = detailsInfo();
       // Remember reference numbers for any planned section the user opens
       const items = await getPlan();
+      if (!alive(g)) return;
       let changed = false;
       items.forEach((p) => { if (p.code === info.code && !p.ref && info.ref && (!term || !p.term || p.term === term.value || sameLabel(p.termLabel, info.termLabel))) { p.ref = info.ref; changed = true; } });
       if (changed) await setPlan(items);
+      if (!alive(g)) return;
       const anchor = byEnd('lnkAddCourse') || byEnd('lnkBack');
       if (anchor && !$('.gccx-save-detail')) {
         const b = document.createElement('button');
@@ -273,6 +373,7 @@
         // Anything in the plan you're now registered for is done; drop it.
         const left = plan.filter((p) => !(p.term === sel.value && now.some((c) => c.code === p.code)));
         if (left.length !== plan.length) await setPlan(left);
+        if (!alive(g)) return;
         addLoadButton(sel.value, left.filter((p) => p.term === sel.value));
       }
     }
@@ -282,7 +383,7 @@
   // stops, so you can check them and press Add Course(s) yourself.
   function addLoadButton(term, items) {
     const addBtn = byEnd('tabRef_gbtnSearchRef');
-    if (!addBtn) return;
+    if (!addBtn || !on) return;
     let b = $('#gccx-load-plan');
     if (!items.length) { b && b.remove(); return; }
     if (!b) {
@@ -293,7 +394,7 @@
       addBtn.parentNode.insertBefore(b, addBtn.nextSibling);
     }
     b.textContent = `Load my plan (${items.length})`;
-    b.onclick = () => startJob(term, items, { fillOnly: true });
+    b.onclick = () => startJob(term, items, 'fill');
   }
 
   // ---------------- fit tags + filter on search results ----------------
@@ -303,66 +404,128 @@
     const planned = plan.filter((p) => p.term === termVal);
     return { known: !!reg, courses: [...registered, ...planned.filter((p) => !registered.some((r) => r.code === p.code))] };
   }
+  let seatColsLogged = false; // log the missing-columns note once per build; reset in sweepDom
   async function markFit(plan, term) {
-    if (!term) return;
+    const g = gen;
+    if (!term || !on) return;
     const sched = await scheduleFor(term.value, plan);
     const settings = (await store.get('settings')) || {};
+    if (!alive(g)) return;
     const onlyFit = !!settings.onlyFit;
+    const onlyOpen = !!settings.onlyOpen;
     const table = byEnd('dgCourses');
     const rows = resultRows();
 
-    // filter control above the results
+    // filter controls above the results, inside one flex row
     if (table && !$('#gccx-fit-filter')) {
+      let wrap = $('#gccx-result-filters');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.id = 'gccx-result-filters';
+        table.parentNode.insertBefore(wrap, table);
+      }
       const bar = document.createElement('label');
       bar.id = 'gccx-fit-filter';
       bar.innerHTML = `<input type="checkbox"> Only show sections that fit my schedule <span></span>`;
-      table.parentNode.insertBefore(bar, table);
+      wrap.appendChild(bar);
       bar.querySelector('input').addEventListener('change', async (e) => {
         const s = (await store.get('settings')) || {};
         s.onlyFit = e.target.checked;
         await store.set('settings', s);
+        if (!on) return;
         markFit(await getPlan(), currentSearchTerm());
       });
     }
     const filter = $('#gccx-fit-filter');
     if (filter) filter.querySelector('input').checked = onlyFit;
+    if (filter && !$('#gccx-open-filter')) {
+      const ob = document.createElement('label');
+      ob.id = 'gccx-open-filter';
+      ob.innerHTML = `<input type="checkbox"> Open seats only`;
+      filter.insertAdjacentElement('afterend', ob);
+      ob.querySelector('input').addEventListener('change', async (e) => {
+        const s = (await store.get('settings')) || {};
+        s.onlyOpen = e.target.checked;
+        await store.set('settings', s);
+        if (!on) return;
+        markFit(await getPlan(), currentSearchTerm());
+      });
+    }
+    const openFilter = $('#gccx-open-filter');
+    if (openFilter) openFilter.querySelector('input').checked = onlyOpen;
 
     let hidden = 0;
+    let allBadged = rows.length > 0;
     for (const r of rows) {
       const meetings = parseMeetings(r.schedule);
       const others = sched.courses.filter((c) => c.code !== r.code);
       const clashing = meetings.length ? others.filter((c) => overlaps({ meetings }, c)) : [];
       const clashes = clashing.map((c) => clashLabel(meetings, c));
       const sameCourse = others.some((c) => courseKey(c.code) === courseKey(r.code));
+      const full = isFull(r.status, r.seats);
+      const cell = r.link.closest('td');
+      let tags = cell.querySelector('.gccx-tags');
+      if (!tags) {
+        tags = document.createElement('div');
+        tags.className = 'gccx-tags';
+        cell.appendChild(tags);
+      }
+      // one badge for Status + Seats (the portal cells stay in the DOM)
+      let seat = tags.querySelector('.gccx-seat');
+      if (!seat) {
+        seat = document.createElement('span');
+        tags.insertBefore(seat, tags.firstChild);
+      }
+      const word = r.status ? X.titleCase(r.status) : full ? 'Full' : 'Open';
+      seat.textContent = `${word} ${r.seats}`.trim();
+      seat.className = 'gccx-seat ' + (full ? 'is-bad' : /^open/i.test(r.status) ? 'is-ok' : 'is-neutral');
+      seat.setAttribute('aria-label', `Status ${r.status || 'not given'}, ${seatText(r.seats)}`);
+      if (!r.seats && !r.status) allBadged = false;
+
       let tag = r.row.querySelector('.gccx-fit');
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'gccx-fit';
-        const cell = r.link.closest('td');
-        cell.appendChild(tag);
       }
+      if (tag.parentNode !== tags) tags.appendChild(tag);
       let fits = true;
       if (!meetings.length) { tag.textContent = ''; tag.className = 'gccx-fit'; }
-      else if (clashes.length) { fits = false; tag.textContent = `Conflicts with ${clashes.join(', ')}`; tag.className = 'gccx-fit is-clash'; }
-      else { tag.textContent = 'Fits your schedule'; tag.className = 'gccx-fit is-fit'; }
+      else if (clashes.length) { fits = false; tag.textContent = `Conflicts with ${clashes.join(', ')}`; tag.className = 'gccx-fit is-clash is-bad'; }
+      else if (full) { tag.textContent = 'Fits your schedule, but FULL'; tag.className = 'gccx-fit is-fit-full is-warn'; }
+      else { tag.textContent = 'Fits your schedule'; tag.className = 'gccx-fit is-fit is-ok'; }
       if (sameCourse) { tag.textContent += (tag.textContent ? '. ' : '') + 'Another section is in your schedule'; }
-      // a clashing section that isn't saved can't be saved until the clash is gone
+      // only a clash locks saving; full sections stay saveable
       const btn = r.addCell && r.addCell.querySelector('.gccx-save');
       if (btn) {
         const saved = plan.some((p) => p.code === r.code && p.term === term.value);
         const lock = clashes.length > 0 && !saved;
         btn.disabled = lock;
         btn.classList.toggle('is-locked', lock);
-        btn.textContent = lock ? 'Conflicts' : saved ? 'Saved' : 'Save';
+        btn.classList.add('gccx-save-row');
+        btn.textContent = lock ? 'Conflicts' : saved ? 'Saved to plan' : 'Save to plan';
         btn.setAttribute('aria-pressed', String(saved));
       }
       // the row plus the textbook row that follows it
       const group = [r.row];
       let n = r.row.nextElementSibling;
       while (n && !n.querySelector('a[id$="lnkCourse"]')) { group.push(n); n = n.nextElementSibling; }
-      const hide = onlyFit && !fits;
-      group.forEach((g) => (g.hidden = hide));
+      const hide = (onlyFit && !fits) || (onlyOpen && full);
+      group.forEach((n2) => { if (!hiddenOrig.has(n2)) hiddenOrig.set(n2, n2.hidden); n2.hidden = hide; });
       if (hide) hidden++;
+    }
+
+    // column classes (removed again in sweepDom): hide the merged Status/Seats cells, size Faculty/Schedule
+    if (table && rows.length) {
+      const c = resultCols(table);
+      const mark = (i, cls) => {
+        if (i < 0) return;
+        [...table.rows].forEach((tr) => { if (tr.cells.length === c.n && tr.cells[i]) tr.cells[i].classList.add(cls); });
+      };
+      mark(c.iCode, 'gccx-col-code');
+      mark(c.iFac, 'gccx-col-fac');
+      mark(c.iSched, 'gccx-col-sched');
+      if (c.iSeats >= 0 && c.iStatus >= 0 && allBadged) { mark(c.iSeats, 'gccx-col-merged'); mark(c.iStatus, 'gccx-col-merged'); }
+      else if ((c.iSeats < 0 || c.iStatus < 0) && !seatColsLogged) { seatColsLogged = true; blog('seat badge: Status/Seats columns not found'); }
     }
     if (filter) {
       const note = !sched.known && !sched.courses.length ? 'Open Add/Drop with this term selected once so aBetterMyGCC knows your registered classes.' : hidden ? `${hidden} hidden` : '';
@@ -383,9 +546,12 @@
   const setClosed = (v) => { try { v ? sessionStorage.setItem(closedKey, '1') : sessionStorage.removeItem(closedKey); } catch (e) { /* ignore */ } };
 
   async function renderDrawer(open) {
-    if (!portlet()) return;
+    const g = gen;
+    if (!on || !portlet()) return;
     const plan = await getPlan();
-    const job = await store.get('job');
+    const job = await getJob();
+    const pt = await planTermOrDefault();
+    if (!alive(g)) return;
     if (open === true) { drawerOpen = true; setClosed(false); }
     // split screen by default: open beside the search unless closed this session
     if (drawerOpen === null) drawerOpen = !wasClosed() || !!(job && job.user === userKey());
@@ -409,11 +575,13 @@
       document.body.appendChild(d);
     }
     d.classList.toggle('is-open', drawerOpen);
+    toggle.dataset.gccxState = drawerOpen ? 'open' : 'closed'; // the drawer itself; #gccx-plan carries the job's state
     document.documentElement.classList.toggle('gccx-plan-open', drawerOpen);
 
     // Show the term the page is on (so the registered schedule is what you see
     // first), plus any other term that has saved courses.
-    const running = job && job.user === userKey() && job.phase !== 'done';
+    const mine = job && job.user === userKey() ? job : null;
+    const running = M.jobActive(mine);
     const st = siteTerm(plan);
     if (st && st.value && plan.some((p) => !p.term)) { // saved from a screen that couldn't tell the term: adopt this one
       plan.forEach((p) => { if (!p.term) { p.term = st.value; p.termLabel = p.termLabel || st.label; } });
@@ -421,18 +589,22 @@
     }
     const terms = [...new Map(plan.filter((p) => p.term).map((p) => [p.term, p.termLabel])).entries()];
     if (st && st.value && !terms.some(([v]) => v === st.value)) terms.unshift([st.value, st.label]);
+    if (pt && pt.value && !terms.some(([v]) => v === pt.value)) terms.push([pt.value, pt.label || pt.value]); // the planning term always has a tab, even before anything is saved for it
     // Item 26: the plan always follows the site's selected term. Only a running
     // job (its own term) or a tab the user clicked since the site term last
     // changed may show another term. Unknown site term: show nothing stale.
-    const siteVal = st ? st.value : null;
+    const siteVal = st && st.value ? st.value : pt ? pt.value : null; // no term on screen: the planning term
     if (siteVal !== lastSiteTerm) { lastSiteTerm = siteVal; userPickedTerm = false; }
     if (running && job.term) viewTerm = job.term;
     else if (!userPickedTerm) viewTerm = siteVal;
     if (viewTerm && !terms.some(([v]) => v === viewTerm)) viewTerm = siteVal;
     const items = plan.filter((p) => p.term === viewTerm);
-    const termLabel = (terms.find(([v]) => v === viewTerm) || [, st && st.label])[1] || '';
+    const termLabel = (terms.find(([v]) => v === viewTerm) || [, (st && st.value ? st.label : pt && pt.label) || (st && st.label)])[1] || '';
+    const stripTag = (l) => String(l || '').replace(/\s*·.*$/, '').trim();
+    const planLabel = stripTag((pt && pt.label) || (pt && pt.value && (terms.find(([v]) => v === pt.value) || [])[1]) || termLabel);
     const bgBusy = new Set(bgRefBusy);
     const reg = ((await store.get('registered')) || {})[userKey() + '|' + viewTerm];
+    if (!alive(g)) return;
     const registered = reg ? reg.courses.filter((c) => !items.some((i) => i.code === c.code)) : [];
 
     const conflicts = new Map();
@@ -443,34 +615,40 @@
     const planned = items.reduce((s, i) => s + (i.credits || 0), 0);
     const regCredits = registered.reduce((s, i) => s + (i.credits || 0), 0);
 
+    // keep what is being typed in the Plan with AI box across this redraw
+    const typing = d.querySelector('#gccx-ai-input');
+    const draft = typing ? { v: typing.value, focus: document.activeElement === typing, a: typing.selectionStart, b: typing.selectionEnd } : null;
     d.innerHTML = `
       <div class="x-head">
         <h3>My plan</h3>
         <button type="button" class="x-close" aria-label="Close plan">Close</button>
       </div>
-      ${terms.length > 1 ? `<div class="x-terms">${terms.map(([v, l]) => `<button type="button" data-term="${esc(v)}" aria-pressed="${v === viewTerm}">${esc(l)}</button>`).join('')}</div>` : termLabel ? `<p class="x-term">${esc(termLabel)}</p>` : ''}
+      <p class="x-hint">Press Save to plan on a result, then check the calendar for clashes.</p>
+      ${planLabel ? `<p class="x-planning">Planning for: <b>${esc(planLabel)}</b></p>` : '<p class="x-planning">Planning for: no term yet. Pick one in the Term box below.</p>'}
+      ${terms.length > 1 ? `<div class="x-terms">${terms.map(([v, l]) => `<button type="button" data-term="${esc(v)}" aria-pressed="${v === viewTerm}">${esc(l)}</button>`).join('')}</div>` : ''}
       ${calendarHTML(items, registered, conflicts)}
       ${items.length ? `<ul class="x-items">${items.map((i) => `
         <li>
-          <div class="x-line"><b>${esc(i.code)}</b><button type="button" class="x-remove x-copy-one" data-copy-one="${esc(i.code)}" aria-label="Copy ${esc(i.code)}">Copy</button><button type="button" class="x-remove" data-code="${esc(i.code)}" aria-label="Remove ${esc(i.code)}"${running ? ' disabled' : ''}>Remove</button></div>
+          <div class="x-line"><b>${esc(i.code)}</b><button type="button" class="x-remove x-copy-one" data-copy-one="${esc(i.code)}" aria-label="Copy ${esc(i.code)} as text">Copy as text</button><button type="button" class="x-remove" data-code="${esc(i.code)}" aria-label="Remove ${esc(i.code)}"${running ? ' disabled' : ''}>Remove</button></div>
           <div class="x-title">${esc(i.title)}</div>
           ${i.faculty ? `<div class="x-sub">${esc(prof(i.faculty))}</div>` : ''}
           <div class="x-sub">${esc(meetText(i))}</div>
           <div class="x-sub">${i.credits ? `${i.credits} credits` : ''}${i.seats ? `${i.credits ? ', ' : ''}${esc(seatText(i.seats))}` : ''}</div>
-          <div class="x-sub">${i.ref ? `Ref # ${esc(i.ref)}` : bgBusy.has(i.term + '|' + i.code) ? 'Ref # looking up…' : `Ref # missing <button type="button" class="x-link x-get-ref" data-get-ref="${esc(i.code)}"${running ? ' disabled' : ''} title="Opens this course's details on myGCC, which saves its reference number">Get course number</button>`}</div>
+          <div class="x-sub">${i.ref ? `Ref # ${esc(i.ref)} (registration number)` : bgBusy.has(i.term + '|' + i.code) ? 'Ref # looking up…' : `Ref # not saved yet <button type="button" class="x-link x-get-ref" data-get-ref="${esc(i.code)}"${running ? ' disabled' : ''} title="Opens this course's details on myGCC, which saves its reference number">Get course number</button>`}</div>
           ${conflicts.has(i.code) ? `<div class="x-conflict">Overlaps ${esc(conflicts.get(i.code).join(', '))}</div>` : ''}
           ${/full|closed/i.test(i.status || '') ? `<div class="x-conflict">Section is ${esc(i.status.toLowerCase())}</div>` : ''}
           ${job && job.results && job.results[i.code] && !job.results[i.code].ok ? `<div class="x-conflict">${esc(job.results[i.code].msg)}</div>` : ''}
-        </li>`).join('')}</ul>`
-        : `<p class="x-empty">Search for courses below, then press Save on the sections you want. They'll collect here so you can add them all at once.</p>`}
+        </li>`).join('')}</ul><p class="x-sub x-ref-help">Ref # is the registrar's 5-digit number for a section. You need it to register. Get course number opens the section on myGCC and saves it here.</p>`
+        : `<p class="x-empty">Search for courses below, then press Save to plan on the sections you want. They'll collect here so you can add them all at once.</p>`}
       ${items.length ? `<p class="x-total">${planned} credits planned${reg ? `, ${regCredits} already registered` : ''}</p>
-        <p class="x-export"><button type="button" class="x-link" data-copy>Copy</button><button type="button" class="x-link" data-csv>Download CSV</button>${items.some((i) => !i.ref) && !running ? '<button type="button" class="x-link" data-lookup-refs>Look up reference numbers</button>' : ''}</p>` : ''}
+        <p class="x-export"><button type="button" class="x-link" data-copy>Copy plan as text</button><button type="button" class="x-link" data-csv>Download CSV</button>${items.some((i) => !i.ref) && !running ? '<button type="button" class="x-link" data-lookup-refs>Look up reference numbers</button>' : ''}</p>` : ''}
       ${jobHTML(job, items, termLabel)}
-      ${aiHTML(termLabel)}
+      ${aiHTML(niceTerm(termLabel))}
     `;
+    d.dataset.gccxState = mine ? mine.state : 'none'; // job state (also set on every move by jobMove)
     calState = { term: viewTerm, items, registered };
     d.querySelector('.x-close').addEventListener('click', () => { drawerOpen = false; setClosed(true); renderDrawer(); });
-    d.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { viewTerm = b.dataset.term; userPickedTerm = viewTerm !== lastSiteTerm; renderDrawer(); }));
+    d.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { viewTerm = b.dataset.term; userPickedTerm = viewTerm !== lastSiteTerm; setPlanTerm({ value: viewTerm, label: (terms.find(([v]) => v === viewTerm) || [])[1] }).catch(() => {}); renderDrawer(); }));
     d.querySelectorAll('[data-get-ref]').forEach((b) => b.addEventListener('click', () => getCourseNumber(b.dataset.getRef, viewTerm)));
     d.querySelectorAll('.x-remove').forEach((b) => b.addEventListener('click', async () => {
       await setPlan((await getPlan()).filter((p) => !(p.code === b.dataset.code && p.term === viewTerm)));
@@ -484,23 +662,25 @@
       const btn = e.currentTarget;
       try { await navigator.clipboard.writeText(planText(items, termLabel)); btn.textContent = 'Copied'; }
       catch (err) { btn.textContent = 'Copy failed'; }
-      setTimeout(() => (btn.textContent = 'Copy'), 1600);
+      later(() => (btn.textContent = 'Copy plan as text'), 1600);
     });
     d.querySelectorAll('[data-copy-one]').forEach((b) => b.addEventListener('click', async () => {
       const it = items.find((i) => i.code === b.dataset.copyOne);
       if (!it) return;
       try { await navigator.clipboard.writeText(planText([it], termLabel, true)); b.textContent = 'Copied'; }
       catch (err) { b.textContent = 'Failed'; }
-      setTimeout(() => (b.textContent = 'Copy'), 1600);
+      later(() => (b.textContent = 'Copy as text'), 1600);
     }));
-    d.querySelector('[data-lookup-refs]')?.addEventListener('click', () => startJob(viewTerm, items.filter((i) => !i.ref), { lookupOnly: true }));
+    d.querySelector('[data-lookup-refs]')?.addEventListener('click', () => startJob(viewTerm, items.filter((i) => !i.ref), 'lookup'));
     d.querySelector('[data-csv]')?.addEventListener('click', () => {
       const blob = new Blob([planCSV(items, termLabel)], { type: 'text/csv;charset=utf-8' });
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `course-plan-${(termLabel || 'term').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv` });
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
-    d.querySelector('[data-stop]')?.addEventListener('click', async () => { await store.set('job', null); renderDrawer(); });
+    d.querySelector('[data-stop]')?.addEventListener('click', async () => { plog('info', 'Stopped by the student; job cleared', { state: mine && mine.state }); await store.set('job', null); renderDrawer(); });
+    const box = d.querySelector('#gccx-ai-input');
+    if (box && draft && !box.disabled) { box.value = draft.v; if (draft.focus) { box.focus(); try { box.setSelectionRange(draft.a, draft.b); } catch (e) { /* ignore */ } } }
     wireAI(d);
     d.querySelector('[data-dismiss]')?.addEventListener('click', async () => { await store.set('job', null); renderDrawer(); });
     if (hoverSection) showGhost(hoverSection); // the redraw wiped any ghost under the pointer
@@ -608,6 +788,13 @@
     return s.split(/;\s*/).map((n) => { const [last, first] = n.split(/,\s*/); return first ? `${first} ${last}` : n; }).join(', ');
   }
   // "0/32" -> "Full (32 seats)", "5/32" -> "5 of 32 seats open"
+  // true when the portal says the section has no open seat. Verified live 2026-11-08:
+  // the column is "Seats Open"; "0/31" + Status "Full", "1/40" + Status "Open".
+  function isFull(status, seats) {
+    if (/full|closed/i.test(status || '')) return true;
+    const m = /(\d+)\s*(?:\/|out of)\s*(\d+)/.exec(seats || '');
+    return !!m && +m[1] === 0;
+  }
   function seatText(s) {
     const m = /(\d+)\s*(?:\/|out of)\s*(\d+)/.exec(s);
     if (!m) return s;
@@ -634,43 +821,72 @@
         <div class="x-cal-hours">${hours.join('')}</div>
         ${days.map((_, i) => `<div class="x-cal-col" data-day="${days[i]}" style="grid-column:${i + 2}">${blocks.filter((b) => b.includes(`grid-column:${i + 2};`)).join('')}</div>`).join('')}
       </div>
-      ${all.some((c) => !(c.meetings || []).length) ? `<p class="x-sub x-cal-note">Not on the calendar (no set meeting time): ${esc(all.filter((c) => !(c.meetings || []).length).map((c) => c.code).join(', '))}</p>` : ''}
+      ${all.some((c) => !(c.meetings || []).length) ? `<p class="x-sub x-cal-note">Not on the calendar: ${esc(all.filter((c) => !(c.meetings || []).length).map((c) => c.code).join(', '))}. These have no set weekly meeting time (online, arranged with the professor, or not posted yet), so they cannot clash with anything.</p>` : ''}
       ${registered.length ? `<div class="x-cal-key"><span class="is-plan"></span>Planned<span class="is-reg"></span>Registered</div>` : ''}
     </div>`;
   }
 
-  function jobHTML(job, items, termLabel) {
-    if (job && job.user === userKey()) {
-      const lines = job.queue.map((code) => {
-        const r = job.results[code];
-        const status = r ? (r.ok ? 'Added' : job.dryNote ? `Ref ${esc(job.refs[code])}: not submitted` : `Not added${r.msg ? ': ' + esc(r.msg) : ''}`) : job.refs[code] ? (job.phase === 'submit' ? 'Adding…' : `Ref ${esc(job.refs[code])}`) : 'Looking up…';
-        return `<li><span>${esc(code)}</span><span class="${r ? (r.ok ? 'x-ok' : 'x-bad') : ''}">${status}</span></li>`;
+  // ---------------- job status (one view per job mode and state) ----------------
+  // The job's own line for one course. Text values are escaped here.
+  function jobLine(job, code) {
+    const r = job.results[code];
+    const status = r ? (r.ok ? 'Added' : job.dryNote ? `Ref ${esc(job.refs[code])}: not submitted` : `Not added${r.msg ? ': ' + esc(r.msg) : ''}`) : job.refs[code] ? (job.state.startsWith('submit.') ? 'Adding…' : `Ref ${esc(job.refs[code])}`) : 'Looking up…';
+    return `<li><span>${esc(code)}</span><span class="${r ? (r.ok ? 'x-ok' : 'x-bad') : ''}">${status}</span></li>`;
+  }
+  const jobLines = (job) => job.queue.map((code) => jobLine(job, code)).join('');
+  const jobManual = (job) => (job.manualRefs ? `<p class="x-sub">Reference numbers: ${esc(job.manualRefs)}</p>` : '');
+  const jobBox = (body, button, attr) => `<div class="x-job">${body}<button type="button" class="x-link" ${attr}>${button}</button></div>`;
+  const JOB_VIEW = {
+    looking: (job) => jobBox(`<p><b>Looking up reference numbers.</b> Keep this tab open; the page will reload a few times.</p><ul>${jobLines(job)}</ul>`, 'Stop', 'data-stop'),
+    adding: (job) => jobBox(`<p><b>Adding your courses.</b> Keep this tab open; the page will reload a few times.</p><ul>${jobLines(job)}</ul>`, 'Stop', 'data-stop'),
+    found: (job) => {
+      const got = job.queue.filter((c) => job.refs[c]).length;
+      return jobBox(`<p><b>${got} of ${job.queue.length} reference number${job.queue.length === 1 ? '' : 's'} found.</b> Copy plan as text now includes them.</p>
+          <ul>${jobLines(job)}</ul>`, 'Done', 'data-dismiss');
+    },
+    filled: (job) => {
+      const missing = job.queue.filter((c) => job.results[c] && !job.results[c].ok);
+      return jobBox(`<p><b>${job.filled || 0} reference number${job.filled === 1 ? '' : 's'} filled in.</b> Check them, then press Add Course(s).${job.remaining ? ` After that, press Load my plan again for the other ${job.remaining}.` : ''}</p>
+          ${missing.length ? `<ul>${missing.map((c) => `<li><span>${esc(c)}</span><span class="x-bad">${esc(job.results[c].msg)}</span></li>`).join('')}</ul>` : ''}`, 'Done', 'data-dismiss');
+    },
+    added: (job) => {
+      if (job.dryNote) return jobBox(`<p><b>${esc(job.dryNote)}</b></p><ul>${jobLines(job)}</ul>${jobManual(job)}`, 'Dismiss', 'data-dismiss');
+      const ok = job.queue.filter((c) => job.results[c] && job.results[c].ok).length;
+      return jobBox(`<p><b>${ok} of ${job.queue.length} added.</b>${ok < job.queue.length ? ' The rest stay in your plan.' : ''}</p><ul>${jobLines(job)}</ul>
+          ${jobManual(job)}`, 'Done', 'data-dismiss');
+    },
+    // Left for more than 10 minutes (the job used to vanish here): say what happened to each course.
+    abandoned: (job) => {
+      const TEXT = {
+        added: () => 'Added',
+        notAdded: (c) => `Not added${c.msg ? ': ' + esc(c.msg) : ''}`,
+        unconfirmed: (c) => `Sent to myGCC with Ref ${esc(c.ref)}, result not checked. Look under Your Schedule.`,
+        refOnly: (c) => `Not added. Reference number only: ${esc(c.ref)}`,
+        none: () => 'Not added. Not looked up yet.',
+      };
+      const rows = job.queue.map((code) => {
+        const c = M.jobCourse(job, code);
+        return `<li><span>${esc(code)}</span><span class="${c.kind === 'added' ? 'x-ok' : c.kind === 'notAdded' ? 'x-bad' : ''}">${TEXT[c.kind](c)}</span></li>`;
       }).join('');
-      if (job.phase === 'done' && job.lookupOnly) {
-        const got = job.queue.filter((c) => job.refs[c]).length;
-        return `<div class="x-job"><p><b>${got} of ${job.queue.length} reference number${job.queue.length === 1 ? '' : 's'} found.</b> Copy now includes them.</p>
-          <ul>${lines}</ul><button type="button" class="x-link" data-dismiss>Done</button></div>`;
-      }
-      if (job.fillOnly || job.lookupOnly) {
-        if (job.phase !== 'done') return `<div class="x-job"><p><b>Looking up reference numbers.</b> Keep this tab open; the page will reload a few times.</p><ul>${lines}</ul><button type="button" class="x-link" data-stop>Stop</button></div>`;
-      }
-      if (job.phase === 'done' && job.fillOnly) {
-        const missing = job.queue.filter((c) => job.results[c] && !job.results[c].ok);
-        return `<div class="x-job"><p><b>${job.filled || 0} reference number${job.filled === 1 ? '' : 's'} filled in.</b> Check them, then press Add Course(s).${job.remaining ? ` After that, press Load my plan again for the other ${job.remaining}.` : ''}</p>
-          ${missing.length ? `<ul>${missing.map((c) => `<li><span>${esc(c)}</span><span class="x-bad">${esc(job.results[c].msg)}</span></li>`).join('')}</ul>` : ''}
-          <button type="button" class="x-link" data-dismiss>Done</button></div>`;
-      }
-      if (job.phase === 'done') {
-        const ok = job.queue.filter((c) => job.results[c] && job.results[c].ok).length;
-        if (job.dryNote) return `<div class="x-job"><p><b>${esc(job.dryNote)}</b></p><ul>${lines}</ul>${job.manualRefs ? `<p class="x-sub">Reference numbers: ${esc(job.manualRefs)}</p>` : ''}
-          <button type="button" class="x-link" data-dismiss>Dismiss</button></div>`;
-        return `<div class="x-job"><p><b>${ok} of ${job.queue.length} added.</b>${ok < job.queue.length ? ' The rest stay in your plan.' : ''}</p><ul>${lines}</ul>
-          ${job.manualRefs ? `<p class="x-sub">Reference numbers: ${esc(job.manualRefs)}</p>` : ''}
-          <button type="button" class="x-link" data-dismiss>Done</button></div>`;
-      }
-      if (job.fillOnly) return `<div class="x-job"><p><b>Looking up reference numbers.</b> Keep this tab open; the page will reload a few times.</p><ul>${lines}</ul><button type="button" class="x-link" data-stop>Stop</button></div>`;
-      return `<div class="x-job"><p><b>Adding your courses.</b> Keep this tab open; the page will reload a few times.</p><ul>${lines}</ul><button type="button" class="x-link" data-stop>Stop</button></div>`;
-    }
+      const what = job.mode === 'register' ? 'Adding your courses' : 'Looking up reference numbers';
+      return jobBox(`<p><b>${what} was abandoned.</b> The page was left for more than 10 minutes, so it stopped. Here is where each course ended up:</p><ul>${rows}</ul>${jobManual(job)}`, 'Dismiss', 'data-dismiss');
+    },
+  };
+  // mode -> state (or its "lookup" / "submit" / "done" group) -> view
+  const JOB_VIEWS = {
+    register: { lookup: 'adding', submit: 'adding', done: 'added' },
+    fill: { lookup: 'looking', submit: 'looking', done: 'filled' },
+    lookup: { lookup: 'looking', done: 'found' },
+    lookupStay: { lookup: 'looking', done: 'found' },
+  };
+  function jobView(job) {
+    if (job.state === 'done.abandoned') return 'abandoned';
+    const views = JOB_VIEWS[job.mode] || JOB_VIEWS.lookup;
+    return views[job.state] || views[job.state.split('.')[0]] || (M.jobActive(job) ? 'looking' : 'found');
+  }
+
+  function jobHTML(job, items, termLabel) {
+    if (job && job.user === userKey()) return JOB_VIEW[jobView(job)](job);
     if (!items.length) return '';
     const noRef = items.filter((i) => !i.ref).map((i) => i.code);
     if (noRef.length) {
@@ -691,19 +907,28 @@
   }
 
   // ---------------- the add-all job ----------------
-  async function startJob(term, items, opts = {}) {
+  // State and mode are explicit (tables in machines.js, diagram in docs/STATE_MACHINES.md):
+  //   job.state  lookup.search | lookup.results | lookup.details | submit.term | submit.fill |
+  //              submit.sent | submit.verify | done.ok | done.stopped | done.abandoned | done.failed
+  //   job.mode   register | fill | lookup | lookupStay
+  // Every change of state goes through jobMove(), which refuses a move the mode's table lacks.
+  const getJob = async () => M.upgradeJob(await store.get('job')); // converts jobs saved in the old phase/step shape
+  function jobMove(job, event, data) {
+    const m = X.machine('job', { initial: job.state, states: M.jobStates(job.mode), el: () => document.getElementById('gccx-plan') });
+    const ok = m.send(event, data);
+    job.state = m.state;
+    return ok;
+  }
+  async function startJob(term, items, mode = 'register') {
     const refs = {};
     items.forEach((i) => { if (i.ref) refs[i.code] = String(i.ref).trim(); });
     let ssDry = false; try { ssDry = sessionStorage.getItem('gccx-dry-run') === '1'; } catch (e) { /* ignore */ }
     const job = {
-      user: userKey(), term, queue: items.map((i) => i.code), refs, results: {}, phase: 'lookup', step: null, batch: [], guard: 0, ts: Date.now(),
+      user: userKey(), term, queue: items.map((i) => i.code), refs, results: {}, state: 'lookup.search', mode: M.JOB_MODES.includes(mode) ? mode : 'lookup', batch: [], guard: 0, ts: Date.now(),
       dryRun: !!window.__gccxDryRun || ssDry,
-      fillOnly: !!opts.fillOnly,
-      lookupOnly: !!opts.lookupOnly,
-      stayOnDetails: !!opts.stayOnDetails,
     };
     await store.set('job', job);
-    plog('info', 'Start', { term, courses: job.queue, known: Object.keys(refs).length, dryRun: job.dryRun, fillOnly: job.fillOnly, lookupOnly: job.lookupOnly, screen: screen() });
+    plog('info', 'Start', { term, courses: job.queue, known: Object.keys(refs).length, dryRun: job.dryRun, mode: job.mode, screen: screen() });
     runSafe();
   }
   function plog(level, msg, data) { try { X.log(level, 'plan', 'Register: ' + msg, data); } catch (e) { /* ignore */ } }
@@ -712,7 +937,7 @@
     try { await run(); }
     catch (e) {
       plog('error', 'Exception in job: ' + (e && e.message || e), { stack: e && e.stack, screen: screen() });
-      try { const job = await store.get('job'); if (job && job.phase !== 'done') await finish(job, 'Stopped: ' + (e && e.message || 'unexpected error')); } catch (e2) { /* ignore */ }
+      try { const job = await getJob(); if (M.jobActive(job)) await finish(job, 'Stopped: ' + (e && e.message || 'unexpected error'), 'FAIL'); } catch (e2) { /* ignore */ }
     }
   }
   // anything the page says about the last submit (errors, conflicts, closed, prerequisites)
@@ -732,7 +957,7 @@
   }
 
   async function saveJob(job) { job.ts = Date.now(); await store.set('job', job); }
-  function goMain() { X.go(MAIN_URL); }
+  function goMain() { if (on) X.go(MAIN_URL); }
   function setSelect(sel, value) {
     if (!sel || sel.value === value) return false;
     sel.value = value;
@@ -741,21 +966,45 @@
   }
 
   async function run() {
-    const job = await store.get('job');
-    if (!job) return;
+    if (!on) return;
+    const job = await getJob();
+    if (!job || !on) return;
     if (job.user !== userKey()) { plog('warn', 'Job belongs to another user; ignoring', { job: job.user, me: userKey() }); return; }
-    if (job.phase === 'done') return;
-    if (Date.now() - job.ts > 10 * 60e3) { plog('warn', 'Job abandoned (older than 10 minutes); cleared'); await store.set('job', null); return; }
+    if (!M.jobActive(job)) return;
+    if (!M.jobStates(job.mode)[job.state]) {
+      // a state this mode does not have (damaged data): end it where the student can see it, never act on it
+      plog('error', 'Job is in a state its mode does not allow; stopping', { state: job.state, mode: job.mode });
+      return finish(job, 'Stopped: the saved job was not readable.');
+    }
+    if (Date.now() - job.ts > 10 * 60e3) {
+      // Left for more than 10 minutes. Keep the job so the drawer can say what was and was not added.
+      plog('warn', 'Job abandoned (older than 10 minutes); kept so its summary can be shown', { state: job.state, refs: job.refs, results: job.results, batch: job.batch });
+      job.leftIn = job.state;
+      jobMove(job, 'ABANDON');
+      const refsLeft = job.queue.filter((c) => job.refs[c] && !(job.results[c] && job.results[c].ok)).map((c) => job.refs[c]);
+      if (refsLeft.length && !job.manualRefs) job.manualRefs = refsLeft.join(', ');
+      await saveJob(job);
+      renderDrawer(true);
+      return;
+    }
     const sc = screen();
-    plog('info', `Resume: phase=${job.phase} step=${job.step || '-'} screen=${sc} guard=${job.guard}`, { current: job.current, refs: job.refs, results: job.results, title: document.title });
+    plog('info', `Resume: state=${job.state} mode=${job.mode} screen=${sc} guard=${job.guard}`, { current: job.current, refs: job.refs, results: job.results, title: document.title });
     if (++job.guard > job.queue.length * 8 + 12) { plog('error', 'Too many page loads without progress; stopping'); return finish(job, 'Stopped: myGCC did not respond as expected.'); }
     renderDrawer(true);
 
-    if (job.phase === 'lookup') {
+    if (job.state.startsWith('lookup.')) {
       const code = job.queue.find((c) => !job.refs[c] && !job.results[c]);
-      if (!code && job.lookupOnly) { plog('info', 'Lookup finished (nothing is submitted)'); job.phase = 'done'; job.step = null; await saveJob(job); renderDrawer(true); decorateRefresh(); return; } // refs are in the plan now; nothing is submitted
-      if (!code) { plog('info', 'All reference numbers known; going to submit', { refs: job.refs }); job.phase = 'submit'; job.step = null; await saveJob(job); return run(); }
-      if (sc === 'main' && job.step !== 'searched') {
+      if (!code) {
+        // Every course has a reference number or a reason. Lookup modes end here: their table has no submit states.
+        if (job.state !== 'lookup.search') jobMove(job, 'LOST');
+        jobMove(job, 'REFS_DONE');
+        await saveJob(job);
+        if (!M.jobActive(job)) { plog('info', 'Lookup finished (nothing is submitted)'); renderDrawer(true); decorateRefresh(); return; } // refs are in the plan now
+        plog('info', 'All reference numbers known; going to submit', { refs: job.refs });
+        return run();
+      }
+      if (sc === 'main' && job.state !== 'lookup.results') {
+        if (job.state === 'lookup.details') jobMove(job, 'LOST'); // the course link did not open its details
         const p = portlet();
         const need = ['tabSearch_ddlCourseRestrictor', 'tabSearch_txtCourseRestrictor', 'tabSearch_txtTitleRestrictor', 'tabSearch_ddlTermSearch', 'tabSearch_btnSearch'];
         const missing = need.filter((n) => !byEnd(n, p));
@@ -765,25 +1014,26 @@
         byEnd('tabSearch_txtTitleRestrictor', p).value = '';
         const tsel = byEnd('tabSearch_ddlTermSearch', p);
         tsel.value = job.term;
-        if (tsel.value !== job.term) { plog('error', 'Term not in the search dropdown', { want: job.term, have: [...tsel.options].map((o) => o.value) }); job.results[code] = { ok: false, msg: 'Term not available in search' }; job.step = null; await saveJob(job); return run(); }
+        if (tsel.value !== job.term) { plog('error', 'Term not in the search dropdown', { want: job.term, have: [...tsel.options].map((o) => o.value) }); job.results[code] = { ok: false, msg: 'Term not available in search' }; jobMove(job, 'SKIP', { code }); await saveJob(job); return run(); }
         const dept = byEnd('tabSearch_ddlDept', p); if (dept) dept.selectedIndex = 0;
-        job.step = 'searched'; job.current = code; await saveJob(job);
+        jobMove(job, 'SEARCH', { code }); job.current = code; await saveJob(job);
         plog('info', `Searching for ${code} (${job.term})`);
+        if (!on) return;
         return byEnd('tabSearch_btnSearch', p).click();
       }
-      if (sc === 'results' && job.step === 'searched') {
+      if (sc === 'results' && job.state === 'lookup.results') {
         const rows = resultRows();
         const row = rows.find((r) => r.code === job.current);
         if (!row) {
           plog('warn', `${job.current} not in the results`, { found: rows.map((r) => r.code) });
           job.results[job.current] = { ok: false, msg: 'Section not found for this term' };
-          job.step = null; await saveJob(job); return goMain();
+          jobMove(job, 'MISSING', { code: job.current }); await saveJob(job); return goMain();
         }
-        job.step = 'details'; await saveJob(job);
+        jobMove(job, 'OPEN', { code: job.current }); await saveJob(job);
         plog('info', `Opening details for ${job.current}`);
         return postBackLink(row.link);
       }
-      if (sc === 'details' && job.step === 'details') {
+      if (sc === 'details' && job.state === 'lookup.details') {
         const info = detailsInfo();
         plog('info', `Details for ${job.current}: ref ${info.ref || '(none)'}`);
         if (info.ref) job.refs[job.current] = info.ref;
@@ -792,31 +1042,31 @@
         plan.forEach((p) => { if (p.code === job.current && p.term === job.term && info.ref) p.ref = info.ref; });
         await setPlan(plan);
         // "Get course number": leave the user on this course's details page
-        if (job.stayOnDetails && !job.queue.some((c) => !job.refs[c] && !job.results[c])) { job.phase = 'done'; job.step = null; await saveJob(job); renderDrawer(true); decorateRefresh(); return; }
-        job.step = null; await saveJob(job); return goMain();
+        if (job.mode === 'lookupStay' && !job.queue.some((c) => !job.refs[c] && !job.results[c])) { jobMove(job, 'REFS_DONE'); await saveJob(job); renderDrawer(true); decorateRefresh(); return; }
+        jobMove(job, 'REF', { code: job.current }); await saveJob(job); return goMain();
       }
-      if (sc === 'main' && job.step === 'searched') {
+      if (sc === 'main' && job.state === 'lookup.results') {
         // the search click did not take us to results; give it one more try, then skip this course
         job.tries = (job.tries || 0) + 1;
         plog('warn', `Search for ${job.current} did not reach the results page (try ${job.tries})`, { msgs: pageMessages() });
         if (job.tries >= 2) { job.results[job.current] = { ok: false, msg: 'Search did not respond' }; job.tries = 0; }
-        job.step = null; await saveJob(job); return run();
+        jobMove(job, 'LOST'); await saveJob(job); return run();
       }
-      plog('warn', `Unexpected screen "${sc}" at step ${job.step || '-'}; going back to Add/Drop`);
-      job.step = null; await saveJob(job); return goMain();
+      plog('warn', `Unexpected screen "${sc}" in state ${job.state}; going back to Add/Drop`);
+      if (job.state !== 'lookup.search') jobMove(job, 'LOST');
+      await saveJob(job); return goMain();
     }
 
-    if (job.phase === 'submit' && job.lookupOnly) { job.phase = 'done'; job.step = null; await saveJob(job); renderDrawer(true); return; } // never register from a lookup
-    if (job.phase === 'submit') {
-      if (job.step === 'submitted' && sc !== 'main') {
+    if (job.state.startsWith('submit.')) { // only register and fill jobs have these states
+      if (job.state === 'submit.sent' && sc !== 'main') {
         // the result came back on a screen without the form: keep what it says, then look at Add/Drop to verify
-        job.msgs = pageMessages(); job.step = 'verify'; await saveJob(job);
+        job.msgs = pageMessages(); jobMove(job, 'OFFPAGE'); await saveJob(job);
         plog('info', 'Submit returned a non-main screen; messages saved, returning to Add/Drop', { screen: sc, msgs: job.msgs });
         return goMain();
       }
-      if (sc !== 'main') { plog('warn', `Submit phase on screen "${sc}"; going to Add/Drop`); job.step = null; await saveJob(job); return goMain(); }
+      if (sc !== 'main') { plog('warn', `Submit state ${job.state} on screen "${sc}"; going to Add/Drop`); if (job.state !== 'submit.fill') jobMove(job, 'LOST'); await saveJob(job); return goMain(); }
       const p = portlet();
-      if (job.step === 'submitted' || job.step === 'verify') {
+      if (job.state === 'submit.sent' || job.state === 'submit.verify') {
         // Judge the batch by what's now listed under "Your Schedule", with the page's own messages as the reason
         const now = registeredOnMain().map((c) => c.code);
         const msgs = [...(job.msgs || []), ...pageMessages()];
@@ -829,19 +1079,21 @@
         }
         const added = job.batch.filter((c) => job.results[c].ok);
         if (added.length) await setPlan((await getPlan()).filter((x) => !(x.term === job.term && added.includes(x.code))));
-        job.batch = []; job.msgs = null; job.step = null; await saveJob(job);
+        job.batch = []; job.msgs = null; jobMove(job, 'JUDGED', { added }); await saveJob(job);
         renderDrawer(true);
       }
       const termSel = byEnd('ddlTerm', p);
       if (termSel && termSel.value !== job.term) {
-        if (job.step === 'term') { plog('error', 'Could not switch the Add/Drop term', { want: job.term, have: termSel.value }); return finish(job, 'Stopped: could not switch to this term on Add/Drop.'); }
-        job.step = 'term'; await saveJob(job);
+        if (job.state === 'submit.term') { plog('error', 'Could not switch the Add/Drop term', { want: job.term, have: termSel.value }); return finish(job, 'Stopped: could not switch to this term on Add/Drop.'); }
+        jobMove(job, 'TERM', { to: job.term }); await saveJob(job);
         plog('info', 'Switching Add/Drop to the plan\'s term', { from: termSel.value, to: job.term });
+        if (!on) return;
         setSelect(termSel, job.term); // triggers myGCC's own postback
         return;
       }
+      if (job.state === 'submit.term') jobMove(job, 'SWITCHED'); // the page is on the plan's term now
       const todo = job.queue.filter((c) => job.refs[c] && !job.results[c]);
-      if (!todo.length) { plog('info', 'Nothing left to submit'); return finish(job); }
+      if (!todo.length) { plog('info', 'Nothing left to submit'); return finish(job, null, 'NOTHING'); }
       job.batch = todo.slice(0, 6);
       const boxes = [1, 2, 3, 4, 5, 6].map((n) => byEnd('tbRefNum' + n, p));
       const addBtn = byEnd('tabRef_gbtnSearchRef', p);
@@ -851,14 +1103,15 @@
         b.dispatchEvent(new Event('input', { bubbles: true }));
         b.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      plog('info', `Filled ${job.batch.length} reference number${job.batch.length === 1 ? '' : 's'}`, { batch: job.batch.map((c) => `${c} -> ${job.refs[c]}`), dryRun: job.dryRun, fillOnly: job.fillOnly, remaining: todo.length - job.batch.length });
-      if (job.fillOnly) {
+      plog('info', `Filled ${job.batch.length} reference number${job.batch.length === 1 ? '' : 's'}`, { batch: job.batch.map((c) => `${c} -> ${job.refs[c]}`), dryRun: job.dryRun, mode: job.mode, remaining: todo.length - job.batch.length });
+      if (job.mode === 'fill') {
         job.filled = job.batch.length;
         job.remaining = todo.length - job.batch.length;
-        job.phase = 'done';
+        jobMove(job, 'FILLED');
         await saveJob(job);
         renderDrawer(true);
         // show the Add by Reference # tab so the filled boxes are visible
+        if (!on) return;
         $$('a', p).find((a) => /reference/i.test(a.textContent) && a.getAttribute('href') === '#')?.click();
         byEnd('tabRef_tbRefNum1', p)?.scrollIntoView({ block: 'center' });
         return;
@@ -870,20 +1123,27 @@
         job.batch.forEach((c) => (job.results[c] = { ok: false, msg: X.demo ? 'Demo: looked up, nothing registered' : 'Dry run: filled in, not submitted' }));
         plog('info', job.dryNote);
         $$('a', p).find((a) => /reference/i.test(a.textContent) && a.getAttribute('href') === '#')?.click();
-        return finish(job);
+        return finish(job, null, 'FILLED');
       }
-      job.step = 'submitted'; await saveJob(job);
+      // Only a register job's table has SEND. If the move is refused, myGCC's Add button is never pressed.
+      if (!jobMove(job, 'SEND', { refs: job.batch.map((c) => job.refs[c]) })) return finish(job, 'Stopped: this job is not allowed to register.');
+      await saveJob(job);
       plog('info', 'Clicking Add Course(s)', { refs: job.batch.map((c) => job.refs[c]) });
+      if (!on) return;
       return addBtn.click(); // a real click, so the page's own validation and postback run
     }
   }
-  async function finish(job, note) {
-    job.phase = 'done';
+  // End the job: STOP (a known problem, with a note), FAIL (an exception), or NOTHING / FILLED (ran to its end).
+  async function finish(job, note, event = note ? 'STOP' : 'NOTHING') {
+    if (!jobMove(job, event, note ? { note } : undefined)) {
+      plog('error', `Could not end the job with ${event} from ${job.state}; marking it stopped`);
+      job.state = 'done.stopped';
+    }
     if (note) job.queue.forEach((c) => { if (!job.results[c]) job.results[c] = { ok: false, msg: note }; });
     const missing = job.queue.filter((c) => job.refs[c] && !(job.results[c] && job.results[c].ok)).map((c) => job.refs[c]);
     if (missing.length && !job.manualRefs) job.manualRefs = missing.join(', ');
     await saveJob(job);
-    plog(note ? 'warn' : 'info', 'Job finished' + (note ? ': ' + note : ''), { refs: job.refs, results: job.results });
+    plog(note ? 'warn' : 'info', 'Job finished' + (note ? ': ' + note : ''), { state: job.state, refs: job.refs, results: job.results });
     renderDrawer(true);
     decorateRefresh();
   }
@@ -928,26 +1188,51 @@ How myGCC labels courses:
 - seats_open "5/48" means 5 of 48 seats are open. "0/48" with status Full means the section is full.
 - Titles are uppercase and often abbreviated ("GEN PHYSICS II-ENGINEERING", "ADV ORGANIC CHEM"), so match on meaning, not exact words.`;
 
-  let aiRun = null; // { running, log: [], summary, error }
+  // One state field: idle | running | stopping | done | error (GCCX.machines.aiRun). aiRun.state mirrors
+  // the machine so the run can be saved to sessionStorage after every turn and shown after a reload.
+  let aiRun = null; // { state, input, log: [], summary, error, note, interrupted }
+  let aiM = null;   // the machine for the run on screen
+  const aiBox = () => document.querySelector('#gccx-plan .x-ai');
+  const aiMove = (event, data) => {
+    if (!aiM) aiM = X.machine('plan-ai', { initial: aiRun && M.aiRun[aiRun.state] ? aiRun.state : 'idle', states: M.aiRun, el: aiBox });
+    const ok = aiM.can(event) && aiM.send(event, data);
+    if (aiRun) aiRun.state = aiM.state;
+    return ok;
+  };
+  const aiBusy = () => !!aiRun && M.aiBusy(aiRun.state);
+  const saveAiRun = () => { if (aiRun) X.handoff.put('session', 'gccx-ai-run', aiRun, 10 * 60e3); };
   let aiInfo = null;
   const aiStatus = () => new Promise((r) => { try { chrome.runtime.sendMessage({ type: 'ai-status' }, (x) => r(chrome.runtime.lastError ? null : x)); } catch (e) { r(null); } });
   const aiCall = (payload) => new Promise((r) => { try { chrome.runtime.sendMessage({ type: 'ai-chat', ...payload }, (x) => r(chrome.runtime.lastError ? { error: chrome.runtime.lastError.message } : x)); } catch (e) { r({ error: 'The extension was reloaded. Refresh this page.' }); } });
 
+  // A raw term value ("2026;10") as a name ("Fall Semester 2026"); same codes and years as content.js termStart
+  function niceTerm(label) {
+    const m = /^(\d{4});(\d{2})$/.exec(String(label || '').trim());
+    if (!m) return label;
+    const T = { 10: ['Fall Semester', 0], 15: ['Winter Term', 0], 20: ['Winter Term', 0], 30: ['Spring Semester', 1], 40: ['May Term', 1], 50: ['Early Summer', 1], 55: ['Summer', 1] }[+m[2]];
+    return T ? `${T[0]} ${+m[1] + T[1]}` : label;
+  }
   function aiHTML(termLabel) {
     const ready = aiInfo && aiInfo.ready;
     const run = aiRun || {};
+    const busy = aiBusy();
     const lastStep = (run.log || [])[(run.log || []).length - 1]; // only the latest step, with a pulse while working
-    const log = run.running ? X.pulseHTML(lastStep ? lastStep.text : 'Working…', esc) : '';
-    return `<div class="x-ai">
+    const log = busy ? X.pulseHTML(run.state === 'stopping' ? 'Stopping after this step…' : lastStep ? lastStep.text : 'Working…', esc) : '';
+    // a run cut off by leaving the page: list what it had already changed in the plan
+    const did = run.interrupted ? (run.log || []).filter((l) => /^(Added|Removed) /.test(l.text)) : [];
+    return `<div class="x-ai" data-gccx-state="${esc(run.state || 'idle')}">
       <h4>Plan with AI</h4>
-      ${!ready ? `<p class="x-sub">Paste a list of the courses you need and let AI find sections that fit your schedule. To turn this on, click the aBetterMyGCC icon in Chrome's toolbar and add an API key from Anthropic, OpenAI, xAI or Google.</p>` : `
-        <textarea id="gccx-ai-input" rows="4" placeholder="COMP 220, STAT 131, a 300-level HUMA, Spanish 202. Mornings if possible, no Friday afternoons."${run.running ? ' disabled' : ''}>${esc(run.input || '')}</textarea>
-        <button type="button" class="x-primary" data-ai-run${run.running ? ' disabled' : ''}>${run.running ? 'Working…' : `Find courses${termLabel ? ` for ${esc(termLabel)}` : ''}`}</button>
+      ${!ready ? (X.aiSetupText(aiInfo && aiInfo.state)
+        ? `<p class="x-sub x-conflict">${esc(X.aiSetupText(aiInfo.state))}</p><button type="button" class="x-link" data-ai-setup>Open AI settings</button>`
+        : `<p class="x-sub">Paste a list of the courses you need and let AI find sections that fit your schedule. To turn this on, click the aBetterMyGCC icon in Chrome's toolbar and add an API key from Anthropic, OpenAI, xAI or Google.</p>`) : `
+        <textarea id="gccx-ai-input" rows="4" placeholder="COMP 220, STAT 131, a 300-level HUMA, Spanish 202. Mornings if possible, no Friday afternoons."${busy ? ' disabled' : ''}>${esc(run.input || '')}</textarea>
+        <button type="button" class="x-primary" data-ai-run${busy ? ' disabled' : ''}>${busy ? 'Working…' : `Find courses${termLabel ? ` for ${esc(termLabel)}` : ''}`}</button>
         <p class="x-sub x-ai-note">Uses ${esc(aiInfo.model || 'your model')}. It only adds sections to your plan; you still review them and register.</p>`}
       ${log}
       ${run.summary ? `<div class="x-ai-summary">${esc(run.summary).replace(/\n/g, '<br>')}</div>` : ''}
-      ${run.error ? `<p class="x-conflict">${esc(run.error)}</p>` : ''}
-      ${run.running ? `<button type="button" class="x-link" data-ai-stop>Stop</button>` : ''}
+      ${run.error || run.note ? `<p class="x-conflict">${esc(run.error || run.note)}</p>` : ''}
+      ${did.length ? `<ul class="x-ai-did">${did.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}
+      ${busy ? `<button type="button" class="x-link" data-ai-stop${run.state === 'stopping' ? ' disabled' : ''}>${run.state === 'stopping' ? 'Stopping…' : 'Stop'}</button>` : ''}
     </div>`;
   }
   function wireAI(d) {
@@ -956,7 +1241,8 @@ How myGCC labels courses:
       if (!text) { d.querySelector('#gccx-ai-input')?.focus(); return; }
       runAgent(text, viewTerm);
     });
-    d.querySelector('[data-ai-stop]')?.addEventListener('click', () => { if (aiRun) aiRun.stopped = true; });
+    d.querySelector('[data-ai-stop]')?.addEventListener('click', () => { if (aiMove('STOP')) { saveAiRun(); renderDrawer(); } }); // shows "Stopping after this step…" at once
+    d.querySelector('[data-ai-setup]')?.addEventListener('click', () => { try { chrome.runtime.sendMessage({ type: 'open-options' }); } catch (e) { /* extension reloading */ } });
   }
 
   // Search myGCC without touching the page on screen: fetch the Add/Drop
@@ -1012,12 +1298,17 @@ How myGCC labels courses:
   }
 
   async function runAgent(input, term) {
-    if (aiRun && aiRun.running) return;
+    if (aiBusy()) return;
     const st = currentSearchTerm();
     term = term || (st && st.value);
     if (!term) return;
-    const termLabel = ((await getPlan()).find((p) => p.term === term) || {}).termLabel || (st && st.value === term ? st.label : term);
-    aiRun = { running: true, input, log: [], summary: '', error: '' };
+    const termLabel = niceTerm(((await getPlan()).find((p) => p.term === term) || {}).termLabel || (st && st.value === term ? st.label : term));
+    const g = gen;
+    if (aiRun && !M.aiRun[aiRun.state]) aiRun.state = 'idle';
+    if (!aiMove('START', { term })) return;
+    aiRun = { state: aiM.state, input, log: [], summary: '', error: '', note: '' };
+    const stopping = () => aiRun.state === 'stopping' || !alive(g);
+    saveAiRun();
     const say = (text, bad) => { aiRun.log.push({ text, bad }); X.log(bad ? 'warn' : 'info', 'plan', text); renderDrawer(true); };
     const seen = new Map(); // code -> section from searches
 
@@ -1044,7 +1335,7 @@ How myGCC labels courses:
       const MAX_TURNS = 24;
       const FINAL_NOTE = '\n\nYou have used all your steps. Stop searching and give your final summary now.';
       for (let turn = 0; turn < MAX_TURNS; turn++) {
-        if (aiRun.stopped) { aiRun.error = 'Stopped.'; break; }
+        if (stopping()) break; // Stop pressed, or the extension was switched off
         const last = turn === MAX_TURNS - 1; // final turn: no tools, summarize what was done
         const r = await aiCall({ src: 'plan', system: last ? AI_SYSTEM + FINAL_NOTE : AI_SYSTEM, tools: AI_TOOLS, messages, noTools: last });
         if (!r || r.error) { aiRun.error = X.aiErrorText(r); X.log('error', 'plan', aiRun.error, r); break; }
@@ -1055,6 +1346,7 @@ How myGCC labels courses:
         messages.push({ role: 'assistant', native: out.native });
         const results = [];
         for (const call of out.toolCalls) {
+          if (stopping()) break; // do not start another plan change after Stop
           let content, isError = false;
           try {
             const a = call.input || {};
@@ -1085,7 +1377,13 @@ How myGCC labels courses:
               content = JSON.stringify({ ok: true, added: code });
             } else if (call.name === 'remove_from_plan') {
               const code = String(a.code || '').trim().toUpperCase().replace(/\s+/g, ' ');
-              await setPlan((await getPlan()).filter((p) => !(p.code === code && p.term === term)));
+              const list = await getPlan();
+              const it = list.find((p) => p.code === code && p.term === term);
+              if (!it) throw new Error(`${code} is not in the plan for this term.`);
+              // The student's own picks stay unless their request names that course; sections the AI added may go.
+              const asked = input.toUpperCase().replace(/\s+/g, ' ').includes(courseKey(code).replace(/ lab$/, '').toUpperCase());
+              if (!it.byAI && !asked) throw new Error(`${code} was saved by the student. Leave it in the plan; say in the summary if it conflicts.`);
+              await setPlan(list.filter((p) => p !== it));
               say(`Removed ${code}`);
               content = JSON.stringify({ ok: true, removed: code });
             } else {
@@ -1099,16 +1397,19 @@ How myGCC labels courses:
           results.push({ id: call.id, name: call.name, content, isError });
         }
         messages.push({ role: 'tool', results }); // all results in one turn
+        saveAiRun(); // after every turn, so a reload mid-run can still show what was added
       }
-      if (!aiRun.summary && !aiRun.error) aiRun.error = 'Stopped after too many steps. What was added so far is in your plan.';
+      if (stopping()) aiRun.note = 'Stopped.';
+      else if (!aiRun.summary && !aiRun.error) aiRun.error = 'Stopped after too many steps. What was added so far is in your plan.';
     } catch (e) {
       aiRun.error = `Something went wrong: ${e.message || e}`;
       X.log('error', 'plan', aiRun.error, { stack: e.stack });
     }
-    aiRun.running = false;
+    aiMove(aiRun.error ? 'FAIL' : aiRun.state === 'stopping' ? 'STOPPED' : 'FINISH', aiRun.error ? { error: aiRun.error } : undefined);
+    saveAiRun(); // the finished run, shown again after the reload below (10 minutes)
+    if (!alive(g)) return; // switched off meanwhile: no reload, no page changes
     // The background searches moved myGCC's own page state on the server, so
     // reload Add/Drop with a normal link (not a refresh) and keep the summary.
-    try { sessionStorage.setItem('gccx-ai-run', JSON.stringify({ ...aiRun, stopped: false })); } catch (e) { /* ignore */ }
     goMain();
   }
 
@@ -1125,7 +1426,7 @@ How myGCC labels courses:
     if (row && row.link) return postBackLink(row.link);
     getPlan().then((plan) => {
       const it = plan.find((p) => p.code === code && p.term === term);
-      if (it) startJob(term, [it], { lookupOnly: true, stayOnDetails: true });
+      if (it) startJob(term, [it], 'lookupStay');
     });
   }
 
@@ -1201,12 +1502,14 @@ How myGCC labels courses:
   // (a plain GET of a read-only page; nothing is submitted). Its term box uses
   // the same values as Add/Drop's.
   async function loadRegisteredBackground() {
+    const g = gen;
     const me = userKey();
-    if (!me || screen() === 'main') return; // the main screen scrapes itself
+    if (!on || !me || screen() === 'main') return; // the main screen scrapes itself
     try {
       const r = await fetch('/ICS/Academics/Home.jnz?portlet=Student_Schedule', { credentials: 'same-origin' });
       if (!r.ok) return;
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      if (!alive(g)) return;
       const sel = [...doc.querySelectorAll('select')].find((s) => /ddlTerm$/.test(s.id) && !/Search/.test(s.id));
       const sched = X.parseSchedule(doc);
       if (!sel || !sel.value || !sched) return;
@@ -1222,30 +1525,177 @@ How myGCC labels courses:
     } catch (e) { X.log('warn', 'plan', 'Could not load registered schedule', { err: String(e) }); }
   }
 
-  chrome.storage.onChanged.addListener((ch) => { if (ch.plans || ch.registered) { renderDrawer(); refreshFit(); } if (ch.ai) aiStatus().then((x) => { aiInfo = x; renderDrawer(); }); });
-
-  function boot() {
-    if (!portlet() || !userKey()) return;
-    try { if (JSON.parse(localStorage.getItem('gccx-settings') || '{}').enabled === false) return; } catch (e) { /* default on */ }
-    try {
-      const saved = JSON.parse(sessionStorage.getItem('gccx-ai-run') || 'null');
-      if (saved) { aiRun = saved; sessionStorage.removeItem('gccx-ai-run'); drawerOpen = true; }
-    } catch (e) { /* ignore */ }
-    aiStatus().then((x) => { aiInfo = x; renderDrawer(); });
-    // a failure while decorating must not stop a running job from resuming
-    decorate().catch((e) => X.log('error', 'plan', 'decorate failed: ' + (e && e.message), { stack: e && e.stack }))
-      .then(() => renderDrawer()).catch((e) => X.log('error', 'plan', 'renderDrawer failed: ' + (e && e.message), { stack: e && e.stack }))
-      .then(runSafe);
-    // Item 26: re-sync the plan when the site's term box changes. ddlTerm posts
-    // back (fresh load re-syncs); ddlTermSearch does not, so redraw here.
-    document.addEventListener('change', (e) => {
-      const t = e.target;
-      if (!t || t.tagName !== 'SELECT' || !/ddlTerm(Search)?$/.test(t.id || '')) return;
-      if (/Search$/.test(t.id)) rememberTerm(currentSearchTerm());
+  function onStorage(ch) {
+    if (!on) return;
+    if (ch.plans || ch.registered) { renderDrawer(); refreshFit(); }
+    else if (ch.planTerm) {
+      // A new planning term (Academics "Planning for", a drawer tab, a search Term box) is the student's
+      // own pick: show that term's calendar, like clicking its tab, until the site's term changes.
+      const t = ((ch.planTerm.newValue || {})[userKey()] || {}).value;
+      if (t && t !== viewTerm) { viewTerm = t; userPickedTerm = t !== lastSiteTerm; }
       renderDrawer();
-    }, true);
-    loadRegisteredBackground(); // fills the calendar on results/details screens and on a first visit
-    fitResults();
+    }
+    if (ch.ai) { const g = gen; aiStatus().then((x) => { if (!alive(g)) return; aiInfo = x; renderDrawer(); }); }
+  }
+  // re-sync the plan when the site's term box changes (item 26)
+  function onTermChange(e) {
+    if (!on) return;
+    const t = e.target;
+    if (!t || t.tagName !== 'SELECT' || !/ddlTerm(Search)?$/.test(t.id || '')) return;
+    // On the results screen (and Advanced Course Search) ddlTerm is the search term box, so a change there is the
+    // student choosing a term to plan for. Only the main screen's ddlTerm ("Your Schedule") is left alone.
+    if (/Search$/.test(t.id) || (/ddlTerm$/.test(t.id) && (isAdvancedSearch() || screen() === 'results'))) {
+      // the box that changed, not whichever term box the page lists first (a results page can carry a hidden one)
+      const o = t.options[t.selectedIndex];
+      const ct = o && o.value ? { value: o.value, label: window.GCCX_termLabel ? window.GCCX_termLabel(o) : X.clean(o.textContent) } : currentSearchTerm();
+      rememberTerm(ct); setPlanTerm(ct).catch(() => {});
+    }
+    renderDrawer();
+  }
+
+  // Remove every element and class this script added, and put back what it moved or hid.
+  // Safe to run any number of times (also used as the backstop after a failed feature).
+  function sweepDom() {
+    seatColsLogged = false;
+    for (const h of rowHandlers.splice(0)) {
+      h.row.removeEventListener('mouseenter', h.over);
+      h.row.removeEventListener('mouseleave', h.off);
+      h.row.removeEventListener('focusin', h.over);
+      h.row.removeEventListener('focusout', h.fout);
+      delete h.row.dataset.gccxGhost;
+    }
+    $$('.pt_CourseSchedules [data-gccx-ghost]').forEach((r) => { delete r.dataset.gccxGhost; });
+    for (const [n, was] of hiddenOrig) n.hidden = was;
+    hiddenOrig.clear();
+    $$('.gccx-col-merged, .gccx-col-fac, .gccx-col-sched, .gccx-col-code').forEach((e) => e.classList.remove('gccx-col-merged', 'gccx-col-fac', 'gccx-col-sched', 'gccx-col-code'));
+    $$('#gccx-more-filters').forEach((d) => { if (d.children.length <= 1) d.remove(); }); // children are moved back by tidySearch's undo
+    $$('.gccx-search-actions').forEach((e) => e.classList.remove('gccx-search-actions'));
+    $$('#gccx-plan, #gccx-plan-toggle, .gccx-ai-btn, .gccx-save, #gccx-load-plan, #gccx-fit-filter, .gccx-fit, .gccx-seat, .gccx-tags, .gccx-addlbl, #gccx-open-filter, #gccx-result-filters').forEach((e) => e.remove());
+    document.documentElement.classList.remove('gccx-plan-open');
+  }
+
+  function teardown() {
+    on = false;
+    gen++;
+    hoverSection = null;
+    calState = null;
+    for (const id of timers) clearTimeout(id);
+    timers.clear();
+    while (undos.length) { try { undos.pop()(); } catch (e) { blog('undo failed: ' + ((e && e.message) || e)); } }
+    try { sweepDom(); } catch (e) { blog('sweep failed: ' + ((e && e.message) || e)); }
+  }
+
+  function build() {
+    if (on) return;
+    if (!portlet() || !userKey()) return;
+    on = true;
+    gen++;
+    const g = gen;
+    safe('storage listener', () => {
+      chrome.storage.onChanged.addListener(onStorage);
+      return () => chrome.storage.onChanged.removeListener(onStorage);
+    });
+    safe('term listener', () => {
+      document.addEventListener('change', onTermChange, true);
+      return () => document.removeEventListener('change', onTermChange, true);
+    });
+    safe('plan drawer', () => {
+      // A run from before this page load (10 minutes). One that never reached its end is shown as interrupted.
+      const saved = M.restoreAiRun(X.handoff.take('session', 'gccx-ai-run'));
+      if (saved) { aiRun = saved; aiM = null; drawerOpen = true; if (saved.interrupted) X.log('warn', 'state', 'plan-ai: restored as error (interrupted by a page load)'); }
+      aiStatus().then((x) => { if (!alive(g)) return; aiInfo = x; renderDrawer(); });
+      // a failure while decorating must not stop a running job from resuming
+      decorate().catch((e) => blog('decorate failed: ' + (e && e.message), { stack: e && e.stack }))
+        .then(() => renderDrawer()).catch((e) => blog('renderDrawer failed: ' + (e && e.message), { stack: e && e.stack }))
+        .then(runSafe);
+    });
+    safe('registered schedule', () => { loadRegisteredBackground(); }); // fills the calendar on results/details screens and on a first visit
+    safe('fit results', fitResults);
+    safe('search form', () => tidySearch(g));
+    safe('advanced search term', () => presetAdvancedTerm(g));
+  }
+
+  // Advanced Course Search: pre-set Term to the stored planning term (only if the user chose one and
+  // the box is still at the portal default). No change event; undo restores.
+  function presetAdvancedTerm(g) {
+    if (!isAdvancedSearch()) return;
+    let dead = false, tsel = null, orig = -1, setVal = null;
+    getPlanTerm().then((pt) => {
+      if (dead || !alive(g) || !pt) return;
+      tsel = byEnd('ddlTerm', portlet());
+      if (!tsel) return;
+      const cur = tsel.options[tsel.selectedIndex];
+      const i = [...tsel.options].findIndex((o) => o.value === pt.value && !o.disabled);
+      if (i < 0 || i === tsel.selectedIndex || !cur || !cur.defaultSelected) return;
+      orig = tsel.selectedIndex; tsel.selectedIndex = i; setVal = tsel.value;
+      renderDrawer();
+    }).catch((e) => blog('advanced term preset failed: ' + ((e && e.message) || e)));
+    return () => { dead = true; if (tsel && orig >= 0 && tsel.value === setVal) tsel.selectedIndex = orig; };
+  }
+
+  // Main screen search form: Term / Course Code / Department first, Title + Division inside a
+  // collapsible <details> (still inside the form, so they submit), Search row kept visible.
+  function tidySearch(g) {
+    if (screen() !== 'main') return;
+    if (document.getElementById('gccx-more-filters')) return; // already tidied
+    const btn = byEnd('tabSearch_btnSearch');
+    const box = btn && btn.closest('.tabbox');
+    const rowOf = (suffix) => { const el = box && byEnd(suffix, box); return el ? el.closest('.row') : null; };
+    const term = rowOf('tabSearch_ddlTermSearch'), code = rowOf('tabSearch_ddlCourseRestrictor');
+    const deptRow = rowOf('tabSearch_ddlDept'), actions = btn && btn.closest('.row');
+    const title = rowOf('tabSearch_txtTitleRestrictor'), div = rowOf('tabSearch_ddlDivisionSearch');
+    if (!box || !term || !code || !deptRow || !actions || ![term, code, deptRow, actions].every((r) => r.parentNode === box)) {
+      blog('search form: expected rows not found, left as is');
+      return;
+    }
+    const moves = []; // [node, parent, nextSibling]
+    const move = (n, parent, before) => { moves.push([n, n.parentNode, n.nextSibling]); parent.insertBefore(n, before); };
+    const details = document.createElement('details');
+    details.id = 'gccx-more-filters';
+    const sum = document.createElement('summary');
+    sum.id = 'gccx-more-filters-summary';
+    sum.textContent = 'More filters (title, division)';
+    details.appendChild(sum);
+    box.insertBefore(details, actions);
+    const hasTitle = !!(title && title.parentNode === box), hasDiv = !!(div && div.parentNode === box);
+    move(term, box, details); move(code, box, details); move(deptRow, box, details);
+    if (hasTitle) move(title, details, null);
+    if (hasDiv) move(div, details, null);
+    const tinp = byEnd('tabSearch_txtTitleRestrictor', box), dsel = byEnd('tabSearch_ddlDivisionSearch', box);
+    if ((tinp && tinp.value.trim()) || (dsel && dsel.selectedIndex >= 0 && !dsel.options[dsel.selectedIndex].defaultSelected)) details.open = true;
+    const hadActions = actions.classList.contains('gccx-search-actions');
+    actions.classList.add('gccx-search-actions');
+
+    // Department: All only when the server pre-filled another option (not a user choice).
+    let dept = null, origDept = -1, dead = false;
+    store.get('job').then((job) => {
+      if (dead || !alive(g)) return;
+      if (M.jobActive(M.upgradeJob(job))) return;
+      dept = byEnd('tabSearch_ddlDept', box);
+      if (!dept || !dept.options[0] || !/^\s*all\b/i.test(dept.options[0].text)) return;
+      const i = dept.selectedIndex;
+      if (i > 0 && dept.options[i].defaultSelected) { origDept = i; dept.selectedIndex = 0; } // no change event: no autopostback
+    });
+    // Planning term: pre-set the search Term box (never ddlTerm, "Your Schedule", which autoposts back).
+    // Only while the box is still at the portal's own default; no change event is fired.
+    let tsel = null, origTerm = -1, setTerm = null;
+    getPlanTerm().then((pt) => {
+      if (dead || !alive(g) || !pt) return;
+      tsel = byEnd('tabSearch_ddlTermSearch', box);
+      if (!tsel) return;
+      const cur = tsel.options[tsel.selectedIndex];
+      const i = [...tsel.options].findIndex((o) => o.value === pt.value && !o.disabled);
+      if (i < 0 || i === tsel.selectedIndex || !cur || !cur.defaultSelected) return;
+      origTerm = tsel.selectedIndex; tsel.selectedIndex = i; setTerm = tsel.value;
+    }).catch((e) => blog('planning term preset failed: ' + ((e && e.message) || e)));
+    return () => {
+      dead = true;
+      if (tsel && origTerm >= 0 && tsel.value === setTerm) tsel.selectedIndex = origTerm;
+      if (!hadActions) actions.classList.remove('gccx-search-actions');
+      if (dept && origDept > 0 && dept.selectedIndex === 0) dept.selectedIndex = origDept;
+      while (moves.length) { const [n, parent, next] = moves.pop(); if (parent) parent.insertBefore(n, next && next.parentNode === parent ? next : null); }
+      details.remove();
+    };
   }
 
   // Shrink the wide results table (down to 75%) so it fits without sideways scrolling.
@@ -1257,6 +1707,7 @@ How myGCC labels courses:
     const fit = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => tables().forEach((t) => {
+        if (!zoomOrig.has(t)) zoomOrig.set(t, t.style.zoom);
         t.style.zoom = '';
         const host = t.parentElement;
         const avail = host.clientWidth - 12; // room for the section padding
@@ -1264,9 +1715,19 @@ How myGCC labels courses:
         if (avail > 0 && need > avail + 2) t.style.zoom = String(Math.max(0.75, Math.floor((avail / need) * 100) / 100));
       }));
     };
-    new ResizeObserver(fit).observe(box);
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
     fit();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+      for (const [t, z] of zoomOrig) t.style.zoom = z;
+      zoomOrig.clear();
+    };
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+
+  // The `gccx` class on <html> is the live on/off switch (content.js); follow it.
+  const start = () => { if (X.onLook) X.onLook(build, teardown); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
