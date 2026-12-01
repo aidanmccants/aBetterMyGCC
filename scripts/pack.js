@@ -26,7 +26,7 @@ const EXCLUDE = [/\.md$/i];
 
 // The add-on's permanent ID on addons.mozilla.org. Never change it after the first
 // signed upload: Firefox treats a new ID as a different add-on.
-const GECKO_ID = 'abettermygcc@aidanmccants.github.io';
+const GECKO_ID = 'dev@aidanmccants.com';
 // 140 is the ESR that first understands data_collection_permissions.
 const GECKO_MIN_VERSION = '140.0';
 
