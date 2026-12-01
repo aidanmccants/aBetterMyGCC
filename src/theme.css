@@ -73,6 +73,10 @@ html.gccx #sitemasthead img[src*="logo" i], html.gccx #sitemasthead .logo img { 
   html.gccx #sitemasthead #logo-heading a { display: block; height: 31px; top: 0 !important; margin: 0 !important; }
   html.gccx #sitemasthead #logo-heading img { max-height: 31px !important; }
 }
+/* phones: themes can shift the header art so its main subject sits between the logo and the buttons */
+@media (max-width: 480px) {
+  html.gccx #sitemasthead { background-position: var(--x-header-art-position-narrow, left center) !important; }
+}
 html.gccx nav.top-nav-bar {
   top: 56px !important;
   background: var(--x-nav-bg, var(--x-surface)) !important;
@@ -1030,6 +1034,28 @@ html.gccx #gccx-search-btn:focus-visible { outline: 2px solid currentColor !impo
 /* GIF header backgrounds use the retained still asset for reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   html.gccx[data-gccx-animated-art] #sitemasthead { background-image: var(--x-header-still-art, none) !important; }
+}
+
+/* Falling page snow: two tiles drift down behind the page content. Only themes that set
+   --x-page-snow-near-art or --x-page-snow-far-art get it (runtime.js sets data-gccx-page-snow),
+   and only when theme animation is on and the OS does not ask for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html.gccx[data-gccx-page-snow][data-gccx-motion="animated"] body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--x-page-snow-near-art, none), var(--x-page-snow-far-art, none);
+    background-size: 192px 192px, 96px 96px;
+    background-repeat: repeat;
+    image-rendering: var(--x-art-rendering, auto);
+    animation: gccx-page-snow 9.6s linear infinite;
+  }
+}
+@keyframes gccx-page-snow {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 192px, 0 96px; }
 }
 
 /* Readable measure for portal-authored rich text (news posts, announcements). */
