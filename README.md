@@ -8,7 +8,7 @@ It works for anyone signed in to myGCC. Everything it shows comes from that pers
 
 ## What it does
 
-- **Home dashboard:** today's classes with times, rooms and professors (or tomorrow's, once today is over), chapel credits, student account balance, unmet degree requirements, and what's being served at Hicks or MAP right now.
+- **Dashboard on My Info:** your next class, today's classes with times, rooms and professors (or tomorrow's, once today is over), chapel credits, library and building hours, unmet degree requirements, and what's being served at Hicks or MAP right now. Home keeps announcements and a week calendar.
 - **Course planner (Academics → Add/Drop Courses):**
   - Press **Save** on any search result to add that section to your plan.
   - Each result is tagged **Fits your schedule** or **Conflicts with …**, checked against what you're registered for plus your plan. A checkbox hides the sections that conflict.
@@ -50,7 +50,7 @@ Click the extension's icon to turn the look, the dashboard or the promo banners 
 
 ## Privacy
 
-- Data read from myGCC (schedule, chapel, balance, degree progress, your plan) is stored in `chrome.storage.local` on your computer. It's saved per signed-in person, and the copies read from your pages (schedule, degree progress and GPA, balance, chapel, search index) are removed when myGCC shows its signed-out page. Your saved course plan is kept so it is still there next time.
+- Data read from myGCC (schedule, chapel, degree progress, your plan) is stored in `chrome.storage.local` on your computer. The dashboard no longer reads your account balance, but the search index keeps text from myGCC pages, which can include Financial pages. It's saved per signed-in person, and the copies read from your pages (schedule, degree progress and GPA, chapel, search index) are removed when myGCC shows its signed-out page. Your saved course plan is kept so it is still there next time.
   - Known limit: a person is recognized by the name myGCC shows in its welcome bar, because no unique ID has been confirmed in myGCC's pages yet. Two people with exactly the same name on one computer would be treated as one person (their saved course plans would be shared). Signing out still clears the cached data.
 - The only request to a site other than myGCC is for public dining menus from Nutrislice (`gcc.api.nutrislice.com`), the service the dining halls use for their menus. Nothing about you is sent.
 - The Source Serif 4 font loads from Google Fonts.
@@ -63,7 +63,6 @@ Click the extension's icon to turn the look, the dashboard or the promo banners 
 ## Notes
 
 - Chapel attendance is read from the chapel frame on `custom.gcc.edu`, which myGCC itself embeds.
-- The account balance sits behind a "Please wait" step in myGCC. If the background fetch doesn't get it, the dashboard picks it up the next time you open My Account Balances.
 - Batch add uses only myGCC's own forms. It never touches the Drop checkboxes. Clicking **Add N courses** asks you to confirm before anything is submitted.
 
 ## For developers
