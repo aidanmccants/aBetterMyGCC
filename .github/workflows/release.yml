@@ -1,21 +1,35 @@
 name: Release
 
-# Two ways to release:
-#  - Actions tab > Release > Run workflow: pick the branch and patch/minor/major
-#    from the drop-down. The "bump" job runs the tests and checks, bumps the version,
-#    commits "Release vX.Y.Z", tags it and pushes both; then "release" publishes.
-#    "none" skips the bump and the commit: it tags the current version as it is.
-#  - Push a vX.Y.Z tag yourself (npm run release -- patch, then push): only
-#    "release" runs.
-# Either way, the "firefox" job then builds the Firefox version and attaches it.
-# A tag pushed by GITHUB_TOKEN does not start another workflow run, so the
-# dispatch path publishes in this same run instead.
+# One workflow for Chrome and Firefox releases.
+#
+#  - Actions tab > Release > Run workflow: pick the branch, then
+#      Browsers:     both, chrome or firefox
+#      Version bump: patch, minor, major or none
+#    The "bump" job runs the tests and checks, bumps the version, commits
+#    "Release vX.Y.Z", tags it and pushes both; then "release" builds and publishes.
+#    "none" releases the version already in manifest.json: no bump, no commit. If that
+#    version is already tagged, nothing is tagged and the chosen builds are added to its
+#    existing GitHub release (e.g. add the Firefox build to a Chrome-only release).
+#  - Push a vX.Y.Z tag yourself (npm run release -- patch, then push): only "release"
+#    runs, and it builds both.
+# A tag pushed by GITHUB_TOKEN does not start another workflow run, so the dispatch path
+# publishes in this same run instead.
+#
+# Firefox: the build is linted with Mozilla's web-ext. When the AMO_JWT_ISSUER and
+# AMO_JWT_SECRET secrets are set, it is also signed on addons.mozilla.org (unlisted
+# channel) and the signed .xpi is attached; without them, only the unsigned zip is.
 
 on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
+      browsers:
+        description: 'Browsers to release'
+        type: choice
+        options: [both, chrome, firefox]
+        required: true
+        default: both
       bump:
         description: 'Version bump (none: release the current version as it is)'
         type: choice
@@ -33,6 +47,9 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
+
+env:
+  WEB_EXT: web-ext@10.8.0
 
 jobs:
   bump:
@@ -55,19 +72,36 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check the bump input
+      - name: Check the inputs
         env:
           BUMP: ${{ inputs.bump }}
+          BROWSERS: ${{ inputs.browsers }}
         run: |
           if ! [[ "$BUMP" =~ ^(patch|minor|major|none)$ ]]; then
             echo "::error::bump must be patch, minor, major or none (got '$BUMP')"
             exit 1
           fi
+          if ! [[ "$BROWSERS" =~ ^(both|chrome|firefox)$ ]]; then
+            echo "::error::browsers must be both, chrome or firefox (got '$BROWSERS')"
+            exit 1
+          fi
+      - name: Is the current version already tagged?
+        id: existing
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          tag="v$(node -p "require('./manifest.json').version")"
+          if [ "$BUMP" = "none" ] && git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "::notice::$tag already exists: not tagging again; the builds go to its release."
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
       - name: Git identity
+        if: steps.existing.outputs.tag == ''
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898+github-actions[bot]@users.noreply.github.com'
       - name: Release script (tests, checks, bump, commit, tag)
+        if: steps.existing.outputs.tag == ''
         env:
           BUMP: ${{ inputs.bump }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -80,7 +114,13 @@ jobs:
       - name: Push the release commit and tag
         id: tag
         if: ${{ !inputs.dry_run }}
+        env:
+          EXISTING: ${{ steps.existing.outputs.tag }}
         run: |
+          if [ -n "$EXISTING" ]; then
+            echo "tag=$EXISTING" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           tag="v$(node -p "require('./manifest.json').version")"
           # Full ref names, so a branch and a tag with the same name can't be confused.
           git push --atomic origin "HEAD:refs/heads/${GITHUB_REF_NAME}" "refs/tags/${tag}:refs/tags/${tag}"
@@ -94,11 +134,14 @@ jobs:
       ((github.event_name == 'push' && needs.bump.result == 'skipped') ||
        (github.event_name == 'workflow_dispatch' && needs.bump.result == 'success' && needs.bump.outputs.tag != ''))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
       TAG: ${{ needs.bump.outputs.tag || github.ref_name }}
+      # On a tag push there are no inputs, so both are built.
+      CHROME: ${{ inputs.browsers != 'firefox' }}
+      FIREFOX: ${{ inputs.browsers != 'chrome' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -111,32 +154,88 @@ jobs:
       - name: Repository checks
         run: npm run check
       - name: Tag matches manifest.json version
+        id: version
         run: |
           manifest="$(node -p "require('./manifest.json').version")"
           if [ "${TAG#v}" != "$manifest" ]; then
             echo "::error::Tag $TAG does not match manifest.json version $manifest"
             exit 1
           fi
-      - name: Build zip
+          echo "version=$manifest" >> "$GITHUB_OUTPUT"
+
+      # ---- Chrome ----
+      - name: Build Chrome zip
+        if: env.CHROME == 'true'
         run: node scripts/pack.js
-      - name: Create GitHub release
+
+      # ---- Firefox ----
+      - name: Build Firefox zip
+        if: env.FIREFOX == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node scripts/pack.js --firefox
+          rm -rf dist/firefox
+          mkdir -p dist/firefox
+          unzip -q "dist/abettermygcc-${VERSION}-firefox.zip" -d dist/firefox
+      - name: Lint Firefox build (addons-linter, as AMO runs it)
+        if: env.FIREFOX == 'true'
+        run: npx --yes "$WEB_EXT" lint --source-dir dist/firefox --no-config-discovery
+      - name: Sign Firefox build on addons.mozilla.org
+        id: sign
+        if: env.FIREFOX == 'true'
+        # A signing failure (bad keys, AMO rejects or times out) must not stop the release:
+        # the Chrome zip and unsigned Firefox zip still publish, with a warning below.
+        continue-on-error: true
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::notice::AMO_JWT_ISSUER / AMO_JWT_SECRET are not set: not signing. The unsigned Firefox zip is attached; upload it on addons.mozilla.org to have it signed."
+            exit 0
+          fi
+          npx --yes "$WEB_EXT" sign --source-dir dist/firefox --artifacts-dir dist/signed \
+            --channel unlisted --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+            --no-config-discovery
+          xpi="$(ls dist/signed/*.xpi 2> /dev/null | head -n 1)"
+          if [ -z "$xpi" ]; then
+            echo "::error::web-ext sign finished without a signed .xpi"
+            exit 1
+          fi
+          mv "$xpi" "dist/abettermygcc-${VERSION}-firefox.xpi"
+
+      - name: Warn if signing failed
+        if: steps.sign.outcome == 'failure'
+        run: |
+          rm -f "dist/abettermygcc-${{ steps.version.outputs.version }}-firefox.xpi"
+          echo "::warning::Signing on addons.mozilla.org failed (see the step above). Releasing without the signed .xpi. Check AMO_JWT_ISSUER / AMO_JWT_SECRET, then rerun with bump 'none' and browsers 'firefox' to add it."
+
+      # ---- Publish ----
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "$TAG" "dist/abettermygcc-${TAG#v}.zip" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$TAG" \
-            --verify-tag \
-            --generate-notes
-
-  firefox:
-    # The Firefox build of the same tag, attached to the release just created
-    # (.github/workflows/release-firefox.yml). Signed on AMO when its secrets are set.
-    needs: [bump, release]
-    if: always() && needs.release.result == 'success'
-    permissions:
-      contents: write
-    uses: ./.github/workflows/release-firefox.yml
-    with:
-      tag: ${{ needs.bump.outputs.tag || github.ref_name }}
-    secrets: inherit
+          files=()
+          for f in "dist/abettermygcc-${VERSION}.zip" \
+                   "dist/abettermygcc-${VERSION}-firefox.zip" \
+                   "dist/abettermygcc-${VERSION}-firefox.xpi"; do
+            if [ -f "$f" ]; then files+=("$f"); fi
+          done
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::Nothing was built"
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" \
+              --verify-tag \
+              --generate-notes
+          fi
+          printf 'Published to %s:\n' "$TAG"
+          printf '  %s\n' "${files[@]}"

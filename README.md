@@ -82,16 +82,19 @@ Node 22 or newer; nothing to install.
 - `node scripts/pack.js`: builds the zip for the current version without releasing.
 - `node scripts/pack.js --firefox`: builds `dist/abettermygcc-<version>-firefox.zip`, the same files with a Firefox manifest: the background runs as an event page from `background.scripts` (the worker's `importScripts` files, then `src/background.js`), and `browser_specific_settings.gecko` holds the add-on ID and `strict_min_version` 140. To try it: `about:debugging` > This Firefox > Load Temporary Add-on, and pick the zip.
 
-GitHub Actions runs the tests and checks on every pull request and push to `master` (`.github/workflows/ci.yml`). Pushing a `v*.*.*` tag runs them again, checks the tag matches `manifest.json`, and publishes a GitHub release with the zip (`.github/workflows/release.yml`) and the Firefox build (see Firefox below).
+GitHub Actions runs the tests and checks on every pull request and push to `master` (`.github/workflows/ci.yml`). Pushing a `v*.*.*` tag runs them again, checks the tag matches `manifest.json`, and publishes a GitHub release with the Chrome zip and the Firefox build (`.github/workflows/release.yml`; see Firefox below).
 
-To release from GitHub without a local checkout: Actions > Release > Run workflow, pick the branch (for example `release-1.2`) and choose `patch`, `minor`, `major` or `none` from the drop-down (`none` releases the version already in `manifest.json` without bumping it; that version must not have been released yet). (For an exact version, run `npm run release -- x.y.z` locally and push the tag.) It runs the tests and checks, bumps the version, commits `Release vX.Y.Z`, tags and pushes both, then publishes the release with the zip. Tick **Dry run** to see the plan without changing anything. Branches are named `release-X.Y`, never `vX.Y.Z`, so they can't clash with tags.
+To release from GitHub without a local checkout: Actions > Release > Run workflow, pick the branch (for example `release-1.2`), then choose:
+
+- **Browsers to release**: `both`, `chrome` or `firefox`.
+- **Version bump**: `patch`, `minor`, `major` or `none`. `none` releases the version already in `manifest.json` without bumping it. If that version is already tagged, nothing is retagged and the chosen builds are added to its existing GitHub release (for example, to add the Firefox build to a release that only has Chrome). For an exact version, run `npm run release -- x.y.z` locally and push the tag.
+
+It runs the tests and checks, bumps the version, commits `Release vX.Y.Z`, tags and pushes both, then builds and publishes the release. Tick **Dry run** to see the plan without changing anything. A tag pushed by hand always releases both browsers. Branches are named `release-X.Y`, never `vX.Y.Z`, so they can't clash with tags.
 
 ### Firefox
 
-Every release also gets a Firefox build (`.github/workflows/release-firefox.yml`, run by the Release workflow after it publishes). It runs the tests and checks, builds the Firefox zip, lints it with Mozilla's `web-ext lint`, and attaches it to the GitHub release. CI builds and lints it on every pull request too.
+The Release workflow builds the Firefox version alongside the Chrome one (unless you pick `chrome` only). It builds the Firefox zip, lints it with Mozilla's `web-ext lint`, and attaches it to the GitHub release. CI builds and lints it on every pull request too.
 
-Firefox installs only signed add-ons for good. To have releases signed, add two repository secrets from addons.mozilla.org (Developer Hub > Tools > Manage API Keys): `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`. With them set, each release is signed on the **unlisted** channel and the signed `abettermygcc-<version>-firefox.xpi` is attached to the release as well. Without them, only the unsigned zip is attached.
-
-To build or sign an existing tag: Actions > Release (Firefox) > Run workflow, enter the tag (for example `v1.2.0`), and pick `unlisted` or `listed`. `listed` submits the version for review on the public AMO listing instead of returning an .xpi; the listing must already exist (make the first listed upload by hand).
+Firefox installs only signed add-ons for good. Either upload the attached Firefox zip yourself on addons.mozilla.org (Developer Hub > Submit a New Add-on, or Upload New Version), or let the workflow sign it: add two repository secrets from addons.mozilla.org (Developer Hub > Tools > Manage API Keys), `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`. With them set, each Firefox release is signed on the **unlisted** channel and the signed `abettermygcc-<version>-firefox.xpi` is attached as well.
 
 The add-on ID (`GECKO_ID` in `scripts/pack.js`) is permanent once a version is signed. Do not change it.

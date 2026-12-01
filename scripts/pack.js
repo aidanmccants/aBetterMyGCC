@@ -10,7 +10,7 @@
 // Firefox runs MV3 backgrounds as event pages from background.scripts, not as a service
 // worker, and AMO needs browser_specific_settings.gecko. Nothing else changes.
 //
-// Used by scripts/release.js, .github/workflows/release.yml and release-firefox.yml.
+// Used by scripts/release.js and .github/workflows/release.yml.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
