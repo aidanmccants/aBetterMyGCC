@@ -50,15 +50,18 @@ html.gccx .ux-section { display: grid; gap: var(--x-s3); min-width: 0; }
 html.gccx .ux-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--x-s2) var(--x-s4); }
 html.gccx .ux-section-title { font-size: var(--x-fs-section) !important; font-weight: 600 !important; letter-spacing: -0.02em !important; line-height: 1.2 !important; }
 html.gccx .ux-section-aside { color: var(--x-muted); font-size: var(--x-fs-small); }
-html.gccx .ux-grid { display: grid; gap: var(--x-gap); align-items: start; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+html.gccx .ux-grid { display: grid; gap: var(--x-gap); align-items: stretch; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 html.gccx .ux-grid.is-wide-narrow { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 html.gccx .ux-grid.is-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.gccx .ux-grid.is-thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-html.gccx .ux-col { display: grid; gap: var(--x-gap); min-width: 0; align-content: start; }
+html.gccx .ux-col { display: flex; flex-direction: column; gap: var(--x-gap); min-width: 0; }
+/* a stack of cards beside another: its last open card takes the spare height */
+html.gccx .ux-col > * { flex: none; }
+html.gccx .ux-col > :not(.ux-collapsed, .ux-hidden, .gccx-acad-hidden, [hidden]):not(:has(~ :not(.ux-collapsed, .ux-hidden, .gccx-acad-hidden, [hidden]))) { flex-grow: 1; }
 @container uxpage (max-width: 900px) { html.gccx .ux-grid.is-thirds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container uxpage (max-width: 760px) { html.gccx .ux-grid:is(.is-wide-narrow, .is-even, .is-thirds) { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- card ---------- */
+/* ---------- card (cards side by side share one height; the shorter one keeps empty space at its foot) ---------- */
 html.gccx .ux-card {
   min-width: 0; padding: var(--x-pad); background: var(--x-surface); border: 1px solid var(--x-rule);
   border-radius: var(--x-radius); box-shadow: var(--x-shadow); container: uxcard / inline-size;
@@ -172,12 +175,12 @@ html.gccx .ux-state[data-kind="stale"] { font-size: var(--x-fs-micro); margin-to
 /* ---------- myGCC's own cards, placed in a kit section ----------
    .ux-portlets holds portal .portlet nodes that were moved (never copied) into our layout, so their
    links, forms and postbacks keep working. They take the card look and the card title size. */
-html.gccx .ux-portlets { display: grid; gap: var(--x-gap); align-items: start; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html.gccx .ux-portlets.is-single { grid-template-columns: minmax(0, 1fr); }
-@container uxpage (max-width: 760px) { html.gccx .ux-portlets { grid-template-columns: minmax(0, 1fr); } }
-html.gccx .ux-portlets > .ux-col { gap: var(--x-gap); }
+/* Two per row at one height. A collapsed card, or one left alone on the last row, takes the full width. */
+html.gccx .ux-portlets { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--x-gap); min-width: 0; }
+html.gccx .ux-portlets > * { flex: 1 1 calc(50% - var(--x-gap) / 2); min-width: 0; }
+html.gccx :is(.ux-portlets.is-single > *, .ux-portlets > .ux-collapsed, .ux-portlets > .is-span) { flex-basis: 100%; }
+@container uxpage (max-width: 760px) { html.gccx .ux-portlets > * { flex-basis: 100%; } }
 html.gccx .ux-page .portlet { margin: 0 !important; width: auto !important; max-width: 100%; min-width: 0; float: none !important; padding: var(--x-pad) !important; }
-html.gccx .ux-page .portlet.is-span { grid-column: 1 / -1; }
 html.gccx .ux-page .portlet .portlet-header-bar { display: flex !important; align-items: center; gap: var(--x-s2); padding: 0 0 var(--x-s2) !important; margin: 0 !important; min-height: 0 !important; }
 html.gccx .ux-page .portlet .portlet-header-bar h3 { flex: 1 1 auto; min-width: 0; }
 html.gccx .ux-page .portlet .portlet-header-bar :is(h3, h3 a) { font-size: var(--x-fs-card) !important; font-weight: 600 !important; letter-spacing: -0.01em !important; line-height: 1.3 !important; margin: 0 !important; padding: 0 !important; }

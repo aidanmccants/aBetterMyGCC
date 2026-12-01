@@ -142,11 +142,29 @@
     return body.querySelector('img') ? 'decor' : 'empty';
   }
 
+  // Anything a student can read or use, not counting scripts and pictures that failed to load
+  function hasContent(body) {
+    if (body.querySelector('iframe, object, embed, input:not([type=hidden]), select, textarea, button, img:not(.ux-hidden)')) return true;
+    const copy = body.cloneNode(true);
+    copy.querySelectorAll('script, style, noscript').forEach((n) => n.remove());
+    return !!txt(copy);
+  }
+  // A name for a picture that failed to load: its alt text, else the file it links to ("Thanksgiving-2026.pdf" -> "Thanksgiving 2026 (PDF)")
+  function imageName(img, a) {
+    const alt = (img.getAttribute('alt') || '').trim();
+    if (alt || !a) return alt;
+    let file = '';
+    try { file = decodeURIComponent(new URL(a.href, location.href).pathname.split('/').pop()); } catch (e) { /* unreadable address */ }
+    const m = /^(.+)\.(pdf|docx?|xlsx?|pptx?)$/i.exec(file);
+    return m ? `${m[1].replace(/[-_]+/g, ' ').trim()} (${m[2].toUpperCase()})` : 'Open link';
+  }
+
   // One per page script. Every change goes through it so the page can step aside cleanly:
   //   const c = GCCX.ui.controller('home');
   //   c.safe('hero', () => {...}, () => {...undo});   a step that throws is undone and logged; the rest still run
   //   c.move(portlet, newParent)                      moves a portal node and remembers where it was
   //   c.hide(node) / c.collapse(portlet)              both are undone by c.teardown()
+  //   c.repairImages(portlet)                         a picture that fails to load is replaced by its link's name
   //   c.teardown()                                    extension switched off: portal exactly as it was
   function controller(name) {
     const undos = [], moves = [];
@@ -186,6 +204,30 @@
         head.append(b);
         set(!!open);
         undos.push(() => { b.remove(); portlet.classList.remove('ux-collapsed'); });
+      },
+      // The college removes posters but leaves their cards up: show the link by name, and hide a card left with nothing in it.
+      repairImages(portlet) {
+        const g = c.gen, body = portlet.querySelector('.portlet-padding, .pSection') || portlet;
+        const broken = (img) => {
+          if (c.gen !== g || img.classList.contains('ux-hidden')) return;
+          c.hide(img);
+          const a = img.closest('a[href]'), name = imageName(img, a);
+          if (name && !(a && txt(a))) {
+            const s = el('span', { text: name });
+            img.after(s);
+            undos.push(() => s.remove());
+          }
+          if (hasContent(body)) return;
+          c.hide(portlet);
+          const sec = portlet.closest('.ux-section');
+          if (sec && !sec.querySelector('.portlet:not(.ux-hidden)')) c.hide(sec);
+        };
+        body.querySelectorAll('img[src]').forEach((img) => {
+          if (img.complete && !img.naturalWidth && !/\.svg(\?|$)/i.test(img.src)) { broken(img); return; }
+          const onError = () => broken(img);
+          img.addEventListener('error', onError, { once: true });
+          undos.push(() => img.removeEventListener('error', onError));
+        });
       },
       // custom.gcc.edu frames (chapel, contact info, self-service) are fixed-height: size them to their content
       fitFrames(scope) {

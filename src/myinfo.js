@@ -109,7 +109,7 @@
       const body = ui.el('div', 'ux-portlets');
       sec.body.append(body);
       page.append(sec.root);
-      shown.forEach((p) => c.move(p, body));
+      shown.forEach((p) => { c.move(p, body); c.repairImages(p); });
     }, () => {});
 
     // the stock grid is now empty (or holds only hidden cards): take it out of the flow

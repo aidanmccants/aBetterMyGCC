@@ -306,8 +306,10 @@ html.gccx img.plusminus:focus-visible { outline: 2px solid var(--x-accent); outl
 @media (prefers-reduced-motion: reduce) { html.gccx img.plusminus { transition: none; } }
 
 /* Registration: the schedule with meeting times is the wider card */
-html.gccx-acad .ux-portlets.gccx-acad-reg:not(.is-single) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-@container uxpage (max-width: 760px) { html.gccx-acad .ux-portlets.gccx-acad-reg:not(.is-single) { grid-template-columns: minmax(0, 1fr); } }
+@container uxpage (min-width: 760.1px) {
+  html.gccx-acad .ux-portlets.gccx-acad-reg:not(.is-single) > .pt_StudentSchedule { flex-basis: calc(60% - var(--x-gap) / 2); }
+  html.gccx-acad .ux-portlets.gccx-acad-reg:not(.is-single) > .pt_CourseSchedules { flex-basis: calc(40% - var(--x-gap) / 2); }
+}
 /* theme.css keeps grouped tables at least 760px wide for full-width pages; in a half-width card that
    pushed Meets out of view. Here the table takes the card's width and the title column wraps. */
 html.gccx-acad .ux-page .pt_StudentSchedule table.groupedGrid { min-width: 0 !important; width: 100% !important; }

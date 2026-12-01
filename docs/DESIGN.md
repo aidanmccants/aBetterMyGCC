@@ -27,7 +27,7 @@ Every page is one `section.ux-page#gccx-page` placed above myGCC's `#portlet-gri
 
 Type has three levels only: hero (`--x-fs-hero`), section title (`--x-fs-section`), card title (`--x-fs-card`). Body is `--x-fs-body`; secondary text is `--x-fs-small` in `--x-muted`.
 
-Layout: `ux-grid is-wide-narrow` (3fr/2fr) for a main column plus a rail, `is-even` for two equals. Grids fall to one column when the page area is under 760px (container query, so the plan drawer and sidebar are accounted for). One gap everywhere: `--x-gap`.
+Layout: `ux-grid is-wide-narrow` (3fr/2fr) for a main column plus a rail, `is-even` for two equals. Grids fall to one column when the page area is under 760px (container query, so the plan drawer and sidebar are accounted for). One gap everywhere: `--x-gap`. Cards side by side share one height: the shorter one keeps empty space at its foot, and in a stacked column the last open card takes it. Collapsed cards, and a card alone on its row, span the full width.
 
 ## 3. Relevance rules
 
@@ -47,6 +47,8 @@ Layout: `ux-grid is-wide-narrow` (3fr/2fr) for a main column plus a rail, `is-ev
 | `content` | has text, links, a form or a frame | shown; collapsed if rule 2 applies |
 | `decor` | only a picture | collapsed |
 | `empty` | nothing to read or use | hidden (`c.hide`) |
+
+A picture that fails to load is replaced by its alt text or the name of the file it links to (`c.repairImages`); a card left with nothing is hidden.
 
 Student information is never deleted. Hidden and collapsed cards come back the moment the extension is switched off.
 

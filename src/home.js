@@ -259,7 +259,7 @@
       const wrap = el('div', 'ux-portlets' + (shown.length === 1 ? ' is-single' : ''));
       s.body.append(wrap);
       page.append(s.root);
-      shown.forEach((n) => c.move(n, wrap));
+      shown.forEach((n) => { c.move(n, wrap); c.repairImages(n); });
       c.fitFrames(wrap);
     });
     if (c.ok < 2) { root.classList.remove('gccx-homepage'); }
