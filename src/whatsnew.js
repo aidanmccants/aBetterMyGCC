@@ -31,13 +31,13 @@
         { title: 'Home is for campus news', desc: 'Home puts announcements and a week calendar of campus events up front, with resources below.' },
         { title: 'A clearer Academics page', desc: 'Your term, add/drop status, degree progress, advisor and major sit at the top, and your courses show up as a weekly calendar you can click through.' },
         { title: 'Grades, Dean’s List and transcript together', desc: 'Your grade report, Dean’s List letter and unofficial transcript now sit in one card.' },
-        { title: 'A full degree audit link that works', desc: 'Full degree audit opens your audit straight from Academics.' },
-        { title: 'My Info, tidied up', desc: 'Chapel attendance fits its card, and residence, vehicle and directory links sit together in one card.' },
-        { title: 'Readable when you zoom', desc: 'Academics and My Info stay easy to read from 75% to 150% zoom, and embedded college pages resize to fit their content.' },
+        { title: 'My Info, tidied up', desc: 'Better visibility for everything.' },
+        { title: 'Christmas on campus', desc: 'Pixel-art Crawford Hall, blinking lights and falling snow, here until New Year’s Day. Prefer your usual look? Turn off Holiday themes in Settings.' },
       ],
       fixes: [
         { title: 'Turning myGCC off restores everything', desc: 'Switching the extension off brings back every page’s original layout right away, not just its colors.' },
         { title: 'Public Events Calendar stays intact', desc: 'The full events calendar keeps its colors and fonts without scrambling its layout.' },
+        { title: 'My plan stays how you left it', desc: 'Leave My plan open or closed and it stays that way as you move between pages.' },
       ],
     },
   };
