@@ -1,0 +1,157 @@
+name: Release (Firefox)
+
+# Builds the Firefox version of a release: dist/abettermygcc-<version>-firefox.zip, the same
+# files as the Chrome zip with a Firefox manifest (scripts/pack.js --firefox). Lints it with
+# Mozilla's web-ext, and, when the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets are set, signs
+# it on addons.mozilla.org. Attaches the result to the GitHub release for the tag, if there
+# is one, and always keeps it as a workflow artifact.
+#
+# Two ways it runs:
+#  - Called by release.yml after every release (tag push or Run workflow).
+#  - Actions tab > Release (Firefox) > Run workflow: give an existing vX.Y.Z tag, for
+#    example to sign an older release or retry after adding the AMO secrets.
+#
+# Signing channels:
+#  - unlisted (default): AMO signs it automatically, usually in minutes. The signed .xpi is
+#    attached to the release and installs in any Firefox.
+#  - listed: submits the version for review on the public AMO listing. The listing must
+#    already exist (the first listed upload is done by hand on addons.mozilla.org). No .xpi
+#    comes back; AMO publishes it once approved.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: unlisted
+    secrets:
+      AMO_JWT_ISSUER:
+        required: false
+      AMO_JWT_SECRET:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build, e.g. v1.2.0'
+        required: true
+      channel:
+        description: 'AMO signing channel (used only when the AMO secrets are set)'
+        type: choice
+        options: [unlisted, listed]
+        default: unlisted
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-firefox-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  WEB_EXT: web-ext@10.8.0
+
+jobs:
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      CHANNEL: ${{ inputs.channel || 'unlisted' }}
+    steps:
+      - name: Check inputs
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag must look like vX.Y.Z (got '$TAG')"
+            exit 1
+          fi
+          if ! [[ "$CHANNEL" =~ ^(unlisted|listed)$ ]]; then
+            echo "::error::channel must be unlisted or listed (got '$CHANNEL')"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        run: npm test
+      - name: Repository checks
+        run: npm run check
+      - name: Tag matches manifest.json version
+        id: version
+        run: |
+          manifest="$(node -p "require('./manifest.json').version")"
+          if [ "${TAG#v}" != "$manifest" ]; then
+            echo "::error::Tag $TAG does not match manifest.json version $manifest"
+            exit 1
+          fi
+          echo "version=$manifest" >> "$GITHUB_OUTPUT"
+      - name: Build Firefox zip
+        run: node scripts/pack.js --firefox
+      - name: Unpack for web-ext
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          rm -rf dist/firefox
+          mkdir -p dist/firefox
+          unzip -q "dist/abettermygcc-${VERSION}-firefox.zip" -d dist/firefox
+      - name: Lint (addons-linter, as AMO runs it)
+        run: npx --yes "$WEB_EXT" lint --source-dir dist/firefox --no-config-discovery
+      - name: Sign on addons.mozilla.org
+        id: sign
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::notice::AMO_JWT_ISSUER / AMO_JWT_SECRET are not set: skipping signing. The unsigned zip is still attached; it loads in Firefox only as a temporary add-on (about:debugging) or in Developer Edition / Nightly."
+            echo "signed=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          args=(sign --source-dir dist/firefox --artifacts-dir dist/signed --channel "$CHANNEL"
+                --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --no-config-discovery)
+          if [ "$CHANNEL" = "listed" ]; then
+            # Submit for review and stop; AMO publishes it after approval.
+            args+=(--approval-timeout 0)
+          fi
+          npx --yes "$WEB_EXT" "${args[@]}"
+          if [ "$CHANNEL" = "listed" ]; then
+            echo "::notice::Submitted $TAG to the AMO listing for review."
+            echo "signed=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          xpi="$(ls dist/signed/*.xpi | head -n 1)"
+          if [ -z "$xpi" ]; then
+            echo "::error::web-ext sign finished without a signed .xpi"
+            exit 1
+          fi
+          mv "$xpi" "dist/abettermygcc-${VERSION}-firefox.xpi"
+          echo "signed=dist/abettermygcc-${VERSION}-firefox.xpi" >> "$GITHUB_OUTPUT"
+      - name: Keep as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: abettermygcc-${{ steps.version.outputs.version }}-firefox
+          path: |
+            dist/abettermygcc-${{ steps.version.outputs.version }}-firefox.zip
+            dist/abettermygcc-${{ steps.version.outputs.version }}-firefox.xpi
+          if-no-files-found: error
+      - name: Attach to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::No GitHub release for $TAG; the build is only in the workflow artifact."
+            exit 0
+          fi
+          files=("dist/abettermygcc-${VERSION}-firefox.zip")
+          if [ -n "$SIGNED" ]; then files+=("$SIGNED"); fi
+          gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
