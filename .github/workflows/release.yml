@@ -2,7 +2,7 @@ name: Release
 
 # Two ways to release:
 #  - Actions tab > Release > Run workflow: pick the branch and patch/minor/major
-#    (or x.y.z). The "bump" job runs the tests and checks, bumps the version,
+#    from the drop-down. The "bump" job runs the tests and checks, bumps the version,
 #    commits "Release vX.Y.Z", tags it and pushes both; then "release" publishes.
 #  - Push a vX.Y.Z tag yourself (npm run release -- patch, then push): only
 #    "release" runs.
@@ -16,7 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: 'patch, minor, major, or an exact x.y.z'
+        description: 'Version bump'
+        type: choice
+        options: [patch, minor, major]
         required: true
         default: patch
       dry_run:
@@ -56,8 +58,8 @@ jobs:
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          if ! [[ "$BUMP" =~ ^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            echo "::error::bump must be patch, minor, major or x.y.z (got '$BUMP')"
+          if ! [[ "$BUMP" =~ ^(patch|minor|major)$ ]]; then
+            echo "::error::bump must be patch, minor or major (got '$BUMP')"
             exit 1
           fi
       - name: Git identity
