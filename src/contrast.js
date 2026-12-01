@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const root = document.documentElement;
-  const SKIP = 'img, svg, video, canvas, iframe, picture, object, embed, [id^="gccx-"], [class*="gccx-"], #gccx-dash *, #gccx-plan *, #gccx-palette *';
+  const SKIP = 'img, svg, video, canvas, iframe, picture, object, embed, [id^="gccx-"], [class*="gccx-"], [class^="ux-"], [class*=" ux-"], #gccx-dash *, #gccx-plan *, #gccx-palette *';
   const touched = new Map(); // element -> { prop: [oldValue, oldPriority] }
   const done = new WeakSet();
 
@@ -59,6 +59,20 @@
     el.style.setProperty(prop, value, 'important');
   }
 
+  function ratio(a, b) {
+    const x = lum(a), y = lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+  // Dark text that already reads well on its own fill (a button in the accent color) is left alone.
+  function readsOnFill(el, fg) {
+    for (let n = el, i = 0; n && i < 4; n = n.parentElement, i++) {
+      if (touched.get(n)?.['background-color']) return false; // darkened by this pass
+      const bg = parse(getComputedStyle(n).backgroundColor);
+      if (bg && bg.a > 0.9) return ratio(fg, bg) >= 4.5;
+    }
+    return false;
+  }
+
   function fix(el) {
     if (done.has(el)) return;
     done.add(el);
@@ -76,7 +90,7 @@
     // 2. dark text -> light (only elements that hold their own text)
     const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     const fg = parse(cs.color);
-    if (fg && (hasText || /^(A|INPUT|SELECT|TEXTAREA|BUTTON|LABEL|TH|TD|LI)$/.test(el.tagName)) && lum(fg) < 0.18) {
+    if (fg && (hasText || /^(A|INPUT|SELECT|TEXTAREA|BUTTON|LABEL|TH|TD|LI)$/.test(el.tagName)) && lum(fg) < 0.18 && !readsOnFill(el, fg)) {
       set(el, 'color', lightFor(fg, 72) || 'var(--x-ink)');
     }
 

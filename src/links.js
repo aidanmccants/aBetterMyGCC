@@ -1,5 +1,5 @@
 // aBetterMyGCC links: (1) external links open in a new tab, (2) hover prerender
-// of same-origin /ICS/ pages through the Speculation Rules API.
+// of same-origin /ICS/ pages through the Speculation Rules API (switched off: HOVER_PRERENDER).
 (function () {
   'use strict';
   const root = document.documentElement;
@@ -35,6 +35,7 @@
   const touched = new Map(); // anchor -> its original rel (it had no target, or we would not touch it)
 
   // ---------- 2. hover prerender ----------
+  const HOVER_PRERENDER = false; // switched off; set to true to bring it back
   const MAX_ACTIVE = 2, INTENT_MS = 150, DISCARD_MS = 3000;
   const useSpec = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'));
   const entries = new Map(); // url -> { el, timer }
@@ -128,7 +129,8 @@
     scheduleDrop(u.href);
   }
 
-  const LISTENERS = [['click', onClick], ['auxclick', onClick], ['mouseover', intent], ['mouseout', leave], ['focusin', intent], ['focusout', leave]];
+  const LISTENERS = [['click', onClick], ['auxclick', onClick]];
+  if (HOVER_PRERENDER) LISTENERS.push(['mouseover', intent], ['mouseout', leave], ['focusin', intent], ['focusout', leave]);
   let attached = false;
   const warn = (m) => { try { window.GCCX && window.GCCX.log('warn', 'content', '[links] ' + m); } catch (_) {} };
 
