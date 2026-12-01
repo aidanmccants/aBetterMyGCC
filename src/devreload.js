@@ -3,6 +3,8 @@
 // While a myGCC tab is open, it re-reads the extension's own files every 1.5s.
 // When any of them changes it reloads the extension, then the myGCC tabs.
 (function () {
+  // Off switch: set to true to bring auto-reload back, then reload the extension once.
+  const AUTO_RELOAD = false;
   const FILES = [
     'manifest.json', 'themes/index.json', 'themes/gcc/theme.json', 'themes/autumn-pixels/theme.json', 'src/theme-engine/default-theme.js', 'src/theme-engine/runtime.js', 'src/theme-engine/settings.js', 'src/theme-engine/loader.js', 'src/theme-engine/tokens.css', 'src/theme-engine/fonts.css', 'src/facilities.js', 'src/theme-engine/shell.css',
     'src/lib.js', 'src/machines.js', 'src/weekcal.js', 'src/weekcal.css', 'src/campusfeed.js', 'src/home.js', 'src/home.css', 'src/terms.js', 'src/content.js', 'src/builder.js', 'src/contrast.js',
@@ -50,7 +52,7 @@
   }
 
   chrome.management.getSelf((me) => {
-    isDev = me && me.installType === 'development';
+    isDev = AUTO_RELOAD && !!me && me.installType === 'development';
     if (!isDev) return;
     // After a dev reload, refresh any open myGCC tabs so new content scripts load.
     GCCX.handoff.take('local', 'devReloadTabs').then((pending) => {
