@@ -4,8 +4,13 @@
 //
 //   node scripts/pack.js            build the zip for the version in manifest.json
 //   node scripts/pack.js --list     print the files that would go in, write nothing
+//   node scripts/pack.js --firefox  build dist/abettermygcc-<version>-firefox.zip instead
 //
-// Used by scripts/release.js and .github/workflows/release.yml.
+// The Firefox build is the same files with a rewritten manifest.json (firefoxManifest()):
+// Firefox runs MV3 backgrounds as event pages from background.scripts, not as a service
+// worker, and AMO needs browser_specific_settings.gecko. Nothing else changes.
+//
+// Used by scripts/release.js, .github/workflows/release.yml and release-firefox.yml.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,7 +24,44 @@ const INCLUDE = ['manifest.json', 'src', 'options', 'popup', 'logs', 'icons', 't
 // Notes for developers inside those folders (e.g. demo/HANDOFF.md) stay out.
 const EXCLUDE = [/\.md$/i];
 
-function zipName(version) { return `abettermygcc-${version}.zip`; }
+// The add-on's permanent ID on addons.mozilla.org. Never change it after the first
+// signed upload: Firefox treats a new ID as a different add-on.
+const GECKO_ID = 'abettermygcc@aidanmccants.github.io';
+// 140 is the ESR that first understands data_collection_permissions.
+const GECKO_MIN_VERSION = '140.0';
+
+function zipName(version, target) { return `abettermygcc-${version}${target === 'firefox' ? '-firefox' : ''}.zip`; }
+
+// Files a background service worker pulls in with importScripts(), as paths from the root.
+function workerImports(workerPath, src) {
+  const dir = path.posix.dirname(workerPath);
+  const out = [];
+  for (const m of src.matchAll(/importScripts\(([^)]*)\)/g)) {
+    for (const s of m[1].matchAll(/['"]([^'"]+)['"]/g)) out.push(path.posix.join(dir, s[1]));
+  }
+  return out;
+}
+
+// manifest.json for Firefox, from the Chrome one. readFile(path) returns a file's text.
+function firefoxManifest(manifest, readFile) {
+  const m = JSON.parse(JSON.stringify(manifest));
+  const sw = m.background && m.background.service_worker;
+  if (sw) {
+    // Event page: load the worker's importScripts() files first, in order, then the worker
+    // (which skips importScripts when it isn't defined).
+    m.background = { scripts: [...workerImports(sw, readFile(sw)), sw] };
+  }
+  m.browser_specific_settings = {
+    gecko: {
+      id: GECKO_ID,
+      strict_min_version: GECKO_MIN_VERSION,
+      // Nothing is sent to the developer. AI requests go only to the provider the user
+      // picks, with the user's own key.
+      data_collection_permissions: { required: ['none'] },
+    },
+  };
+  return m;
+}
 
 // Tracked files only, so stray local files never ship.
 function packFiles() {
@@ -39,19 +81,34 @@ function hasZip() {
   return !r.error && r.status === 0;
 }
 
-// Writes dist/abettermygcc-<version>.zip and returns its path.
-function pack(version) {
+// Writes dist/abettermygcc-<version>[-firefox].zip and returns its path.
+function pack(version, target = 'chrome') {
   if (!hasZip()) {
     throw new Error('the `zip` command was not found. Install it (e.g. `apt-get install zip`, `brew install zip`) and try again.');
   }
   const files = packFiles();
   const dist = path.join(ROOT, 'dist');
   fs.mkdirSync(dist, { recursive: true });
-  const out = path.join(dist, zipName(version));
+  const out = path.join(dist, zipName(version, target));
   fs.rmSync(out, { force: true }); // zip adds to an existing archive otherwise
+  const zip = (args, input) => {
+    const r = spawnSync('zip', args, { cwd: ROOT, input, encoding: 'utf8' });
+    if (r.error || r.status !== 0) throw new Error(`zip failed: ${r.error ? r.error.message : r.stderr.trim()}`);
+  };
+  const names = target === 'firefox' ? files.filter((f) => f !== 'manifest.json') : files;
   // -X: no extra file attributes; -D: no directory entries; -@: names from stdin.
-  const r = spawnSync('zip', ['-q', '-X', '-D', out, '-@'], { cwd: ROOT, input: files.join('\n') + '\n', encoding: 'utf8' });
-  if (r.error || r.status !== 0) throw new Error(`zip failed: ${r.error ? r.error.message : r.stderr.trim()}`);
+  zip(['-q', '-X', '-D', out, '-@'], names.join('\n') + '\n');
+  if (target === 'firefox') {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+    const ff = firefoxManifest(manifest, (p) => fs.readFileSync(path.join(ROOT, p), 'utf8'));
+    const tmp = fs.mkdtempSync(path.join(dist, '.firefox-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(ff, null, 2) + '\n');
+      zip(['-q', '-X', '-j', out, path.join(tmp, 'manifest.json')]); // -j: store it at the root
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
   return { out, files };
 }
 
@@ -59,17 +116,18 @@ function manifestVersion() {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).version;
 }
 
-module.exports = { pack, packFiles, zipName, hasZip, manifestVersion };
+module.exports = { pack, packFiles, zipName, hasZip, manifestVersion, firefoxManifest, workerImports, GECKO_ID };
 
 if (require.main === module) {
   try {
     const version = manifestVersion();
+    const target = process.argv.includes('--firefox') ? 'firefox' : 'chrome';
     if (process.argv.includes('--list')) {
       const files = packFiles();
       for (const f of files) console.log(f);
-      console.log(`\n${files.length} files would go in dist/${zipName(version)}`);
+      console.log(`\n${files.length} files would go in dist/${zipName(version, target)}`);
     } else {
-      const { out, files } = pack(version);
+      const { out, files } = pack(version, target);
       console.log(`Packed ${files.length} files into ${path.relative(ROOT, out)} (${fs.statSync(out).size} bytes)`);
     }
   } catch (e) {

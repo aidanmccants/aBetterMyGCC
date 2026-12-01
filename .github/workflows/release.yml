@@ -6,6 +6,7 @@ name: Release
 #    commits "Release vX.Y.Z", tags it and pushes both; then "release" publishes.
 #  - Push a vX.Y.Z tag yourself (npm run release -- patch, then push): only
 #    "release" runs.
+# Either way, the "firefox" job then builds the Firefox version and attaches it.
 # A tag pushed by GITHUB_TOKEN does not start another workflow run, so the
 # dispatch path publishes in this same run instead.
 
@@ -124,3 +125,15 @@ jobs:
             --title "$TAG" \
             --verify-tag \
             --generate-notes
+
+  firefox:
+    # The Firefox build of the same tag, attached to the release just created
+    # (.github/workflows/release-firefox.yml). Signed on AMO when its secrets are set.
+    needs: [bump, release]
+    if: always() && needs.release.result == 'success'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-firefox.yml
+    with:
+      tag: ${{ needs.bump.outputs.tag || github.ref_name }}
+    secrets: inherit
