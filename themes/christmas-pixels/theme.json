@@ -54,7 +54,7 @@
     "--x-page-art": "asset:christmas-snow-light.svg",
     "--x-page-snow-near-art": "asset:christmas-snowfall-near-light.svg",
     "--x-page-snow-far-art": "asset:christmas-snowfall-far-light.svg",
-    "--x-header-art-position-narrow": "-367px center"
+    "--x-header-art-position-narrow": "-400px center"
   },
   "dark": {
     "--x-bar-line": "rgba(255, 255, 255, 0.4)",
@@ -106,7 +106,7 @@
     "--x-page-art": "asset:christmas-snow-dark.svg",
     "--x-page-snow-near-art": "asset:christmas-snowfall-near-dark.svg",
     "--x-page-snow-far-art": "asset:christmas-snowfall-far-dark.svg",
-    "--x-header-art-position-narrow": "-367px center"
+    "--x-header-art-position-narrow": "-400px center"
   },
   "holiday": {
     "start": "11-27",
