@@ -182,7 +182,11 @@ jobs:
         if: env.FIREFOX == 'true'
         run: npx --yes "$WEB_EXT" lint --source-dir dist/firefox --no-config-discovery
       - name: Sign Firefox build on addons.mozilla.org
+        id: sign
         if: env.FIREFOX == 'true'
+        # A signing failure (bad keys, AMO rejects or times out) must not stop the release:
+        # the Chrome zip and unsigned Firefox zip still publish, with a warning below.
+        continue-on-error: true
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -201,6 +205,12 @@ jobs:
             exit 1
           fi
           mv "$xpi" "dist/abettermygcc-${VERSION}-firefox.xpi"
+
+      - name: Warn if signing failed
+        if: steps.sign.outcome == 'failure'
+        run: |
+          rm -f "dist/abettermygcc-${{ steps.version.outputs.version }}-firefox.xpi"
+          echo "::warning::Signing on addons.mozilla.org failed (see the step above). Releasing without the signed .xpi. Check AMO_JWT_ISSUER / AMO_JWT_SECRET, then rerun with bump 'none' and browsers 'firefox' to add it."
 
       # ---- Publish ----
       - name: Publish GitHub release
