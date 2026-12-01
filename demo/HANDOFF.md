@@ -16,7 +16,7 @@ Toolbar icon, then **Open demo** (or go to `chrome-extension://<id>/demo/index.h
   - content.js: isHome, scrapeCurrentPage, and palette navigation.
   - degree.js: page check and the prefill navigation.
   - builder.js: goMain, and the dry-run message text.
-  - links.js: prerender is skipped in the demo.
+  - links.js: hover prerender is switched off (`HOVER_PRERENDER`), and is skipped in the demo either way.
 - CSP: `javascript:__doPostBack` links are rewritten to `href="#"` plus `data-demo-postback` when a page is drawn (done). Fetched pages keep the JICS form; they are only parsed.
 
 ## Verified
