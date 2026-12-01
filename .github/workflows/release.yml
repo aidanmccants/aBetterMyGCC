@@ -4,6 +4,7 @@ name: Release
 #  - Actions tab > Release > Run workflow: pick the branch and patch/minor/major
 #    from the drop-down. The "bump" job runs the tests and checks, bumps the version,
 #    commits "Release vX.Y.Z", tags it and pushes both; then "release" publishes.
+#    "none" skips the bump and the commit: it tags the current version as it is.
 #  - Push a vX.Y.Z tag yourself (npm run release -- patch, then push): only
 #    "release" runs.
 # Either way, the "firefox" job then builds the Firefox version and attaches it.
@@ -16,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: 'Version bump'
+        description: 'Version bump (none: release the current version as it is)'
         type: choice
-        options: [patch, minor, major]
+        options: [patch, minor, major, none]
         required: true
         default: patch
       dry_run:
@@ -58,8 +59,8 @@ jobs:
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          if ! [[ "$BUMP" =~ ^(patch|minor|major)$ ]]; then
-            echo "::error::bump must be patch, minor or major (got '$BUMP')"
+          if ! [[ "$BUMP" =~ ^(patch|minor|major|none)$ ]]; then
+            echo "::error::bump must be patch, minor, major or none (got '$BUMP')"
             exit 1
           fi
       - name: Git identity
