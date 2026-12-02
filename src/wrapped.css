@@ -15,12 +15,6 @@ html.gccx button.gccx-wrapped-btn {
   -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: gccx-wrapped-shimmer 6s linear infinite;
 }
-html.gccx button.gccx-wrapped-btn::after {
-  content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px;
-  background: linear-gradient(90deg, #e3342f, #f6993f, #e8c32a, #38c172, #3490dc, #9561e2, #e3342f, #f6993f, #e8c32a, #38c172, #3490dc, #9561e2, #e3342f);
-  background-size: 200% 100%; animation: gccx-wrapped-shimmer 6s linear infinite; transition: height .15s;
-}
-html.gccx button.gccx-wrapped-btn:hover::after { height: 4px; }
 html.gccx button.gccx-wrapped-btn:focus-visible { outline: 2px solid var(--x-accent, #8E1B2B); outline-offset: -2px; }
 html.gccx.gccx-plan-open button.gccx-wrapped-btn { padding-left: 7px !important; padding-right: 7px !important; }
 @keyframes gccx-wrapped-shimmer { to { background-position: -200% 0; } }
@@ -292,7 +286,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 @media (prefers-reduced-motion: reduce) {
-  .gccx-wrapped-label, html.gccx button.gccx-wrapped-btn::after { animation: none; }
+  .gccx-wrapped-label { animation: none; }
   .gw-overlay *, .gw-overlay *::before, .gw-overlay *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0ms !important; }
 }
 
@@ -379,3 +373,13 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-slide[data-name="walking"] .gw-hero .gw-count { font-size: 17cqw !important; }
 .gw-slide[data-name="walking"] .gw-panel--map { gap: 2.2cqw; padding: 3cqw; }
 .gw-slide[data-name="walking"] .gw-tile { padding: 2.6cqw 3cqw; }
+
+/* pain index: plain stats, fullest row first; the top bar is crimson, the rest recede */
+.gw-slide--ink .gw-pp__k small { opacity: .62; }
+.gw-slide--ink .gw-pp__v small { opacity: .5; }
+.gw-slide--ink .gw-pp.is-top .gw-pp__you { background: var(--x-accent); }
+.gw-slide--ink .gw-pp.is-top .gw-pp__track { background: rgba(255, 255, 255, .26); }
+.gw-pp.is-zero { opacity: .45; }
+
+/* summary footer: Chrome Web Store line */
+.gw-card__by span { display: inline-block; margin-top: .8cqw; opacity: .85; }

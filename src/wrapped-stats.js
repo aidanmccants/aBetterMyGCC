@@ -43,13 +43,6 @@
     BREEN: 'BREEN', SU: 'BREEN', BSU: 'BREEN',
     RATH: 'RATH', RH2: 'RATH',
   };
-  const PREFIXES = {
-    ACCT: 'Accounting', BIOL: 'Biology', BUSA: 'Business', CHEM: 'Chemistry', COMM: 'Comm',
-    COMP: 'CS', ECON: 'Econ', EDUC: 'Education', ELEE: 'EE', ENGL: 'English', ENTR: 'Entrepreneurship',
-    HIST: 'History', HUMA: 'Humanities', MATH: 'Math', MECE: 'MechE', MUSI: 'Music', PHIL: 'Philosophy',
-    PHYS: 'Physics', POLS: 'Poli Sci', PSYC: 'Psych', RELI: 'Religion', SPAN: 'Spanish',
-    SSFT: 'Civ', WRIT: 'Writing', EXER: 'Exercise Sci',
-  };
 
   const BACK_TO_BACK_MIN = 20;          // a gap this short means walking straight there
   const HOME_GAP_MIN = 90;              // with a home hall picked: a gap this long means going home
@@ -197,8 +190,8 @@
       .map((code) => ({ code }));
 
     const chapel = chapelStats(input.chapel || {}, term);
-    const build = buildStats(classes, input.credits || {});
-    build.time = timeStats(build.semesterEstimate, input.semester, term.label);
+    const build = buildStats(classes, input.credits || {}, input.courses);
+    build.time = timeStats(build.semesterEstimate, input.semester, term.label, input.classLevel);
     // The pain index reads one typical week, so terms of different lengths compare fairly.
     const week = Object.values(byWeekday);
     // Busiest day by number of classes (a 75-minute Tue/Thu class is still one class).
@@ -208,11 +201,26 @@
       fridayPMs: byWeekday[5].list.filter((c) => c.start >= 12 * 60).length,
       awkwardGaps: week.reduce((n, w) => n + w.awkward, 0),
       walkMiles: week.reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE,
-      credits: classes.reduce((n, c) => n + c.credits, 0) || (input.credits && Number(input.credits.inProgress)) || 0, // this term's schedule first
+      credits: build.inProgress, // this term's courses, online ones included
       busiestClasses: busiest ? busiest[1].list.length : 0,
       busiestDay: busiest ? weekdayName(Number(busiest[0])).replace(/^(.)(.*)$/, (m, f, r) => f + r.toLowerCase()) : '',
     });
 
+    // How the numbers were reached, for the live log (Settings > Help > Open live log).
+    const hhmm = (m) => `${Math.floor(m / 60)}:${pad(m % 60)}`;
+    const trace = {
+      teachingDays: days.length, breaks: term.breaks || [],
+      walkRule: home ? `home ${home}: hall -> first class, last class -> hall, home for gaps >= ${HOME_GAP_MIN} min, other gaps walked directly`
+        : `back-to-back only: gaps <= ${BACK_TO_BACK_MIN} min between different buildings`,
+      week: Object.entries(byWeekday).filter(([, w]) => w.list.length).map(([wd, w]) => ({
+        day: weekdayName(Number(wd)),
+        classes: w.list.map((c) => `${c.code} · ${c.room} (${c.bldg}) · ${hhmm(c.start)}-${hhmm(c.end)}`),
+        route: w.route.join(' -> '), walkFeet: w.feet, awkwardGaps: w.awkward, classMinutes: w.mins,
+      })),
+      roomVisitsPerWeek: roomVisits,
+      buildingMinutesThisTerm: bldgMins,
+      onlineCourses: (input.courses || []).filter((c) => c.online).map((c) => c.code),
+    };
     return {
       student: { first: String((input.student || {}).first || 'Student') },
       term: { label: String(term.label || 'THIS TERM'), teachingDays: days.length },
@@ -241,7 +249,7 @@
             : miles > 0 ? { n: Math.max(1, Math.round(miles / QUAD_LAP_MI)), what: 'Quad laps' } : null,
         weekMiles: round1(Object.values(byWeekday).reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE),
       },
-      chapel, build, pain,
+      chapel, build, pain, trace,
     };
   }
 
@@ -307,16 +315,20 @@
   // semester (`picked`, 1-8); otherwise it is the estimate from credits.
   const YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
   function semesterName(n) { return `${YEARS[Math.ceil(n / 2) - 1]}, ${n % 2 ? 'first' : 'second'} semester`; }
-  function timeStats(estimate, picked, label) {
+  function timeStats(estimate, picked, label, classLevel) {
     const m = /^(FALL|SPRING)\s*'(\d\d)/i.exec(String(label || ''));
     const season = m ? m[1].toUpperCase() : null;
     // A fall term is a first semester of a year (1, 3, 5, 7), spring a second (2, 4, 6, 8).
     const fits = (n) => !season || (season === 'FALL' ? n % 2 === 1 : n % 2 === 0);
     const options = [1, 2, 3, 4, 5, 6, 7, 8].filter(fits);
     const nearest = options.reduce((a, b) => (Math.abs(b - estimate) < Math.abs(a - estimate) ? b : a));
+    // Order of trust: the student's own pick, then the class level myGCC shows, then credits.
+    const lvl = YEARS.findIndex((y) => y.toLowerCase() === String(classLevel || '').toLowerCase());
+    const fromRecord = lvl >= 0 ? options.find((n) => Math.ceil(n / 2) === lvl + 1) : undefined;
     const p = Number(picked);
     const ok = options.includes(p);
-    const semester = ok ? p : nearest;
+    const semester = ok ? p : fromRecord || nearest;
+    const source = ok ? 'picked' : fromRecord ? 'myGCC' : 'credits';
     const left = 8 - semester;
     // Final term: step forward from this term, fall -> spring -> fall.
     let finalTerm = null;
@@ -325,24 +337,28 @@
       for (let i = 0; i < left; i++) { if (se === 'FALL') { se = 'SPRING'; yr++; } else se = 'FALL'; }
       finalTerm = `${se === 'FALL' ? 'Fall' : 'Spring'} '${String(yr).padStart(2, '0')}`;
     }
-    return { semester, estimated: !ok, options, percent: Math.round((semester / 8) * 1000) / 10, left, finalTerm,
+    return { semester, source, estimated: source === 'credits', options, percent: Math.round((semester / 8) * 1000) / 10, left, finalTerm,
       name: semesterName(semester), year: YEARS[Math.ceil(semester / 2) - 1] };
   }
 
-  function buildStats(classes, credits) {
+  // Credits this term by department (course prefix). `courses` lists every course,
+  // online ones included (they have no meeting times, so they are not in `classes`).
+  function buildStats(classes, credits, courses) {
     const earned = Number(credits.earned) || 0;
-    const inProgress = Number(credits.inProgress) || classes.reduce((s, c) => s + c.credits, 0);
+    const list = Array.isArray(courses) && courses.length
+      ? courses.map((c) => ({ prefix: String(c.code || '').trim().toUpperCase().split(/\s+/)[0] || '????', credits: Math.max(0, Number(c.credits) || 0) }))
+      : classes;
+    const listed = list.reduce((s, c) => s + c.credits, 0);
+    const inProgress = listed > 0 ? listed : Number(credits.inProgress) || 0; // this term's courses first
     const required = Number(credits.required) || 128;
     const byPrefix = {};
-    for (const c of classes) if (c.credits > 0) byPrefix[c.prefix] = (byPrefix[c.prefix] || 0) + c.credits;
+    for (const c of list) if (c.credits > 0) byPrefix[c.prefix] = (byPrefix[c.prefix] || 0) + c.credits;
     const total = Object.values(byPrefix).reduce((s, n) => s + n, 0) || 1;
     const mix = Object.entries(byPrefix).sort((a, b) => b[1] - a[1])
-      .map(([prefix, n]) => ({ prefix, label: PREFIXES[prefix] || prefix, credits: round1(n), raw: (n / total) * 100 }));
+      .map(([prefix, n]) => ({ prefix, label: prefix, credits: round1(n), raw: (n / total) * 100 }));
     wholePercents(mix);
-    const lead = mix[0];
-    const title = lead && lead.pct >= 35 ? `${lead.label.toUpperCase()}-WEIGHTED` : 'UNDECLARED IN SPIRIT';
     return {
-      earned, inProgress, required, mix, title,
+      earned, inProgress, required, mix,
       percentDone: Math.min(100, Math.round(((earned + inProgress) / required) * 100)),
       // Semesters through this one, on an 8-semester plan, estimated from credits earned
       // before this term (myGCC does not say which semester a student is in).
@@ -361,14 +377,14 @@
   //   load          credit hours: 12 = 1 point up to 18 = 20; under 12 (part-time) = 0   20
   //   busiestDay    2.5 per class past two on the busiest day; six classes = 10   10
   const PAIN_PARTS = [
-    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} a week × 6 pts each` },
-    { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} a week × 5 pts each` },
-    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} a week × 3 pts each · gaps of 50 to 180 min` },
-    { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi a week × 5 pts per mi` },
+    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} per week` },
+    { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} per week` },
+    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} per week (50 to 180 min)` },
+    { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi / week` },
     { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
-      raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits · part-time` : `${round1(p.credits)} credits · 12 = 1 pt, 18 = 20 pts`) },
+      raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits (part-time)` : `${round1(p.credits)} credits`) },
     { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 2.5,
-      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 6 or more = 10 pts` },
+      raw: (p) => `${p.busiestClasses} classes (${p.busiestDay})` },
   ];
   const PAIN_BANDS = [[80, 'Punitive'], [60, 'Severe'], [40, 'Demanding'], [20, 'Moderate'], [0, 'Light']];
   const painBand = (score) => PAIN_BANDS.find(([min]) => score >= min)[1];
@@ -424,7 +440,7 @@
       chapel = { required, attended: Math.max(0, Math.max(attended, Number(ch.attended) || 0)) };
     }
     const sg = (c && c.standing) || {};
-    const termCredits = courses.reduce((n, x) => n + (Number(x.credits) || 0), 0);
+    const termCredits = courses.reduce((n, x) => n + (Number(x.credits) || 0), 0); // online courses included
     // This term's credits come from this term's schedule. The degree page's "in progress"
     // also counts courses already registered for next term, so it is only a fallback.
     const inProgress = termCredits > 0 ? termCredits : Number(sg.inProgress) || 0;
@@ -436,6 +452,8 @@
       student: { first: String(o.first || 'Student') },
       term: { label: termLabel(sched.term), start, end, breaks, asOf: iso(today) },
       classes,
+      courses: courses.map((x) => ({ code: x.code, credits: Number(x.credits) || 0, online: !(x.meetings || []).length })),
+      classLevel: (c && c.standing && c.standing.classLevel) || null,
       chapel: chapel || { attended: 0, required: 16, missing: true },
       credits: { earned, inProgress, required },
     };

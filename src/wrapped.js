@@ -245,7 +245,7 @@
         <div class="gw-keys"><span class="gw-key"><i class="gw-k-a"></i>Earned <b>${num(b.earned)}</b></span><span class="gw-key"><i class="gw-k-b"></i>This term <b>${num(b.inProgress)}</b></span><span class="gw-key"><i class="gw-k-c"></i>Remaining <b>${num(b.creditsLeft)}</b></span></div>
       </div>`, 3, 'gw-r--block')}
       ${R(`<div class="gw-panel">
-        <div class="gw-panel__head"><span>Credits by department, this term</span><span>${esc(cap(b.title))}</span></div>
+        <div class="gw-panel__head"><span>Credits by department, this term</span><span>${num(b.mix.length)} ${b.mix.length === 1 ? 'department' : 'departments'}</span></div>
         ${b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'}
       </div>`, 4, 'gw-r--block')}`;
     },
@@ -259,13 +259,13 @@
       <div class="gw-top">
         ${label('Time at Grove City')}
         <div class="gw-hero">${R(`<span class="gw-count" data-count="${t.percent}" data-dec="${decimals(t.percent)}">${num(t.percent, decimals(t.percent))}</span><span class="gw-unit">%</span>`, 1)}</div>
-        <p class="gw-sub">${R(`Of school complete after this term. <em>${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.</em>`, 2)}</p>
+        <p class="gw-sub">${R('Of school complete after this term.', 2)}${R(`<em>${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.</em>`, 3)}</p>
       </div>
       ${R(`<div class="gw-panel">
         <div class="gw-panel__head"><span>Four-year plan</span><span>Semester ${num(t.semester)} of 8</span></div>
         <span class="gw-sems" role="img" aria-label="${num(t.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < t.semester - 1 ? 'is-done' : k === t.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
         <label class="gw-pick"><span>Your year</span><select class="gw-pick__select" data-pick="semester" aria-label="Your year">${opts}</select></label>
-        ${t.estimated ? '<p class="gw-note">Estimated from credits. Change your year if it is off.</p>' : ''}
+        <p class="gw-note">${t.source === 'myGCC' ? 'Year from your myGCC record.' : t.source === 'picked' ? 'Year set by you.' : 'Estimated from credits. Change your year if it is off.'}</p>
       </div>`, 3, 'gw-r--block')}
       ${tiles([tile('Semesters left', num(t.left)), tile('Final term', t.finalTerm ? esc(t.finalTerm) : '—', t.left ? 'Expected' : 'This one')], 4, 2)}`;
     },
@@ -275,22 +275,24 @@
 
     { theme: 'ink', name: 'pain', render: (vm) => {
       const p = vm.s.pain;
-      const rows = p.parts.map((x, k) => `
-        <div class="gw-pp">
+      // Fullest bar first; the top one is crimson, rows worth nothing are dimmed.
+      const sorted = [...p.parts].sort((a, b) => b.points / b.cap - a.points / a.cap);
+      const rows = sorted.map((x, k) => `
+        <div class="gw-pp${k === 0 && x.points > 0 ? ' is-top' : ''}${x.points === 0 ? ' is-zero' : ''}">
           <span class="gw-pp__k">${esc(x.label)}<small>${esc(x.raw)}</small></span>
-          <span class="gw-pp__v">${num(x.points)}<small> / ${num(x.cap)} pts</small></span>
+          <span class="gw-pp__v">${num(x.points)}<small> / ${num(x.cap)}</small></span>
           <span class="gw-pp__track"><span class="gw-pp__you" style="--w:${(x.points / x.cap) * 100}%;--d:${400 + k * 90}ms"></span></span>
         </div>`).join('');
       return `
       <div class="gw-top">
         ${label('Schedule pain index')}
-        <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${p.score}">${num(p.score)}</span><span class="gw-unit">/100 pts</span>`, 1)}</div>
+        <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${p.score}">${num(p.score)}</span><span class="gw-unit">/100</span>`, 1)}</div>
         <p class="gw-sub">${R(`<em>${esc(p.band)}.</em>`, 2)}</p>
       </div>
       ${R(`<div class="gw-panel gw-panel--pp">${rows}</div>`, 3, 'gw-r--block')}`;
     },
-    share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100 pts', sub: `${p.band}.`,
-      rows: p.parts.map((x) => [x.label, `${num(x.points)} / ${num(x.cap)} pts`]) }; } },
+    share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100', sub: `${p.band}.`,
+      rows: [...p.parts].sort((a, b) => b.points / b.cap - a.points / a.cap).map((x) => [x.label, `${num(x.points)} / ${num(x.cap)}`]) }; } },
 
     { theme: 'summary', name: 'summary', render: (vm) => {
       const s = vm.s;
@@ -305,12 +307,12 @@
         </div>
         <div class="gw-pain">
           <span class="gw-tile__k">Schedule pain index</span>
-          <b>${num(s.pain.score)}<small> / 100 pts</small></b>
+          <b>${num(s.pain.score)}<small> / 100</small></b>
           <span class="gw-tile__n">${esc(s.pain.band)}</span>
           <span class="gw-pain__bar"><span style="width:${s.pain.score}%"></span></span>
         </div>
         <div class="gw-card__foot"><span>Degree progress</span><b>${num(s.build.percentDone)}%</b></div>
-        <p class="gw-card__by">${esc(vm.termTitle)} · Generated by aBetterMyGCC</p>
+        <p class="gw-card__by">${esc(vm.termTitle)} · Generated by aBetterMyGCC<br><span>Search “mygcc” on the Chrome Web Store</span></p>
       </div>
       <div class="gw-actions">
         <button class="ux-btn" data-act="replay" type="button">Replay</button>
@@ -372,6 +374,8 @@
     await step('Auditing credits', async () => {
       c.standing = mine(await storageGet('standing'));
       if (!c.standing && L.standing) c.standing = await L.standing().catch(() => null);
+      // A record cached before class level was read has no classLevel field: ask once more.
+      if (c.standing && !('classLevel' in c.standing) && L.standing) c.standing = (await L.standing(true).catch(() => null)) || c.standing;
       if (!c.standing) log('standing unavailable', { cached: false, loader: !!L.standing });
       return c.standing && c.standing.earned != null ? `${num(c.standing.earned)} earned` : 'partial';
     });
@@ -419,6 +423,13 @@
     await step('Measuring walks', async () => `${num(vm.s.marathon.miles, 1)} mi`);
     await step('Scoring schedule', async () => `${num(vm.s.pain.score)}/100`);
     await step('Typesetting', async () => 'done');
+    const S = vm.s;
+    log('compiled', {
+      input: { term: input.term, classes: (input.classes || []).length, courses: input.courses, chapel: input.chapel, credits: input.credits,
+        classLevel: input.classLevel || null, home: input.home || null, semesterPicked: input.semester || null },
+      inClass: S.hours, buildings: S.buildings, walking: { ...S.marathon, route: S.marathon.route.map((r) => r.code) },
+      chapel: S.chapel, degree: S.build, painIndex: S.pain, trace: S.trace,
+    });
     await sleep(380);
     return vm;
   }
@@ -855,7 +866,7 @@
     const ph = 400;
     rr(L, y, inner, ph, 28, T.accent);
     font(`500 30px ${T.sans}`); text('Schedule pain index', L + 40, y + 64, T.accentInk);
-    const big = `${num(s.pain.score)} / 100 pts`;
+    const big = `${num(s.pain.score)} / 100`;
     const ppx = fit(big, inner - 80, 150, T.display, '600');
     text(big, L + 40, y + 90 + ppx * 0.9, T.accentInk);
     const line = s.pain.band;
