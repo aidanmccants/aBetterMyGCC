@@ -341,7 +341,7 @@
     { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
       raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits · part-time` : `${round1(p.credits)} credits · 12 = 1, 18 = 20`) },
     { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 2.5,
-      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 6 classes = 10` },
+      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 6 or more = 10` },
   ];
   const PAIN_BANDS = [[80, 'Punitive'], [60, 'Severe'], [40, 'Demanding'], [20, 'Moderate'], [0, 'Light']];
   const painBand = (score) => PAIN_BANDS.find(([min]) => score >= min)[1];
