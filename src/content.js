@@ -613,38 +613,7 @@
   const FAC_URL = window.GCCXFacilities.source;
   const BUILDINGS = window.GCCXFacilities.buildings;
   const hm = (h, m = 0) => h * 60 + m;
-  function easternNow(d) {
-    const p = {};
-    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
-      .formatToParts(d).forEach((x) => { p[x.type] = x.value; });
-    return { day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), min: (+p.hour % 24) * 60 + +p.minute };
-  }
-  function fmtMin(m) {
-    m %= 1440;
-    if (m === 0) return 'midnight';
-    if (m === 720) return 'noon';
-    const h = Math.floor(m / 60), mm = m % 60;
-    return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
-  }
-  function buildingStatus(b, d) {
-    if (b.always) return { open: true, text: '24 hours during the semester' };
-    const { day, min } = easternNow(d);
-    if (!b.hours || day < 0) return null;
-    const slots = (value) => !value ? [] : typeof value[0] === 'number' ? [value] : value;
-    for (const prior of slots(b.hours[(day + 6) % 7])) {
-      if (prior[1] > 1440 && min < prior[1] - 1440) return { open: true, text: `until ${fmtMin(prior[1])}` };
-    }
-    const today = slots(b.hours[day]);
-    const current = today.find(t => min >= t[0] && min < (t[1] === 1439 ? 1440 : t[1])); // 11:59 PM means open through the last minute
-    if (current) return { open: true, text: `until ${fmtMin(current[1])}` };
-    const next = today.find(t => min < t[0]);
-    if (next) return { open: false, text: `opens ${fmtMin(next[0])}` };
-    for (let i = 1; i <= 7; i++) {
-      const ranges = slots(b.hours[(day + i) % 7]);
-      if (ranges.length) return { open: false, text: `opens ${i === 1 ? 'tomorrow' : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][(day + i) % 7]} ${fmtMin(ranges[0][0])}` };
-    }
-    return { open: false, text: 'closed' };
-  }
+  const { easternNow, facilityStatus } = X; // hours logic (buildingStatus, facilityStatus) lives in lib.js so tests can run it
   // Presentation only: rewords buildingStatus() text ("opens tomorrow 7 AM" -> "Opens 7 AM tomorrow").
   function bldPhrase(t, cap = true) {
     if (!t) return '';
@@ -654,37 +623,40 @@
   }
   function buildingsCard() {
     const now = new Date();
+    // rank: 0 open, 1 open by keycard only (still open for students), 2 closed, 3 no hours to read
     const info = (b) => {
-      let s = null;
-      try { s = buildingStatus(b, now); } catch (e) { /* fall through */ }
-      let card = null;
-      try { card = b.keycard ? buildingStatus({ hours: b.keycard }, now) : null; } catch (e) { /* fall through */ }
-      return { b, s, card, rank: s?.open ? 0 : card?.open ? 1 : s ? 2 : 3 };
+      let f = null;
+      try { f = facilityStatus(b, now); } catch (e) { /* hours unreadable: "Hours vary" */ }
+      return { b, f, rank: !f ? 3 : !f.open ? 2 : f.keycard ? 1 : 0 };
     };
-    const row = ({ b, s, card, rank }) => {
+    const KEYCARD_TAG = '<span class="ux-badge is-info is-plain is-tag" title="Keycard required">Keycard</span>';
+    const row = ({ b, f, rank }) => {
       const { day, min } = easternNow(now);
       const restricted = b.name === 'Pew Fine Arts Center' && day === 0 && min >= hm(13, 30) && min < hm(16, 30);
-      const badge = rank === 0 ? '<span class="ux-badge is-ok">Open</span>' : rank === 1 ? '<span class="ux-badge is-info">Keycard</span>'
-        : s ? '<span class="ux-badge is-plain">Closed</span>' : '<span class="ux-badge is-plain">Hours vary</span>';
+      const badge = rank <= 1 ? '<span class="ux-badge is-ok">Open</span>' + (rank === 1 ? KEYCARD_TAG : '')
+        : f ? '<span class="ux-badge is-plain">Closed</span>' : '<span class="ux-badge is-plain">Hours vary</span>';
       const subs = [];
-      if (s) {
-        subs.push(rank === 1 ? `${restricted ? 'Music students only. ' : ''}Public: ${bldPhrase(s.text, false)}` : bldPhrase(s.text));
-        if (card) subs.push(`Keycard: ${bldPhrase(card.text, false)}`);
+      if (rank === 1) {
+        subs.push(`${restricted ? 'Music students only. ' : ''}Keycard required, ${bldPhrase(f.text, false)}`);
+        if (f.pub) subs.push(`Public: ${bldPhrase(f.pub.text, false)}`);
+      } else if (f) {
+        if (f.pub) subs.push(bldPhrase(f.pub.text));
+        if (f.card) subs.push(`Keycard: ${bldPhrase(f.card.text, false)}`);
       }
       const sub = subs.map((t) => `<div class="ux-row-sub">${esc(t)}</div>`).join('')
-        + (s ? '' : `<div class="ux-row-sub"><a class="ux-link" href="${esc(b.url)}" target="_blank" rel="noopener">Check hours</a></div>`)
+        + (f ? '' : `<div class="ux-row-sub"><a class="ux-link" href="${esc(b.url)}" target="_blank" rel="noopener">Check hours</a></div>`)
         + (b.accessNote ? `<div class="ux-row-sub">${esc(b.accessNote)}</div>` : '');
       const res = b.reserve ? `<div class="ux-row-end"><a class="ux-link" href="${esc(b.reserve)}" target="_blank" rel="noopener" aria-label="Reserve a room in ${esc(b.name)}">Reserve a room</a></div>` : '';
       return `<div class="ux-row"><div class="ux-row-lead">${badge}</div><div class="ux-row-main"><a class="ux-row-title" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.name)}</a>${sub}</div>${res}</div>`;
     };
     const all = BUILDINGS.map(info);
-    const openCount = all.filter(x => x.rank === 0).length;
+    const openCount = all.filter(x => x.rank <= 1).length; // keycard-only counts as open
     const byOpen = (list) => list.map((x, i) => [x, i]).sort((p, q) => p[0].rank - q[0].rank || p[1] - q[1]).map(p => p[0]);
     const TOP = ['Buhl Library', 'Staley Hall of Arts and Letters (SHAL)', 'STEM Hall'];
     const top = all.filter(x => TOP.includes(x.b.name)), rest = all.filter(x => !TOP.includes(x.b.name));
     const more = ['Academic', 'Administrative', 'Athletic', 'Dining'].map(group => {
       const items = byOpen(rest.filter(x => x.b.group === group));
-      const n = items.filter(x => x.rank === 0).length;
+      const n = items.filter(x => x.rank <= 1).length;
       return `<h4 class="me-group">${group} <span>${n} of ${items.length} open</span></h4><div class="ux-list">${items.map(row).join('')}</div>`;
     }).join('');
     return kcard('Buildings', { aside: `<a class="ux-link" href="${FAC_URL}" target="_blank" rel="noopener">All hours</a>`, state: 'ready',
@@ -701,6 +673,7 @@
       <div class="ux-stat-label">${esc(o.label)}</div>
       <div class="ux-stat-value">${o.value}${o.small ? `<small> ${esc(o.small)}</small>` : ''}</div>
       ${o.meter != null ? `<div class="ux-meter"><i style="width:${Math.max(0, Math.min(100, o.meter))}%"></i></div>` : ''}
+      ${o.tag ? `<span class="ux-badge is-info is-plain is-tag">${esc(o.tag)}</span>` : ''}
       ${o.note ? `<div class="ux-stat-note">${esc(o.note)}</div>` : ''}</${tag}>`;
   };
 
@@ -753,11 +726,14 @@
 
     const lib = BUILDINGS.find((b) => /library/i.test(b.name));
     if (lib) {
-      let s = null, card = null;
-      try { s = buildingStatus(lib, now); card = lib.keycard ? buildingStatus({ hours: lib.keycard }, now) : null; } catch (e) { /* hours unreadable: no tile */ }
-      // open: "Open until 5 PM". Closed: the reopening time (and keycard access, if any) goes on the note line so it never wraps beside the figure.
-      if (s) tiles.push(statHTML({ label: 'Library', href: lib.url, external: true, state: 'ready', tone: s.open ? 'ok' : '', value: s.open ? 'Open' : 'Closed', small: s.open ? bldPhrase(s.text, false) : '',
-        note: s.open ? 'Buhl Library' : [bldPhrase(s.text), card && card.open ? `keycard access ${bldPhrase(card.text, false)}` : ''].filter(Boolean).join(' · ') }));
+      let f = null;
+      try { f = facilityStatus(lib, now); } catch (e) { /* hours unreadable: no tile */ }
+      // open: "Open until 5 PM" (keycard-only hours add a Keycard tag). Closed: the reopening time (and keycard access, if any)
+      // goes on the note line so it never wraps beside the figure.
+      if (f) tiles.push(statHTML({ label: 'Library', href: lib.url, external: true, state: 'ready', tone: f.open ? 'ok' : '', value: f.open ? 'Open' : 'Closed', small: f.open ? bldPhrase(f.text, false) : '',
+        tag: f.keycard ? 'Keycard' : '',
+        note: f.open ? (f.keycard ? 'Buhl Library · keycard required' : 'Buhl Library')
+          : [bldPhrase(f.text), f.card && f.pub ? `keycard access ${bldPhrase(f.card.text, false)}` : ''].filter(Boolean).join(' · ') }));
     }
 
     if (!tiles.length) return st('schedule', 'menu', 'chapel') === 'loading' ? '<p class="ux-state" data-kind="loading">Loading your day…</p>' : '';

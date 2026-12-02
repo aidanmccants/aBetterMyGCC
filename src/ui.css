@@ -106,6 +106,8 @@ html.gccx .ux-badge.is-ok { color: var(--x-ok); background: var(--x-ok-soft); }
 html.gccx .ux-badge.is-warn { color: var(--x-warn); background: var(--x-warn-soft); }
 html.gccx .ux-badge.is-bad { color: var(--x-bad); background: var(--x-bad-soft); }
 html.gccx .ux-badge.is-info { color: var(--x-info); background: var(--x-info-soft); }
+/* a small second tag under a status badge, e.g. Open + Keycard */
+html.gccx .ux-badge.is-tag { display: flex; width: fit-content; margin-top: 4px; padding: 0 6px; font-size: var(--x-fs-micro); }
 html.gccx .ux-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 html.gccx .ux-chip { display: inline-block; padding: 3px 10px; border: 1px solid var(--x-rule); border-radius: 999px; font-size: var(--x-fs-micro); line-height: 1.5; color: var(--x-ink); background: var(--x-surface); }
 html.gccx .ux-chip.is-done { color: var(--x-faint); text-decoration: line-through; text-decoration-color: var(--x-rule-strong); }
