@@ -673,7 +673,6 @@
       <div class="ux-stat-label">${esc(o.label)}</div>
       <div class="ux-stat-value">${o.value}${o.small ? `<small> ${esc(o.small)}</small>` : ''}</div>
       ${o.meter != null ? `<div class="ux-meter"><i style="width:${Math.max(0, Math.min(100, o.meter))}%"></i></div>` : ''}
-      ${o.tag ? `<span class="ux-badge is-info is-plain is-tag">${esc(o.tag)}</span>` : ''}
       ${o.note ? `<div class="ux-stat-note">${esc(o.note)}</div>` : ''}</${tag}>`;
   };
 
@@ -728,10 +727,9 @@
     if (lib) {
       let f = null;
       try { f = facilityStatus(lib, now); } catch (e) { /* hours unreadable: no tile */ }
-      // open: "Open until 5 PM" (keycard-only hours add a Keycard tag). Closed: the reopening time (and keycard access, if any)
+      // open: "Open until 5 PM" (keycard-only hours say so on the note line). Closed: the reopening time (and keycard access, if any)
       // goes on the note line so it never wraps beside the figure.
       if (f) tiles.push(statHTML({ label: 'Library', href: lib.url, external: true, state: 'ready', tone: f.open ? 'ok' : '', value: f.open ? 'Open' : 'Closed', small: f.open ? bldPhrase(f.text, false) : '',
-        tag: f.keycard ? 'Keycard' : '',
         note: f.open ? (f.keycard ? 'Buhl Library · keycard required' : 'Buhl Library')
           : [bldPhrase(f.text), f.card && f.pub ? `keycard access ${bldPhrase(f.card.text, false)}` : ''].filter(Boolean).join(' · ') }));
     }

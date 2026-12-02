@@ -75,6 +75,8 @@ All built with `GCCX.ui` (DOM nodes, `textContent` only). The dashboard in `cont
 
 Tones are `ok`, `warn`, `bad`, `info`. Crimson (`--x-accent`) is for the primary action, the current item and links; it is not a status colour.
 
+**Avoid pills.** The owner dislikes pill-shaped tags, chips and badges. Do not add new ones. If something needs a qualifier (keycard required, music students only, a term name), put it in plain text on the note or sub line. Do not put a pill beside the figure or title. Use `ui.badge` / `ui.chips` only where they already exist, and prefer replacing them with text when a part is reworked.
+
 If a page needs something the kit lacks, add it to `ui.css` / `ui.js` as a general part and list it here. Do not build a one-off in a page file.
 
 ## 6. Page scripts
