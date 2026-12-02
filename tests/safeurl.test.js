@@ -85,3 +85,11 @@ test('unparseable input returns null instead of throwing', () => {
   assert.equal(X.safeUrl(null, 'ai', seen), null);
   assert.equal(X.safeUrl(undefined, 'prerender'), null);
 });
+
+test('font mode allows only font files on fonts.gstatic.com', () => {
+  assert.equal(X.safeUrl('https://fonts.gstatic.com/s/fraunces/v38/abc.woff2', 'font'), 'https://fonts.gstatic.com/s/fraunces/v38/abc.woff2');
+  assert.equal(X.safeUrl('http://fonts.gstatic.com/s/x.woff2', 'font'), null);
+  assert.equal(X.safeUrl('https://fonts.gstatic.com.evil.test/x.woff2', 'font'), null);
+  assert.equal(X.safeUrl('https://fonts.gstatic.com/s/x.js', 'font'), null);
+  assert.equal(X.safeUrl('https://my.gcc.edu/ICS/x.woff2', 'font'), null);
+});

@@ -693,7 +693,12 @@
     const sl = state.slides[state.idx];
     btn.disabled = true; btn.textContent = 'Preparing…';
     try {
-      const canvas = sl.name === 'summary' ? await renderStory(state.vm) : await drawCard(state.vm, sl.share(state.vm));
+      // The card exactly as it is on screen; the hand-drawn layout only if that fails.
+      let canvas;
+      try { canvas = await snapshotCard(sl); } catch (err) {
+        log('snapshot failed, using the drawn layout', { message: err && err.message });
+        canvas = sl.name === 'summary' ? await renderStory(state.vm) : await drawCard(state.vm, sl.share(state.vm));
+      }
       const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
       if (how === 'copy') {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
@@ -712,6 +717,101 @@
       log('share failed', { how, message: err && err.message });
     }
     setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; closeMenu(); } }, 1400);
+  }
+
+  // ---- snapshot: the visible card, copied with its computed styles into an SVG
+  // foreignObject, fonts embedded, drawn onto a 1080x1920 story image ----
+  const fontCache = new Map(); // font url -> data: URL
+  const toDataUrl = (buf, type) => {
+    let bin = ''; const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return `data:${type};base64,${btoa(bin)}`;
+  };
+  // @font-face rules for the families the card uses, with each file inlined. Only
+  // fonts.gstatic.com files (GCCX.safeUrl 'font'); any other source is left out.
+  async function embeddedFonts(families) {
+    const want = new Set([...families].map((f) => f.toLowerCase()));
+    const rules = [];
+    for (const sheet of document.styleSheets) {
+      let list; try { list = sheet.cssRules; } catch (e) { continue; }
+      for (const r of list) if (r.type === CSSRule.FONT_FACE_RULE) rules.push(r);
+    }
+    const out = [];
+    for (const r of rules) {
+      const fam = (r.style.getPropertyValue('font-family') || '').replace(/["']/g, '').trim().toLowerCase();
+      if (!want.has(fam)) continue;
+      const m = /url\(["']?([^"')]+)["']?\)/.exec(r.style.getPropertyValue('src') || '');
+      const url = m && window.GCCX && GCCX.safeUrl ? GCCX.safeUrl(m[1], 'font') : null;
+      if (!url) continue;
+      if (!fontCache.has(url)) {
+        const res = await fetch(url, { credentials: 'omit' });
+        if (!res.ok) continue;
+        fontCache.set(url, toDataUrl(await res.arrayBuffer(), 'font/woff2'));
+      }
+      out.push(r.cssText.replace(m[0], `url("${fontCache.get(url)}")`));
+    }
+    return out.join('\n');
+  }
+  // A copy of `el` with every computed style written inline, frozen (no animation).
+  function frozenCopy(el, families) {
+    const copy = el.cloneNode(true);
+    const walk = (src, dst) => {
+      if (src.nodeType !== 1) return;
+      const cs = getComputedStyle(src);
+      let css = '';
+      for (let i = 0; i < cs.length; i++) { const k = cs[i]; css += `${k}:${cs.getPropertyValue(k)};`; }
+      dst.setAttribute('style', `${css}animation:none;transition:none;`);
+      (cs.fontFamily || '').split(',').forEach((f) => families.add(f.replace(/["']/g, '').trim()));
+      if (src.tagName === 'SELECT') { // a picker shows as plain text with its current choice
+        const span = document.createElement('span');
+        span.setAttribute('style', dst.getAttribute('style'));
+        span.style.display = 'inline-flex'; span.style.alignItems = 'center';
+        span.textContent = src.options[src.selectedIndex] ? src.options[src.selectedIndex].text : '';
+        dst.replaceWith(span);
+        return;
+      }
+      for (let i = 0; i < src.children.length; i++) walk(src.children[i], dst.children[i]);
+    };
+    walk(el, copy);
+    copy.querySelectorAll('.gw-actions').forEach((n) => n.remove()); // Replay is not part of the card
+    return copy;
+  }
+  async function snapshotCard(sl) {
+    const stage = state.stage;
+    const slide = stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`);
+    const r = stage.getBoundingClientRect();
+    const w = Math.round(r.width); const h = Math.round(r.height);
+    const families = new Set();
+    const card = frozenCopy(slide, families);
+    const stageCs = getComputedStyle(stage);
+    const frame = document.createElement('div');
+    frame.setAttribute('style', `position:relative;width:${w}px;height:${h}px;overflow:hidden;border-radius:${stageCs.borderRadius};background:${getComputedStyle(slide).backgroundColor};`);
+    card.style.position = 'absolute'; card.style.inset = '0'; card.style.visibility = 'visible'; card.style.clipPath = 'none'; card.style.opacity = '1'; card.style.transform = 'none';
+    frame.appendChild(card);
+    const fonts = await embeddedFonts(families);
+    const xhtml = new XMLSerializer().serializeToString(frame);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${fonts}</style>${xhtml.replace(/^<div /, '<div ')}</div></foreignObject></svg>`;
+    const img = new Image();
+    img.decoding = 'sync';
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('card image did not load')); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; });
+    // Story: the card scaled to 936 px wide on the page ground, byline and store line below.
+    const T = tokens();
+    const W = 1080; const H = 1920; const cw = 936; const ch = Math.round(cw * (h / w));
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    x.fillStyle = T.bg; x.fillRect(0, 0, W, H);
+    const top = Math.max(60, Math.round((H - ch - 200) / 2));
+    x.save(); x.shadowColor = 'rgba(0,0,0,0.18)'; x.shadowBlur = 40; x.shadowOffsetY = 16;
+    x.drawImage(img, (W - cw) / 2, top, cw, ch); x.restore();
+    x.drawImage(img, (W - cw) / 2, top, cw, ch);
+    if (document.fonts) await document.fonts.load(`500 30px ${T.sans}`).catch(() => null);
+    x.textAlign = 'center'; x.fillStyle = T.muted; x.textBaseline = 'alphabetic';
+    if (sl.name !== 'summary') { // the summary card carries its own byline
+      x.font = `600 30px ${T.sans}`; x.fillText(`${state.vm.termTitle} · Generated by aBetterMyGCC`, W / 2, top + ch + 84);
+      x.font = `500 26px ${T.sans}`; x.fillText('Search “mygcc” on the Chrome Web Store', W / 2, top + ch + 128);
+    }
+    if (sl.name === 'walking') { x.font = `500 20px ${T.sans}`; x.fillText('Map data © OpenStreetMap contributors', W / 2, top + ch + 164); }
+    return cv;
   }
 
   // Light palette, always: the overlay pins these tokens (wrapped.css), so read them there.
@@ -821,7 +921,7 @@
         y += n * rh + 20;
       }
     }
-    const footer = [`${vm.termTitle} · Generated by aBetterMyGCC`];
+    const footer = [`${vm.termTitle} · Generated by aBetterMyGCC`, 'Search “mygcc” on the Chrome Web Store'];
     if (spec.map) footer.push('Map data © OpenStreetMap contributors');
     return finish(k, y, footer);
   }
@@ -878,7 +978,7 @@
     rr(L, y, inner, 120, 28, T.tone);
     font(`500 30px ${T.sans}`); text('Degree progress', L + 40, y + 72, T.muted);
     font(`600 56px ${T.display}`); text(`${num(s.build.percentDone)}%`, L + inner - 40, y + 80, T.ink, 'right');
-    return finish(k, y + 120, [`${vm.termTitle} · Generated by aBetterMyGCC · Unofficial`]);
+    return finish(k, y + 120, [`${vm.termTitle} · Generated by aBetterMyGCC · Unofficial`, 'Search “mygcc” on the Chrome Web Store']);
   }
 
   // ===== 8. the tab: "Wrapped", right after D2L in the top nav ===========================

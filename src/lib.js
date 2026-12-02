@@ -354,6 +354,8 @@
   //   'ai'        Ask AI's read_page: as above, plus no financial or GPA pages, and only URLs the
   //               run has already seen (search results or links on a page it read), so page text
   //               written by someone else cannot steer the model to an arbitrary address.
+  //   'font'      a web font file on fonts.gstatic.com, the host the extension's own fonts.css
+  //               uses (GCC Wrapped embeds the page's fonts in its share images). Nothing else.
   // Returns the normalized href (no #fragment except in 'nav'), or null when it is not allowed.
   const URL_FILE = /\.(pdf|docx?|xlsx?|pptx?|zip|csv|png|jpe?g|gif|mp4)$/i;
   const URL_ACTION = /(logout|logoff|signout|sign-out|delete|drop|remove|cancel|register|withdraw|action=)/i;
@@ -365,6 +367,7 @@
     try { u = new URL(String(raw), mode === 'nav' && extra ? extra : here ? here.origin : undefined); } catch (e) { return null; }
     const sameOrigin = !!here && u.origin === here.origin;
     if (mode === 'nav') return sameOrigin || /^https?:$/.test(u.protocol) ? u.href : null;
+    if (mode === 'font') return u.protocol === 'https:' && u.hostname === 'fonts.gstatic.com' && /\.(woff2?|ttf|otf)$/i.test(u.pathname) ? u.href : null;
     if (!sameOrigin || !/^\/ics\//i.test(u.pathname)) return null;
     let rest = u.pathname + u.search;
     try { rest = decodeURIComponent(rest); } catch (e) { /* keep the raw text */ }
