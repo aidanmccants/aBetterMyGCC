@@ -375,8 +375,10 @@
     const mine = (hit) => (hit && hit.data != null && (!user.name || !hit.user || hit.user === user.name) ? hit.data : null);
     const c = {};
 
+    const L = (window.GCCX && GCCX.loaders) || {};
     await step('Requesting schedule', async () => {
       c.schedule = mine(await storageGet('schedule'));
+      if ((!c.schedule || !(c.schedule.courses || []).length) && L.schedule) c.schedule = await L.schedule().catch(() => null);
       if (!c.schedule || !(c.schedule.courses || []).length) c.schedule = await fetchSchedule().catch(() => null);
       const n = c.schedule ? c.schedule.courses.length : 0;
       if (!n) throw new Error('No courses on file for this term.');
@@ -388,14 +390,20 @@
     });
     await step('Auditing credits', async () => {
       c.standing = mine(await storageGet('standing'));
+      if ((!c.standing || c.standing.gpa == null) && L.standing) c.standing = await L.standing().catch(() => null);
+      if (!c.standing) log('standing unavailable', { cached: false, loader: !!L.standing });
       return c.standing && c.standing.earned != null ? `${num(c.standing.earned)} earned` : 'partial';
     });
     const raw = window.GCCXWrappedStats.fromCache(c, { first: user.first || 'Student' });
     if (!raw.classes.length) throw new Error('No scheduled class meetings on file.');
     await step('Checking final grades', async () => {
+      // After the term's last day, ask myGCC again (once per opening) so newly posted grades show up.
+      const ended = raw.term.end && Date.now() > new Date(`${raw.term.end}T23:59:59`).getTime();
+      if (ended && L.standing) { const fresh = await L.standing(true).catch(() => null); if (fresh) c.standing = fresh; }
       await recordGpa();
       const h = await storageGet('gpaHistory');
       raw.gpa = window.GCCXWrappedStats.gpaReading(h && h.user === user.name ? h : null, c.standing, { termEnd: raw.term.end });
+      if (raw.gpa.status === 'missing') log('gpa missing', { standing: !!c.standing, gpaField: c.standing ? c.standing.gpa : undefined });
       return { posted: 'posted', pending: 'not yet posted', unknown: 'posted status unknown', missing: 'GPA not available' }[raw.gpa.status];
     });
     return raw;

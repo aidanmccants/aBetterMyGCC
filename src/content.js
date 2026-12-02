@@ -203,6 +203,9 @@
     if (gpa == null && earned == null && needed == null) return null;
     return { gpa, earned, needed, inProgress };
   }, f);
+  // GCC Wrapped (wrapped.js) uses the same loaders, so it gets the right term and a fresh
+  // GPA even when the dashboard has not run. Each returns the data or null; same cache.
+  X.loaders = { schedule: (force) => loadSchedule(force), standing: (force) => loadStanding(force) };
 
   // Registration is open when the Add/Drop portlet for a later term says "Add Period Open".
   const findOpenTerm = async () => {

@@ -151,7 +151,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 /* ---------- shared pieces ---------- */
 .gw-top { display: flex; flex-direction: column; gap: 3cqw; }
 .gw-label { font: 600 3.2cqw/1.2 var(--x-sans); color: var(--x-muted); letter-spacing: 0; }
-.gw-slide--ink .gw-label, .gw-slide--crimson .gw-label { color: inherit; opacity: .72; }
+.gw-slide--ink .gw-label, .gw-slide--crimson .gw-label { color: inherit; opacity: .88; }
 .gw-chip {
   display: inline-flex; align-items: center; width: max-content; padding: 1.4cqw 3.4cqw; border-radius: 9999px;
   background: var(--x-accent-soft, #f7e8e8); color: var(--x-accent); font: 600 3.1cqw/1.1 var(--x-sans);
@@ -163,20 +163,20 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-title--cover { font-size: 12cqw; }
 .gw-sub { font: 400 4.2cqw/1.4 var(--x-sans); color: var(--x-muted); max-width: 32ch; }
 .gw-sub em { font-style: normal; font-weight: 600; color: var(--x-accent); }
-.gw-slide--ink .gw-sub, .gw-slide--crimson .gw-sub { color: inherit; opacity: .85; }
-.gw-slide--ink .gw-sub em { color: inherit; opacity: 1; }
+.gw-slide--ink .gw-sub, .gw-slide--crimson .gw-sub { color: inherit; opacity: .94; }
+.gw-slide--ink .gw-sub em { color: #ffffff; opacity: 1; }
 .gw-slide--crimson .gw-sub em { color: inherit; }
 
 .gw-hero .gw-r__in { display: flex; align-items: baseline; gap: 2cqw; }
 .gw-hero .gw-count, .gw-hero--word .gw-r__in { font: 600 26cqw/.9 var(--x-display); letter-spacing: -0.04em; }
 .gw-hero--word .gw-r__in { font-size: var(--fs, 26cqw); }
 .gw-unit { font: 600 7cqw/1 var(--x-display); color: var(--x-accent); letter-spacing: -0.02em; }
-.gw-slide--ink .gw-unit, .gw-slide--crimson .gw-unit { color: inherit; opacity: .7; }
+.gw-slide--ink .gw-unit, .gw-slide--crimson .gw-unit { color: inherit; opacity: .85; }
 
 .gw-tiles { display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: 2.4cqw; }
 .gw-tile { display: flex; flex-direction: column; gap: 1.2cqw; min-width: 0; padding: 3.4cqw 3.6cqw; border-radius: 12px; background: var(--gw-tone); }
 .gw-tile__k { font: 500 2.9cqw/1.25 var(--x-sans); color: var(--x-muted); }
-.gw-slide--ink .gw-tile__k, .gw-slide--crimson .gw-tile__k, .gw-slide--ink .gw-tile__n, .gw-slide--crimson .gw-tile__n { color: inherit; opacity: .72; }
+.gw-slide--ink .gw-tile__k, .gw-slide--crimson .gw-tile__k, .gw-slide--ink .gw-tile__n, .gw-slide--crimson .gw-tile__n { color: inherit; opacity: .88; }
 .gw-tile__v { font: 600 7cqw/1.05 var(--x-display); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gw-tile__v--long { font-size: 5.4cqw; }
 .gw-tiles[style*="--cols:3"] .gw-tile__v { font-size: 4.6cqw; white-space: normal; overflow-wrap: anywhere; }
@@ -300,10 +300,10 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-panel--pp { gap: 2.2cqw; padding: 3.4cqw 4cqw; }
 .gw-pp { display: grid; grid-template-columns: 1fr auto; column-gap: 3cqw; row-gap: 1cqw; align-items: end; }
 .gw-pp__k { display: flex; flex-direction: column; gap: .4cqw; font: 600 3cqw/1.2 var(--x-sans); }
-.gw-pp__k small { font: 500 2.5cqw/1.2 var(--x-sans); opacity: .68; }
+.gw-pp__k small { font: 500 2.6cqw/1.25 var(--x-sans); opacity: .86; }
 .gw-pp__v { font: 600 3.4cqw/1 var(--x-sans); font-variant-numeric: tabular-nums; }
-.gw-pp__v small { font-size: 2.5cqw; font-weight: 500; opacity: .6; }
-.gw-pp__track { grid-column: 1 / -1; position: relative; height: 1.4cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, currentColor 16%, transparent); }
+.gw-pp__v small { font-size: 2.6cqw; font-weight: 500; opacity: .8; }
+.gw-pp__track { grid-column: 1 / -1; position: relative; height: 1.4cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, currentColor 24%, transparent); }
 .gw-pp__you { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 9999px; background: currentColor; }
 .is-active .gw-pp__you { width: var(--w); transition: width .9s var(--gw-ease) var(--d); }
 .gw-slide--ink .gw-pp__you { background: var(--x-accent-soft, #f7e8e8); }
@@ -366,3 +366,6 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
    folds away smoothly, the card itself is never shown */
 .gw-progress span.is-skip { flex-grow: 0; opacity: 0; margin-left: -1.2cqw; }
 .gw-slides .gw-slide.is-skip { display: none; }
+
+/* The card takes focus when it opens (for the arrow keys); the theme's focus ring is not wanted on it. */
+#gccx-wrapped .gw-stage:focus, #gccx-wrapped .gw-stage:focus-visible { outline: none !important; box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25) !important; }
