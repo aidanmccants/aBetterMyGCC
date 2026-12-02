@@ -17,32 +17,14 @@
   'use strict';
 
   // ---- campus geometry ----------------------------------------------------------------
-  // Walking distances in feet between academic buildings. Hand-measured estimates along
-  // sidewalks, not survey data: good enough for a joke stat, nothing more.
-  const BUILDINGS = {
-    HAL:    { name: 'Hall of Arts & Letters', elev: 1262 },
-    STEM:   { name: 'STEM Hall',              elev: 1228 },
-    ROCK:   { name: 'Rockwell Hall',          elev: 1230 },
-    HOYT:   { name: 'Hoyt Hall',              elev: 1240 },
-    PEW:    { name: 'Pew Fine Arts Center',   elev: 1236 },
-    CRAW:   { name: 'Crawford Hall',          elev: 1270 },
-    CHAPEL: { name: 'Harbison Chapel',        elev: 1268 },
-    MAP:    { name: 'MAP',                    elev: 1250 },
-    PLC:    { name: 'Physical Learning Ctr',  elev: 1222 },
-  };
-  const D = {
-    'HAL|STEM': 1450, 'HAL|ROCK': 1380, 'HAL|HOYT': 820,  'HAL|PEW': 1600, 'HAL|CRAW': 560,
-    'HAL|CHAPEL': 640, 'HAL|MAP': 980, 'HAL|PLC': 2350,
-    'STEM|ROCK': 140, 'STEM|HOYT': 900, 'STEM|PEW': 1150, 'STEM|CRAW': 1500, 'STEM|CHAPEL': 1420,
-    'STEM|MAP': 1300, 'STEM|PLC': 1250,
-    'ROCK|HOYT': 840, 'ROCK|PEW': 1180, 'ROCK|CRAW': 1430, 'ROCK|CHAPEL': 1350, 'ROCK|MAP': 1240,
-    'ROCK|PLC': 1300,
-    'HOYT|PEW': 1300, 'HOYT|CRAW': 760, 'HOYT|CHAPEL': 700, 'HOYT|MAP': 520, 'HOYT|PLC': 1900,
-    'PEW|CRAW': 1750, 'PEW|CHAPEL': 1680, 'PEW|MAP': 1500, 'PEW|PLC': 900,
-    'CRAW|CHAPEL': 300, 'CRAW|MAP': 900, 'CRAW|PLC': 2400,
-    'CHAPEL|MAP': 800, 'CHAPEL|PLC': 2300,
-    'MAP|PLC': 1800,
-  };
+  // Buildings and walking distances come from src/campus-map.js, built from OpenStreetMap
+  // paths by scripts/build-campus-map.js: the shortest walking route between buildings.
+  function campus() {
+    if (root.GCCXCampusMap) return root.GCCXCampusMap;
+    if (typeof require === 'function') { try { return require('./campus-map.js'); } catch (e) { /* not in Node */ } }
+    return null;
+  }
+  const buildingName = (code) => { const m = campus(); return (m && m.academic[code] && m.academic[code].name) || code; };
   // How room strings from myGCC spell each building.
   const ALIASES = {
     HAL: 'HAL', HALL: 'HAL', HAAL: 'HAL',
@@ -52,8 +34,11 @@
     PEW: 'PEW', PFAC: 'PEW', FAC: 'PEW',
     CRAW: 'CRAW', CH: 'CRAW', CRAWFORD: 'CRAW',
     CHAPEL: 'CHAPEL', HARB: 'CHAPEL',
-    MAP: 'MAP',
+    BUHL: 'BUHL', LIB: 'BUHL', LIBR: 'BUHL',
+    TLC: 'TLC', KETL: 'TLC',
     PLC: 'PLC', GYM: 'PLC',
+    BREEN: 'BREEN', SU: 'BREEN', BSU: 'BREEN',
+    RATH: 'RATH', RH2: 'RATH',
   };
   const PREFIXES = {
     ACCT: 'Accounting', BIOL: 'Biology', BUSA: 'Business', CHEM: 'Chemistry', COMM: 'Comm',
@@ -97,8 +82,9 @@
   }
   function distance(a, b) {
     if (a === b) return 0;
-    const known = D[`${a}|${b}`] || D[`${b}|${a}`];
-    if (known) return known;
+    const m = campus();
+    const r = m && (m.routes[`${a}|${b}`] || m.routes[`${b}|${a}`]);
+    if (r) return r.ft;
     // A building missing from the table: assume a typical cross-campus walk. Online/TBA: no walk.
     return [a, b].some((x) => !x || /^(TBA|ONL|ONLINE|ARR)$/.test(x)) ? 0 : UNKNOWN_WALK_FT;
   }
@@ -178,7 +164,7 @@
     // Buildings: share of class time, largest first; shares are whole numbers that sum to 100.
     const bTotal = Object.values(bldgMins).reduce((s, n) => s + n, 0) || 1;
     const buildings = Object.entries(bldgMins).sort((a, b) => b[1] - a[1])
-      .map(([code, m]) => ({ code, name: (BUILDINGS[code] || {}).name || code, hours: round1(m / 60), raw: (m / bTotal) * 100 }));
+      .map(([code, m]) => ({ code, name: buildingName(code), hours: round1(m / 60), raw: (m / bTotal) * 100 }));
     wholePercents(buildings);
     const top = buildings[0] || { code: 'TBA', name: 'Somewhere', pct: 0 };
     const topRoom = Object.entries(roomMins).filter(([r]) => building(r) === top.code)
@@ -188,12 +174,13 @@
     const miles = feet / FEET_PER_MILE;
     const walkDay = Object.entries(byWeekday).sort((a, b) => b[1].feet - a[1].feet)[0];
     const route = (walkDay && walkDay[1].route.length > 1 ? walkDay[1].route : [top.code])
-      .map((code) => ({ code, elev: (BUILDINGS[code] || {}).elev || 1240 }));
+      .map((code) => ({ code }));
 
     const chapel = chapelStats(input.chapel || {}, term);
     const build = buildStats(classes, input.credits || {});
     // The pain index reads one typical week, so terms of different lengths compare fairly.
     const week = Object.values(byWeekday);
+    const gpa = gpaStats(input.gpa);
     const pain = painIndex({
       eightAMs: week.reduce((n, w) => n + w.list.filter((c) => c.start < 8 * 60 + 30).length, 0),
       fridayPMs: byWeekday[5].list.filter((c) => c.start >= 12 * 60).length,
@@ -201,7 +188,7 @@
       walkMiles: week.reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE,
       weeklyHours,
       longestDay: longest ? longest[1].mins / 60 : 0,
-    }, term.label);
+    });
 
     return {
       student: { first: String((input.student || {}).first || 'Student') },
@@ -222,7 +209,7 @@
           : miles > 0 ? 'about one lap of the Quad' : '',
         marathons: round1(miles / MARATHON),
       },
-      chapel, build, pain,
+      chapel, build, pain, gpa,
     };
   }
 
@@ -243,6 +230,15 @@
     if (!(b > a)) return 1;
     return Math.min(1, Math.max(0, (t - a) / (b - a)));
   }
+
+  // Every rank, best first, with the rule that earns it (shown on the chapel slide).
+  const CHAPEL_TIERS = [
+    { tier: 'GRANDMASTER', rule: '4 or more over the requirement' },
+    { tier: 'DIAMOND', rule: '1 to 3 over the requirement' },
+    { tier: 'GOLD', rule: 'Requirement met exactly' },
+    { tier: 'SILVER', rule: 'Short, but on pace for the date' },
+    { tier: 'BRONZE', rule: 'Short and behind pace' },
+  ];
 
   function chapelStats(ch, term) {
     const attended = Math.max(0, Number(ch.attended) || 0);
@@ -315,35 +311,12 @@
   const PAIN_BANDS = [[80, 'Punitive'], [60, 'Severe'], [40, 'Demanding'], [20, 'Moderate'], [0, 'Light']];
   const painBand = (score) => PAIN_BANDS.find(([min]) => score >= min)[1];
 
-  function painIndex(p, termLabel) {
+  function painIndex(p) {
     const parts = PAIN_PARTS.map((d) => ({ key: d.key, label: d.label, rule: d.rule, raw: d.raw(p), cap: d.cap, points: Math.round(Math.min(d.cap, Math.max(0, d.pts(p)))) }));
     const score = parts.reduce((n, x) => n + x.points, 0);
-    return { score, band: painBand(score), parts, code: encodePain(parts, termLabel), week: {
+    return { score, band: painBand(score), parts, week: {
       eightAMs: p.eightAMs, fridayPMs: p.fridayPMs, awkwardGaps: p.awkwardGaps, walkMiles: round1(p.walkMiles),
     } };
-  }
-
-  // Compare code: term tag, one Crockford base-32 digit per part (every cap is under 32), and
-  // a check digit. "F26-R6F5K9-X". Holds only the six part scores; no name, no courses.
-  const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  function termTag(label) {
-    const m = /^([A-Z])[A-Z]*\s*'(\d\d)/.exec(String(label || '').toUpperCase());
-    return m ? m[1] + m[2] : 'X00';
-  }
-  function encodePain(parts, termLabel) {
-    const digits = parts.map((x) => B32[x.points]).join('');
-    const check = B32[parts.reduce((n, x, i) => n + x.points * (i + 1), 0) % 32];
-    return `${termTag(termLabel)}-${digits}-${check}`;
-  }
-  function decodePain(code) {
-    const m = /^([A-Z]\d\d)-?([0-9A-Z]{6})-?([0-9A-Z])$/.exec(String(code || '').trim().toUpperCase().replace(/[IL]/g, '1').replace(/O/g, '0').replace(/\s+/g, ''));
-    if (!m) return null;
-    const pts = [...m[2]].map((c) => B32.indexOf(c));
-    if (pts.some((n, i) => n < 0 || n > PAIN_PARTS[i].cap)) return null;
-    if (B32[pts.reduce((n, v, i) => n + v * (i + 1), 0) % 32] !== m[3]) return null;
-    const parts = PAIN_PARTS.map((d, i) => ({ key: d.key, label: d.label, rule: d.rule, cap: d.cap, points: pts[i] }));
-    const score = parts.reduce((n, x) => n + x.points, 0);
-    return { term: m[1], score, band: painBand(score), parts };
   }
 
   // ---- dashboard cache -> input ---------------------------------------------------------
@@ -401,7 +374,29 @@
       classes,
       chapel: chapel || { attended: 0, required: 16, missing: true },
       credits: { earned, inProgress, required },
+      gpa: (c && c.gpa) || null,
     };
+  }
+
+  // ---- GPA change ------------------------------------------------------------------------
+  // myGCC shows only the overall GPA today, so Wrapped keeps the figure it saw before this
+  // term's grades (`previous`) and the latest one (`current`). See wrapped.js recordGpa().
+  function gpaStats(g) {
+    const n = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+    const current = n(g && g.current);
+    const previous = n(g && g.previous);
+    const change = current != null && previous != null ? Math.round((current - previous) * 100) / 100 : null;
+    return { current, previous, change, since: (g && g.since) || null };
+  }
+
+  // Which term a date belongs to, for GPA snapshots: fall runs Aug 1 to Jan 9 (so the
+  // January Wrapped still counts as fall), spring Jan 10 to Jul 31.
+  function gpaTermKey(when) {
+    const d = when ? new Date(when) : new Date();
+    const m = d.getMonth(); const day = d.getDate(); const y = d.getFullYear();
+    if (m >= 7) return `${y}-fall`;
+    if (m === 0 && day <= 9) return `${y - 1}-fall`;
+    return `${y}-spring`;
   }
 
   // ---- on/off windows -------------------------------------------------------------------
@@ -416,7 +411,7 @@
     });
   }
 
-  const api = { isAvailable, compute, fromCache, termLabel, decodePain, PAIN_PARTS, BUILDINGS, building, distance, minutes, daysOf, teachingDays };
+  const api = { buildingName, isAvailable, gpaTermKey, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -62,21 +62,24 @@ test('degree progress and course mix leave out zero-credit sections', () => {
   assert.deepEqual(b.mix.map((m) => m.prefix).sort(), ['COMP', 'ECON', 'HUMA']);
 });
 
-test('pain index is a fixed rubric with a compare code that round-trips', () => {
+test('pain index is a fixed rubric', () => {
   const p = W.compute(base).pain;
-  // Week: 2 classes before 8:30 (Mon, Wed... per weekday: ECON MWF = 3), Friday lab at 1 PM = 1.
   const by = Object.fromEntries(p.parts.map((x) => [x.key, x.points]));
-  assert.equal(by.eightAMs, 18);   // 3 x 6
-  assert.equal(by.fridayPMs, 5);   // 1 x 5
+  assert.equal(by.eightAMs, 18);   // ECON 201 at 8:00 on M, W, F: 3 x 6
+  assert.equal(by.fridayPMs, 5);   // the Friday 1 PM lab: 1 x 5
   assert.equal(p.score, p.parts.reduce((n, x) => n + x.points, 0));
   assert.ok(p.score >= 0 && p.score <= 100);
-  assert.match(p.code, /^F26-[0-9A-Z]{6}-[0-9A-Z]$/);
-  const back = W.decodePain(p.code);
-  assert.equal(back.score, p.score);
-  assert.equal(back.term, 'F26');
-  assert.equal(W.decodePain(p.code.toLowerCase()).score, p.score);   // case-insensitive
-  assert.equal(W.decodePain(p.code.slice(0, -1) + (p.code.endsWith('0') ? '1' : '0')), null); // bad check digit
-  assert.equal(W.decodePain('nonsense'), null);
+  assert.ok(p.parts.every((x) => x.rule && x.points <= x.cap));
+  assert.equal(W.compute(base).pain.score, p.score); // same schedule, same score
+});
+
+test('GPA change comes from the before and latest figures', () => {
+  assert.deepEqual(W.compute({ ...base, gpa: { previous: 3.41, current: 3.53 } }).gpa, { current: 3.53, previous: 3.41, change: 0.12, since: null });
+  assert.equal(W.compute({ ...base, gpa: { current: 3.5 } }).gpa.change, null);
+  assert.equal(W.compute(base).gpa.current, null);
+  assert.equal(W.gpaTermKey('2026-12-15T12:00:00'), '2026-fall');
+  assert.equal(W.gpaTermKey('2027-01-05T12:00:00'), '2026-fall');
+  assert.equal(W.gpaTermKey('2027-03-01T12:00:00'), '2027-spring');
 });
 
 test('on/off windows recur every year and can cross New Year', () => {

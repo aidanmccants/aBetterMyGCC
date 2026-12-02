@@ -95,6 +95,7 @@
         "src/home-portlets.js",
         "src/home.js",
         "src/feedback.js",
+        "src/campus-map.js",
         "src/wrapped-stats.js",
         "src/wrapped.js"
       ],

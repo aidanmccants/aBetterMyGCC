@@ -1,12 +1,13 @@
 // GCC Wrapped: a story-style recap of the term, opened from a "Wrapped" tab after D2L.
 //
 // Flow: tab click -> "compiling" screen while the data is gathered and the numbers are
-// worked out -> seven slides -> a summary card that downloads as a 1080x1920 PNG.
+// worked out -> the slides -> a summary card. Every card has a Share menu (copy or download
+// a 1080x1920 image). The overlay closes only from its X button or Escape.
 //
 // Data comes from the dashboard's cached records (chrome.storage.local `schedule`, `chapel`,
-// `standing`); the schedule is fetched from myGCC if it is not cached. Nothing is sent
-// anywhere. Swap the source by calling GCCXWrapped.open({ raw }) with the shape described
-// at the top of wrapped-stats.js (MOCK_STUDENT below is a full example).
+// `standing`) plus `gpaHistory`, which this file keeps (recordGpa). The schedule is fetched
+// from myGCC if it is not cached. Swap the source by calling GCCXWrapped.open({ raw }) with
+// the shape described at the top of wrapped-stats.js (MOCK_STUDENT below is a full example).
 // Everything drawn from data goes through esc() (AGENTS.md "Escape everything rendered").
 (function () {
   'use strict';
@@ -29,6 +30,7 @@
     ],
     chapel: { attended: 20, required: 16 },
     credits: { earned: 61, inProgress: 15, required: 128 },
+    gpa: { previous: 3.41, current: 3.53 },
   };
 
   // ===== on/off switch ====================================================================
@@ -36,7 +38,8 @@
   // included, local time. A window may run across New Year. Outside them the tab is removed
   // and the story cannot be opened. An empty list turns Wrapped off.
   const AVAILABILITY = [
-    { from: '12-01', until: '01-09' }, // end of the fall term through the start of January
+    { from: '12-01', until: '01-09' }, // fall: last week of classes through early January
+    { from: '04-25', until: '05-31' }, // spring: end of classes through May
   ];
   const available = () => window.GCCXWrappedStats.isAvailable(AVAILABILITY);
 
@@ -46,6 +49,7 @@
   // ===== 2. helpers =====================================================================
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (n, d = 0) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
   const decimals = (n) => (Math.round(n) === n ? 0 : 1);
   const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const sleep = (ms) => new Promise((r) => setTimeout(r, reduced() ? Math.min(ms, 60) : ms));
@@ -59,11 +63,11 @@
   const tiles = (items, d, cols = 2) => R(`<div class="gw-tiles" style="--cols:${cols}">${items.join('')}</div>`, d, 'gw-r--block');
 
   // ===== 3. inline SVG art ==============================================================
-  const TIERS = ['UNRANKED', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND', 'GRANDMASTER'];
+  const TIERS = ['UNRANKED', 'BRONZE', 'SILVER', 'GOLD', 'DIAMOND', 'GRANDMASTER'];
   function emblemSVG(tier) {
     const lvl = Math.max(0, TIERS.indexOf(tier));
     let pips = '';
-    for (let i = 0; i < 6; i++) pips += `<circle cx="${50 + i * 20}" cy="182" r="4" class="${i < lvl ? 'gw-em-on' : 'gw-em-off'}"/>`;
+    for (let i = 0; i < 5; i++) pips += `<circle cx="${60 + i * 20}" cy="182" r="4" class="${i < lvl ? 'gw-em-on' : 'gw-em-off'}"/>`;
     return `<svg class="gw-emblem" viewBox="0 0 200 196" role="img" aria-label="${esc(cap(tier))} rank">
       <path d="M100 14 L166 50 L166 118 L100 158 L34 118 L34 50 Z" class="gw-em-ring"/>
       <path d="M100 34 L148 60 L148 108 L100 138 L52 108 L52 60 Z" class="gw-em-in"/>
@@ -72,47 +76,77 @@
     </svg>`;
   }
 
-  function routeSVG(route) {
-    const W = 320; const H = 132; const padX = 34; const base = 100;
-    const elevs = route.map((r) => r.elev);
-    const lo = Math.min(...elevs) - 10; const hi = Math.max(...elevs) + 10;
-    const n = route.length;
-    const pts = route.map((r, i) => ({
-      ...r,
-      x: n === 1 ? W / 2 : padX + (i * (W - padX * 2)) / (n - 1),
-      y: 34 + (1 - (r.elev - lo) / (hi - lo || 1)) * 46,
-    }));
-    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-    const area = `${line} L${pts[pts.length - 1].x.toFixed(1)} ${base} L${pts[0].x.toFixed(1)} ${base} Z`;
-    const nodes = pts.map((p, i) => `
-      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="6" class="gw-rt-node" style="--d:${300 + i * 200}ms"/>
-      <text x="${p.x.toFixed(1)}" y="${(p.y - 13).toFixed(1)}" class="gw-rt-elev">${esc(p.elev)} ft</text>
-      <text x="${p.x.toFixed(1)}" y="${base + 22}" class="gw-rt-label">${esc(p.code)}</text>`).join('');
-    return `<svg class="gw-route" viewBox="0 0 ${W} ${H}" role="img" aria-label="Route ${esc(route.map((r) => r.code).join(' to '))}">
-      <path d="${area}" class="gw-rt-area"/>
-      <line x1="8" y1="${base}" x2="${W - 8}" y2="${base}" class="gw-rt-axis"/>
-      <path d="${line}" class="gw-rt-path" pathLength="100"/>
-      ${nodes}
+  // Campus map (src/campus-map.js, from OpenStreetMap) with the day's walking route drawn
+  // along the real paths, cropped to the route.
+  function routeLegs(codes) {
+    const M = window.GCCXCampusMap;
+    const legs = [];
+    for (let i = 1; i < codes.length; i++) {
+      const a = codes[i - 1]; const b = codes[i];
+      const r = M && (M.routes[`${a}|${b}`] || M.routes[`${b}|${a}`]);
+      if (!r) continue;
+      const pts = [];
+      for (let k = 0; k < r.pts.length; k += 2) pts.push([r.pts[k], r.pts[k + 1]]);
+      legs.push(M.routes[`${a}|${b}`] ? pts : pts.reverse());
+    }
+    return legs;
+  }
+  function mapSVG(codes, W = 320, H = 210) {
+    const M = window.GCCXCampusMap;
+    if (!M) return '';
+    const legs = routeLegs(codes);
+    const known = codes.filter((c) => M.academic[c]);
+    const focus = [...legs.flat(), ...known.map((c) => M.academic[c].at)];
+    if (!focus.length) focus.push([M.size[0] / 2, M.size[1] / 2]);
+    let x0 = Math.min(...focus.map((p) => p[0])); let x1 = Math.max(...focus.map((p) => p[0]));
+    let y0 = Math.min(...focus.map((p) => p[1])); let y1 = Math.max(...focus.map((p) => p[1]));
+    // pad, keep at least 260 m across, and match the panel's shape
+    let w = Math.max(260, (x1 - x0) * 1.35); let h = Math.max(w * (H / W), (y1 - y0) * 1.45);
+    w = Math.max(w, h * (W / H)); h = w * (H / W);
+    const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2;
+    x0 = cx - w / 2; y0 = cy - h / 2;
+    const k = W / w;
+    const P = (x, y) => `${((x - x0) * k).toFixed(1)} ${((y - y0) * k).toFixed(1)}`;
+    const poly = (arr) => { let d = ''; for (let i = 0; i < arr.length; i += 2) d += `${i ? 'L' : 'M'}${P(arr[i], arr[i + 1])}`; return d; };
+    const visible = (arr) => { for (let i = 0; i < arr.length; i += 2) { if (arr[i] > x0 - 40 && arr[i] < x0 + w + 40 && arr[i + 1] > y0 - 40 && arr[i + 1] < y0 + h + 40) return true; } return false; };
+    const hot = new Set(known.map((c) => M.academic[c].outline));
+    const roads = M.roads.filter(visible).map((r) => `<path d="${poly(r)}"/>`).join('');
+    const paths = M.paths.filter(visible).map((r) => `<path d="${poly(r)}"/>`).join('');
+    const blds = M.buildings.map((b, i) => (visible(b) ? `<path d="${poly(b)}Z" class="${hot.has(i) ? 'is-hot' : ''}"/>` : '')).join('');
+    const route = legs.map((pts) => `M${pts.map(([x, y]) => P(x, y)).join('L')}`).join('');
+    const labels = [...new Set(known)].map((c, i) => {
+      const [x, y] = M.academic[c].at;
+      return `<g class="gw-map__pin" style="--d:${500 + i * 180}ms"><circle cx="${((x - x0) * k).toFixed(1)}" cy="${((y - y0) * k).toFixed(1)}" r="4.5"/><text x="${((x - x0) * k).toFixed(1)}" y="${((y - y0) * k - 9).toFixed(1)}">${esc(c)}</text></g>`;
+    }).join('');
+    return `<svg class="gw-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Campus map, walking route ${esc(codes.join(' to '))}">
+      <g class="gw-map__roads" style="stroke-width:${(9 * k).toFixed(1)}">${roads}</g>
+      <g class="gw-map__paths" style="stroke-width:${Math.max(1.2, 2.2 * k).toFixed(1)}">${paths}</g>
+      <g class="gw-map__blds">${blds}</g>
+      ${route ? `<path class="gw-map__route" d="${route}" pathLength="100"/>` : ''}
+      ${labels}
+      <text class="gw-map__osm" x="${W - 4}" y="${H - 4}">© OpenStreetMap contributors</text>
     </svg>`;
   }
 
   // ===== 4. slides ======================================================================
-  // Each slide: { theme, name, render(vm, i) }. Themes: surface (the portal card), ink and
-  // crimson (full-bleed pacing slides), summary. Add, remove or reorder freely.
+  // Each slide: { theme, name, when?(vm), render(vm), share(vm) }. Themes: surface (the
+  // portal card), ink and crimson (full-bleed pacing slides), summary. share() describes the
+  // card's image for the Share menu (see drawCard); the summary draws its own.
   // Copy: deadpan registrar. No exclamation marks, no emoji, captions of ten words or fewer.
   const SLIDES = [
     { theme: 'surface', name: 'cover', render: (vm) => `
       <div class="gw-top">
         <div class="gw-title gw-title--cover" role="heading" aria-level="1">${R(`${esc(vm.termTitle)},`, 1)}${R('<em>unofficial transcript.</em>', 2)}</div>
-        <p class="gw-sub">${R('Compiled from your myGCC records. Nothing leaves this browser.', 3)}</p>
+        <p class="gw-sub">${R('Compiled from your myGCC records.', 3)}</p>
       </div>
       ${R(`<dl class="gw-rows">
         <div><dt>Student</dt><dd>${esc(vm.s.student.first)}</dd></div>
         <div><dt>Term</dt><dd>${esc(vm.termTitle)}</dd></div>
         <div><dt>Teaching days</dt><dd>${num(vm.s.term.teachingDays)}</dd></div>
-        <div><dt>Status</dt><dd>Pending review</dd></div>
+        <div class="gw-rows__toggle"><dt><label for="gw-show-gpa">Show GPA</label></dt><dd><button id="gw-show-gpa" class="gw-switch" data-act="gpa" type="button" role="switch" aria-checked="${vm.showGpa ? 'true' : 'false'}"><span></span></button></dd></div>
       </dl>`, 4, 'gw-r--block')}
-      <button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>` },
+      <button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>`,
+      share: (vm) => ({ title: [`${vm.termTitle},`, 'unofficial transcript.'], rows: [['Student', vm.s.student.first], ['Term', vm.termTitle], ['Teaching days', num(vm.s.term.teachingDays)]] }) },
 
     { theme: 'ink', name: 'hours', render: (vm) => {
       const h = vm.s.hours;
@@ -127,8 +161,10 @@
         tile('Friday afternoons', num(h.fridayPMs)),
         h.longestDay ? tile('Longest day', `${num(h.longestDay.hours, 1)} hrs`, cap(h.longestDay.weekday)) : tile('Longest day', '—'),
         tile('Weekly load', `${num(h.weekly, 1)} hrs`, `${num(h.meetings)} meetings`),
-      ], 3)}` ;
-    } },
+      ], 3)}`;
+    },
+    share: (vm) => { const h = vm.s.hours; return { label: 'Recorded hours', value: num(h.total), unit: 'hrs', sub: `Roughly ${num(h.straightDays, 1)} uninterrupted days.`,
+      rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Longest day', h.longestDay ? `${num(h.longestDay.hours, 1)} hrs` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
 
     { theme: 'surface', name: 'building', render: (vm) => {
       const b = vm.s.buildings;
@@ -145,35 +181,45 @@
         <p class="gw-sub">${R(`<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`, 2)}</p>
       </div>
       ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">Most frequented room: ${esc(b.topRoom)}</p></div>`, 3, 'gw-r--block')}`;
-    } },
+    },
+    share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
+      rows: b.list.slice(0, 4).map((x) => [x.name, `${num(x.pct)}%`]) }; } },
 
     { theme: 'surface', name: 'walking', render: (vm) => {
       const m = vm.s.marathon;
       return `
       <div class="gw-top">
         ${label('Walking distance')}
-        <div class="gw-hero">${R(`<span class="gw-count" data-count="${m.miles}" data-dec="${decimals(m.miles)}">${num(m.miles, decimals(m.miles))}</span><span class="gw-unit">mi</span>`, 1)}</div>
+        <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${m.miles}" data-dec="${decimals(m.miles)}">${num(m.miles, decimals(m.miles))}</span><span class="gw-unit">mi</span>`, 1)}</div>
         <p class="gw-sub">${R(m.comparison ? `Walked between consecutive classes. Equivalent: <em>${esc(m.comparison)}.</em>` : 'No consecutive classes required a walk.', 2)}</p>
       </div>
-      ${R(`<div class="gw-panel gw-panel--fig"><div class="gw-panel__head"><span>Walking route, ${esc(cap(m.routeDay || ''))}</span><span>${m.route.map((r) => esc(r.code)).join(' → ')}</span></div>${routeSVG(m.route)}</div>`, 3, 'gw-r--block')}
+      ${R(`<div class="gw-panel gw-panel--map"><div class="gw-panel__head"><span>Walking route, ${esc(cap(m.routeDay || ''))}</span><span>${m.route.map((r) => esc(r.code)).join(' → ')}</span></div>${mapSVG(m.route.map((r) => r.code))}</div>`, 3, 'gw-r--block')}
       ${tiles([tile('Feet', num(m.feet)), tile('Marathons', num(m.marathons, 1)), tile('Peak day', esc(cap(m.routeDay || '—')))], 4, 3)}`;
-    } },
+    },
+    share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance', value: num(m.miles, decimals(m.miles)), unit: 'mi',
+      sub: m.comparison ? `Walked between consecutive classes. Equivalent: ${m.comparison}.` : 'No consecutive classes required a walk.',
+      map: m.route.map((r) => r.code), rows: [['Feet', num(m.feet)], ['Peak day', cap(m.routeDay || '—')]] }; } },
 
     { theme: 'crimson', name: 'chapel', render: (vm) => {
       const c = vm.s.chapel;
       const tier = c.missing ? 'UNRANKED' : c.tier;
+      const ladder = window.GCCXWrappedStats.CHAPEL_TIERS.map((t) => `
+        <div class="gw-ladder__row${t.tier === tier ? ' is-you' : ''}"><b>${esc(cap(t.tier))}</b><span>${esc(t.rule)}</span></div>`).join('');
       return `
       <div class="gw-top">
-        ${label(`Chapel standing · ${esc(vm.termTitle)}`)}
+        ${label(`Chapel standing · ${c.missing ? 'no record' : `${num(c.attended)} of ${num(c.required)}`}`)}
       </div>
       <div class="gw-rank">
         ${R(emblemSVG(tier), 1)}
         <div class="gw-title gw-rank__tier">${R(esc(cap(tier)), 2)}</div>
-        ${R(`<span class="gw-chip gw-chip--light"><em>${esc(c.missing ? 'No record on file' : cap(c.archetype))}</em></span>`, 3)}
+        ${R(`<span class="gw-chip gw-chip--light">${esc(c.missing ? 'No record on file' : cap(c.archetype))}</span>`, 3)}
         <p class="gw-sub gw-rank__line">${R(esc(c.missing ? 'Chapel data was not available to the extension.' : c.line), 4)}</p>
       </div>
-      ${tiles([tile('Completed', c.missing ? '—' : `${num(c.attended)} of ${num(c.required)} required`)], 5, 1)}`;
-    } },
+      ${R(`<div class="gw-ladder" aria-label="All chapel ranks">${ladder}</div>`, 5, 'gw-r--block')}`;
+    },
+    share: (vm) => { const c = vm.s.chapel; return { label: 'Chapel standing', value: c.missing ? 'Unranked' : cap(c.tier), small: true,
+      sub: c.missing ? 'No record on file.' : `${cap(c.archetype)}. ${c.line} ${num(c.attended)} of ${num(c.required)}.`,
+      rows: window.GCCXWrappedStats.CHAPEL_TIERS.map((t) => [cap(t.tier), t.rule, !c.missing && t.tier === c.tier]) }; } },
 
     { theme: 'surface', name: 'progress', render: (vm) => {
       const b = vm.s.build;
@@ -196,7 +242,27 @@
         <div class="gw-panel__head"><span>This term's distribution</span><span>${esc(cap(b.title))}</span></div>
         ${b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'}
       </div>`, 4, 'gw-r--block')}`;
-    } },
+    },
+    share: (vm) => { const b = vm.s.build; return { label: 'Degree progress', value: num(b.percentDone), unit: '%', sub: `Complete. ${num(b.creditsLeft)} credits outstanding.`,
+      rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
+
+    { theme: 'surface', name: 'gpa', when: (vm) => vm.showGpa, render: (vm) => {
+      const g = vm.s.gpa;
+      const has = g.current != null;
+      const ch = g.change;
+      return `
+      <div class="gw-top">
+        ${label('Overall GPA change')}
+        <div class="gw-hero">${R(`<span class="gw-gpa-change${ch > 0 ? ' is-up' : ch < 0 ? ' is-down' : ''}">${ch != null ? esc(signed(ch)) : '—'}</span>`, 1)}</div>
+        <p class="gw-sub">${R(esc(vm.gpaLine), 2)}</p>
+      </div>
+      ${tiles([
+        tile('Before this term', g.previous != null ? esc(g.previous.toFixed(2)) : '—', g.previous != null ? '' : 'Not on file'),
+        tile('Now', has ? esc(g.current.toFixed(2)) : '—', has ? 'Overall' : 'Not on file'),
+      ], 3, 2)}`;
+    },
+    share: (vm) => { const g = vm.s.gpa; return { label: 'Overall GPA change', value: g.change != null ? signed(g.change) : '—', sub: vm.gpaLine,
+      rows: [['Before this term', g.previous != null ? g.previous.toFixed(2) : '—'], ['Now', g.current != null ? g.current.toFixed(2) : '—']] }; } },
 
     { theme: 'ink', name: 'pain', render: (vm) => {
       const p = vm.s.pain;
@@ -213,38 +279,14 @@
         <p class="gw-sub">${R(`Classification: <em>${esc(p.band)}.</em> Points per typical week.`, 2)}</p>
       </div>
       ${R(`<div class="gw-panel gw-panel--pp">${rows}</div>`, 3, 'gw-r--block')}`;
-    } },
-
-    { theme: 'surface', name: 'compare', render: (vm) => {
-      const p = vm.s.pain;
-      const rows = p.parts.map((x) => `
-        <div class="gw-cmp" data-part="${esc(x.key)}">
-          <span class="gw-cmp__k">${esc(x.label)}</span>
-          <span class="gw-cmp__you">${num(x.points)}</span>
-          <span class="gw-cmp__them">—</span>
-        </div>`).join('');
-      return `
-      <div class="gw-top">
-        ${label('Comparison')}
-        <div class="gw-title" role="heading" aria-level="2">Your code: <em class="gw-code">${esc(p.code)}</em></div>
-        <p class="gw-sub">${R('Six scores, no names. Computed locally. Nothing is uploaded.', 1)}</p>
-      </div>
-      ${R(`<div class="gw-compare">
-        <div class="gw-compare__row"><button class="ux-btn is-small" data-act="copy" type="button">Copy code</button></div>
-        <div class="gw-compare__row"><input class="gw-compare__in" placeholder="Paste a classmate's code" autocomplete="off" spellcheck="false" maxlength="16" aria-label="Classmate's compare code"><button class="ux-btn is-small is-primary" data-act="compare" type="button">Compare</button></div>
-      </div>`, 2, 'gw-r--block')}
-      ${R(`<div class="gw-panel gw-panel--cmp">
-        <div class="gw-cmp gw-cmp--head"><span class="gw-cmp__k">Part</span><span class="gw-cmp__you">You</span><span class="gw-cmp__them">Them</span></div>
-        ${rows}
-        <div class="gw-cmp gw-cmp--total"><span class="gw-cmp__k">Index</span><span class="gw-cmp__you">${num(p.score)}</span><span class="gw-cmp__them">—</span></div>
-        <p class="gw-note gw-compare__out" aria-live="polite">No code entered.</p>
-      </div>`, 3, 'gw-r--block')}`;
-    } },
+    },
+    share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100', sub: `Classification: ${p.band}.`,
+      rows: p.parts.map((x) => [x.label, `${num(x.points)} / ${num(x.cap)}`]) }; } },
 
     { theme: 'summary', name: 'summary', render: (vm) => {
       const s = vm.s;
       return `
-      <div class="gw-card" data-export="story">
+      <div class="gw-card">
         <div class="gw-title gw-card__title" role="heading" aria-level="2">${esc(s.student.first)}'s semester, <em>on record.</em></div>
         <div class="gw-tiles" style="--cols:2">
           ${tile('Recorded hours', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`)}
@@ -255,29 +297,33 @@
         <div class="gw-pain">
           <span class="gw-tile__k">Schedule pain index</span>
           <b>${num(s.pain.score)}<small> / 100</small></b>
-          <span class="gw-tile__n">${esc(vm.painLine)}</span>
+          <span class="gw-tile__n">${esc(s.pain.band)}. Points per typical week.</span>
           <span class="gw-pain__bar"><span style="width:${s.pain.score}%"></span></span>
         </div>
         <div class="gw-card__foot"><span>Degree progress</span><b>${num(s.build.percentDone)}%</b></div>
         <p class="gw-card__by">${esc(vm.termTitle)} · Generated by aBetterMyGCC</p>
       </div>
       <div class="gw-actions">
-        <button class="ux-btn is-primary" data-act="download" type="button">Download story PNG</button>
         <button class="ux-btn" data-act="replay" type="button">Replay</button>
       </div>`;
     } },
   ];
 
-  function viewModel(raw) {
+  function viewModel(raw, opts = {}) {
     const s = window.GCCXWrappedStats.compute(raw);
     const m = /'(\d\d)/.exec(s.term.label);
     const year = m ? `20${m[1]}` : String(new Date().getFullYear());
     const season = (s.term.label.split(/\s+/)[0] || 'TERM').replace(/[^A-Z]/gi, '').toUpperCase();
+    const g = s.gpa;
     return {
       s,
+      showGpa: !!opts.showGpa,
       termTitle: s.term.label.replace(/^(\w)(\w*)/, (x, a, b) => a + b.toLowerCase()), // FALL '26 -> Fall '26
       fileId: `${season}-${year}`.toLowerCase(),
-      painLine: `${s.pain.band}. Compare code ${s.pain.code}`,
+      gpaLine: g.current == null ? 'GPA not available to the extension.'
+        : g.change == null ? 'No earlier figure on file. Baseline recorded.'
+          : g.change === 0 ? 'No change on record.'
+            : `From ${g.previous.toFixed(2)} to ${g.current.toFixed(2)}.`,
     };
   }
 
@@ -285,7 +331,42 @@
   const storageGet = (k) => new Promise((r) => {
     try { chrome.storage.local.get(k, (o) => r(o ? o[k] : undefined)); } catch (e) { r(undefined); }
   });
+  const storageSet = (k, v) => new Promise((r) => { try { chrome.storage.local.set({ [k]: v }, () => r()); } catch (e) { r(); } });
   const hasStorage = () => { try { return !!(window.chrome && chrome.storage && chrome.storage.local); } catch (e) { return false; } };
+  const currentUser = () => { const X = window.GCCX || {}; return (X.parseUser && X.parseUser(document)) || {}; };
+
+  // GPA snapshots: myGCC shows only today's overall GPA, so keep the first and latest figure
+  // seen in each term ({ user, terms: { '2026-fall': { first, firstTs, last, lastTs } } }).
+  // Runs on every myGCC page from the dashboard's cached `standing` record, all year.
+  async function recordGpa() {
+    if (!hasStorage()) return;
+    const user = currentUser();
+    const st = await storageGet('standing');
+    if (!user.name || !st || st.user !== user.name || !st.data || st.data.gpa == null) return;
+    const gpa = Number(st.data.gpa);
+    let h = await storageGet('gpaHistory');
+    if (!h || h.user !== user.name || !h.terms) h = { user: user.name, terms: {} };
+    const key = window.GCCXWrappedStats.gpaTermKey(st.ts);
+    const t = h.terms[key];
+    if (!t) h.terms[key] = { first: gpa, firstTs: st.ts, last: gpa, lastTs: st.ts };
+    else if (st.ts > t.lastTs) Object.assign(t, { last: gpa, lastTs: st.ts });
+    else return;
+    await storageSet('gpaHistory', h);
+  }
+  // { previous, current, since } for this term: the last figure from the term before, else
+  // this term's first figure if a later one has replaced it.
+  function gpaFromHistory(h, standing) {
+    const S = window.GCCXWrappedStats;
+    const order = (k) => { const [y, t] = k.split('-'); return Number(y) * 2 + (t === 'fall' ? 1 : 0); };
+    const key = S.gpaTermKey();
+    const cur = h && h.terms && h.terms[key];
+    const current = standing && standing.gpa != null ? Number(standing.gpa) : cur ? cur.last : null;
+    const earlier = h && h.terms ? Object.keys(h.terms).filter((k) => order(k) < order(key)).sort((a, b) => order(b) - order(a))[0] : null;
+    let previous = null; let since = null;
+    if (earlier) { previous = h.terms[earlier].last; since = h.terms[earlier].lastTs; }
+    else if (cur && cur.lastTs > cur.firstTs) { previous = cur.first; since = cur.firstTs; }
+    return { previous, current, since };
+  }
 
   async function fetchSchedule() {
     const X = window.GCCX;
@@ -298,8 +379,7 @@
 
   // Each step: a label, then work that returns the value printed at the end of its line.
   async function gather(step) {
-    const X = window.GCCX || {};
-    const user = (X.parseUser && X.parseUser(document)) || {};
+    const user = currentUser();
     const mine = (hit) => (hit && hit.data != null && (!user.name || !hit.user || hit.user === user.name) ? hit.data : null);
     const c = {};
 
@@ -316,11 +396,20 @@
     });
     await step('Auditing credits', async () => {
       c.standing = mine(await storageGet('standing'));
+      await recordGpa();
+      const h = await storageGet('gpaHistory');
+      c.gpa = gpaFromHistory(h && h.user === user.name ? h : null, c.standing);
       return c.standing && c.standing.earned != null ? `${num(c.standing.earned)} earned` : 'partial';
     });
     const raw = window.GCCXWrappedStats.fromCache(c, { first: user.first || 'Student' });
     if (!raw.classes.length) throw new Error('No scheduled class meetings on file.');
     return raw;
+  }
+
+  async function settingsShowGpa() {
+    if (!hasStorage()) return false;
+    const s = await storageGet('settings');
+    return !!(s && s.hideGpa === false); // GPA stays hidden unless the student turned hiding off
   }
 
   async function compile(stage, raw) {
@@ -329,9 +418,9 @@
     const pct = stage.querySelector('.gw-compile__pct');
     let done = 0; const total = 8;
     const advance = () => { done++; const p = Math.round((done / total) * 100); bar.style.width = `${p}%`; pct.textContent = `${p}%`; };
-    const step = async (label, work) => {
+    const step = async (text, work) => {
       const li = document.createElement('li');
-      li.innerHTML = `<span class="gw-log__dot" aria-hidden="true"></span><span class="gw-log__l">${esc(label)}</span><b class="gw-log__v"></b>`;
+      li.innerHTML = `<span class="gw-log__dot" aria-hidden="true"></span><span class="gw-log__l">${esc(text)}</span><b class="gw-log__v"></b>`;
       list.appendChild(li);
       const t0 = performance.now();
       let value;
@@ -350,8 +439,9 @@
       await step('Auditing credits', async () => (input.credits ? `${num(input.credits.earned)} earned` : 'partial'));
     }
     if (!input || !input.classes) input = MOCK_STUDENT;
+    const showGpa = await settingsShowGpa();
     let vm;
-    await step('Counting meetings', async () => { vm = viewModel(input); return num(vm.s.hours.meetings); });
+    await step('Counting meetings', async () => { vm = viewModel(input, { showGpa }); return num(vm.s.hours.meetings); });
     await step('Locating buildings', async () => vm.s.buildings.list.slice(0, 3).map((b) => b.code).join(', ') || 'none');
     await step('Measuring walks', async () => `${num(vm.s.marathon.miles, 1)} mi`);
     await step('Scoring schedule', async () => `${num(vm.s.pain.score)}/100`);
@@ -362,6 +452,10 @@
 
   // ===== 6. the overlay =================================================================
   let state = null;
+  const ICON_SHARE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v10M6 6.5l4-4 4 4M4 11v5.5h12V11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_PREV = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_NEXT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_CLOSE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
 
   function open(opts = {}) {
     if (!opts.force && !available()) { log('closed for the season'); return null; }
@@ -373,23 +467,35 @@
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-label', 'GCC Wrapped');
     root.innerHTML = `
-      <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
-        <button class="gw-close" data-act="close" type="button" aria-label="Close">×</button>
-        <section class="gw-compile gw-slide gw-slide--surface is-active">
-          <div class="gw-top">
-            <div class="gw-title" role="heading" aria-level="2">Compiling <em>your record.</em></div>
-            <p class="gw-sub">Reading your myGCC data. Nothing leaves this browser.</p>
+      <div class="gw-frame">
+        <button class="gw-nav gw-nav--prev" data-act="prev" type="button" aria-label="Previous card" disabled>${ICON_PREV}</button>
+        <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
+          <div class="gw-tools">
+            <div class="gw-share" hidden>
+              <button class="gw-tool" data-act="share" type="button" aria-haspopup="menu" aria-expanded="false">${ICON_SHARE}<span>Share</span></button>
+              <div class="gw-menu" role="menu" hidden>
+                <button role="menuitem" data-act="copy-image" type="button">Copy image</button>
+                <button role="menuitem" data-act="download-image" type="button">Download image</button>
+              </div>
+            </div>
+            <button class="gw-tool gw-tool--close" data-act="close" type="button" aria-label="Close Wrapped">${ICON_CLOSE}</button>
           </div>
-          <ol class="gw-log" aria-live="polite"></ol>
-          <div class="gw-compile__meter"><span class="gw-compile__bar"><i></i></span><span class="gw-compile__pct">0%</span></div>
-        </section>
+          <section class="gw-compile gw-slide gw-slide--surface is-active">
+            <div class="gw-top">
+              <div class="gw-title" role="heading" aria-level="2">Compiling <em>your record.</em></div>
+              <p class="gw-sub">Reading your myGCC data.</p>
+            </div>
+            <ol class="gw-log" aria-live="polite"></ol>
+            <div class="gw-compile__meter"><span class="gw-compile__bar"><i></i></span><span class="gw-compile__pct">0%</span></div>
+          </section>
+        </div>
+        <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
       </div>`;
     (opts.mount || document.body).appendChild(root);
     const stage = root.querySelector('.gw-stage');
-    state = { root, stage, idx: -1, vm: null, opener: opts.opener || document.activeElement };
+    state = { root, stage, idx: -1, vm: null, slides: [], opener: opts.opener || document.activeElement };
     state.onKey = onKey;
-    stage.addEventListener('click', onTap);
-    root.addEventListener('click', (e) => { if (e.target === root) close(); });
+    root.addEventListener('click', onTap); // a click on the backdrop does nothing: only the X closes
     document.addEventListener('keydown', onKey);
     document.documentElement.classList.add('gw-lock');
     stage.focus({ preventScroll: true });
@@ -398,6 +504,7 @@
     const mine = state;
     compile(stage, opts.raw).then((vm) => {
       if (state !== mine) return;
+      if (opts.showGpa != null) vm.showGpa = !!opts.showGpa;
       showStory(vm);
     }).catch((err) => {
       if (state !== mine) return;
@@ -416,21 +523,30 @@
     return { close };
   }
 
+  // Draws the progress bar and the slides that apply (the GPA card only when Show GPA is on).
+  function renderSlides(keepIdx) {
+    const { stage, vm } = state;
+    state.slides = SLIDES.filter((sl) => !sl.when || sl.when(vm));
+    stage.querySelectorAll('.gw-progress, .gw-slides').forEach((el) => el.remove());
+    stage.insertAdjacentHTML('beforeend', `
+      <div class="gw-progress" aria-hidden="true">${state.slides.map(() => '<span><i></i></span>').join('')}</div>
+      <div class="gw-slides">
+        ${state.slides.map((sl, i) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}" aria-hidden="true" aria-label="Card ${i + 1} of ${state.slides.length}">${sl.render(vm)}</section>`).join('')}
+      </div>`);
+    const at = keepIdx == null ? 0 : keepIdx;
+    state.idx = -1;
+    go(at, keepIdx != null);
+  }
+
   function showStory(vm) {
     const stage = state.stage;
     state.vm = vm;
-    const html = `
-      <div class="gw-progress" aria-hidden="true">${SLIDES.map(() => '<span><i></i></span>').join('')}</div>
-      <div class="gw-slides">
-        ${SLIDES.map((sl, i) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}" aria-hidden="true" aria-label="Slide ${i + 1} of ${SLIDES.length}">${sl.render(vm, i)}</section>`).join('')}
-      </div>
-      <p class="gw-live" aria-live="polite"></p>`;
+    if (!stage.querySelector('.gw-live')) stage.insertAdjacentHTML('beforeend', '<p class="gw-live" aria-live="polite"></p>');
     const compileEl = stage.querySelector('.gw-compile');
-    stage.insertAdjacentHTML('beforeend', html);
-    compileEl.classList.add('is-leaving');
-    setTimeout(() => compileEl.remove(), 700);
-    log('ready', { slides: SLIDES.length });
-    go(0);
+    renderSlides();
+    stage.querySelector('.gw-share').hidden = false;
+    if (compileEl) { compileEl.classList.add('is-leaving'); setTimeout(() => compileEl.remove(), 700); }
+    log('ready', { slides: state.slides.length });
   }
 
   function close() {
@@ -444,22 +560,24 @@
     if (opener && opener.focus && opener.isConnected) opener.focus({ preventScroll: true });
   }
 
-  function go(i) {
+  function go(i, still) {
     if (!state || !state.vm) return;
-    const n = SLIDES.length;
+    const n = state.slides.length;
     i = Math.max(0, Math.min(n - 1, i));
     if (i === state.idx) return;
+    closeMenu();
     const slides = state.stage.querySelectorAll('.gw-slides .gw-slide');
     const back = i < state.idx;
     const prev = slides[state.idx];
     slides.forEach((el) => el.classList.remove('is-prev'));
-    if (prev) {
+    if (prev && !still) {
       prev.classList.add('is-prev');
       clearTimeout(state.prevTimer);
       state.prevTimer = setTimeout(() => prev.classList.remove('is-prev'), 720);
     }
     slides.forEach((el, k) => {
       el.classList.toggle('is-active', k === i);
+      el.classList.toggle('is-still', !!still && k === i);
       el.classList.toggle('is-back', back && k === i);
       el.setAttribute('aria-hidden', k === i ? 'false' : 'true');
       el.querySelectorAll('button').forEach((b) => { if (k === i) b.removeAttribute('tabindex'); else b.tabIndex = -1; });
@@ -469,10 +587,13 @@
       el.classList.toggle('is-now', k === i);
     });
     state.idx = i;
+    const sl = state.slides[i];
     state.stage.dataset.gccxState = `slide-${i + 1}`;
-    state.stage.dataset.theme = SLIDES[i].theme;
-    state.stage.querySelector('.gw-live').textContent = `Slide ${i + 1} of ${n}: ${SLIDES[i].name}`;
-    countUp(slides[i]);
+    state.stage.dataset.theme = sl.theme;
+    state.root.querySelector('.gw-nav--prev').disabled = i === 0;
+    state.root.querySelector('.gw-nav--next').disabled = i === n - 1;
+    state.stage.querySelector('.gw-live').textContent = `Card ${i + 1} of ${n}: ${sl.name}`;
+    if (!still) countUp(slides[i]);
   }
 
   function countUp(slide) {
@@ -491,20 +612,29 @@
   }
 
   function onTap(e) {
+    if (!state) return;
     const btn = e.target.closest('[data-act]');
-    if (btn) {
-      e.stopPropagation();
+    if (btn && !btn.disabled) {
       const act = btn.dataset.act;
       if (act === 'next') go(state.idx + 1);
+      else if (act === 'prev') go(state.idx - 1);
       else if (act === 'close') close();
       else if (act === 'replay') { state.idx = -1; go(0); }
-      else if (act === 'download') download(btn);
-      else if (act === 'copy') copyCode(btn);
-      else if (act === 'compare') compare(btn.closest('.gw-slide'));
+      else if (act === 'share') toggleMenu();
+      else if (act === 'copy-image') shareImage('copy', btn);
+      else if (act === 'download-image') shareImage('download', btn);
+      else if (act === 'gpa') {
+        state.vm.showGpa = !state.vm.showGpa;
+        renderSlides(state.idx);
+        const sw = state.stage.querySelector('#gw-show-gpa');
+        if (sw) sw.focus();
+        log('show gpa', { on: state.vm.showGpa });
+      }
       return;
     }
-    if (e.target.closest('.gw-compare')) return; // typing a code is not a tap to advance
-    if (!state.vm) return; // still compiling
+    if (!e.target.closest('.gw-menu, .gw-share')) closeMenu();
+    // Taps on the card itself: left 30% back, the rest forward. The backdrop does nothing.
+    if (!state.vm || !e.target.closest('.gw-stage') || e.target.closest('.gw-tools, .gw-rows')) return;
     const r = state.stage.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     go(state.idx + (x < 0.3 ? -1 : 1));
@@ -512,9 +642,9 @@
 
   function onKey(e) {
     if (!state) return;
-    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-    if (e.target && e.target.closest && e.target.closest('.gw-overlay input')) {
-      if (e.key === 'Enter') { e.preventDefault(); compare(e.target.closest('.gw-slide')); }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (menuOpen()) { closeMenu(); state.root.querySelector('[data-act="share"]').focus(); } else close();
       return;
     }
     if (e.target && e.target.closest && e.target.closest('.gw-overlay button') && (e.key === ' ' || e.key === 'Enter')) return;
@@ -523,59 +653,52 @@
     else if (e.key === 'ArrowLeft') { e.preventDefault(); go(state.idx - 1); }
   }
 
-  // ===== compare (local only) ==============================================================
-  function copyCode(btn) {
-    const code = state.vm.s.pain.code;
-    const done = (t) => { const was = btn.textContent; btn.textContent = t; setTimeout(() => { if (btn.isConnected) btn.textContent = was; }, 1500); };
-    try { navigator.clipboard.writeText(code).then(() => done('Copied'), () => done(code)); } catch (e) { done(code); }
+  // ===== 7. share menu: copy or download the current card as a 1080x1920 image ============
+  const menuOpen = () => state && !state.root.querySelector('.gw-menu').hidden;
+  function toggleMenu() {
+    const menu = state.root.querySelector('.gw-menu');
+    const btn = state.root.querySelector('[data-act="share"]');
+    menu.hidden = !menu.hidden;
+    btn.setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) menu.querySelector('button').focus();
+  }
+  function closeMenu() {
+    if (!state) return;
+    const menu = state.root.querySelector('.gw-menu');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    state.root.querySelector('[data-act="share"]').setAttribute('aria-expanded', 'false');
   }
 
-  function compare(slide) {
-    const S = window.GCCXWrappedStats;
-    const me = state.vm.s.pain;
-    const out = slide.querySelector('.gw-compare__out');
-    const them = S.decodePain(slide.querySelector('.gw-compare__in').value);
-    if (!them) { out.textContent = 'Code not recognized. Check for typos.'; log('compare', { ok: false }); return; }
-    them.parts.forEach((x) => {
-      const row = slide.querySelector(`.gw-cmp[data-part="${x.key}"]`);
-      if (!row) return;
-      const mine = me.parts.find((y) => y.key === x.key).points;
-      row.querySelector('.gw-cmp__them').textContent = num(x.points);
-      row.dataset.lead = mine > x.points ? 'you' : mine < x.points ? 'them' : '';
-    });
-    const tot = slide.querySelector('.gw-cmp--total');
-    tot.querySelector('.gw-cmp__them').textContent = num(them.score);
-    const d = me.score - them.score;
-    tot.dataset.lead = d > 0 ? 'you' : d < 0 ? 'them' : '';
-    const term = them.term !== me.code.slice(0, 3) ? ' Different terms on file.' : '';
-    out.textContent = (d > 0 ? `Your schedule exceeds theirs by ${d} points.`
-      : d < 0 ? `Their schedule exceeds yours by ${-d} points.`
-      : 'Identical difficulty. Statistically improbable.') + term;
-    log('compare', { ok: true });
-  }
-
-  // ===== 7. PNG export (1080x1920), drawn on a canvas from the live theme tokens ==========
-  async function download(btn) {
+  async function shareImage(how, btn) {
     const text = btn.textContent;
+    const sl = state.slides[state.idx];
     btn.disabled = true; btn.textContent = 'Preparing…';
     try {
-      const canvas = await renderStory(state.vm);
+      const canvas = sl.name === 'summary' ? await renderStory(state.vm) : await drawCard(state.vm, sl.share(state.vm));
       const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `gcc-wrapped-${state.vm.fileId}.png`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      btn.textContent = 'Saved';
+      if (how === 'copy') {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.textContent = 'Copied';
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `gcc-wrapped-${state.vm.fileId}-${sl.name}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        btn.textContent = 'Saved';
+      }
+      log('share', { how, card: sl.name });
     } catch (err) {
-      btn.textContent = 'Export failed';
-      log('export failed', { message: err && err.message });
+      btn.textContent = how === 'copy' ? 'Copy failed. Use download.' : 'Export failed';
+      log('share failed', { how, message: err && err.message });
     }
-    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; } }, 1800);
+    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; closeMenu(); } }, 1400);
   }
 
+  // Light palette, always: the overlay pins these tokens (wrapped.css), so read them there.
   function tokens() {
-    const cs = getComputedStyle(document.documentElement);
+    const cs = getComputedStyle(state ? state.root : document.documentElement);
     const v = (name, fallback) => (cs.getPropertyValue(name) || '').trim() || fallback;
     return {
       bg: v('--x-bg', '#f5f5f6'), surface: v('--x-surface', '#ffffff'), ink: v('--x-ink', '#1e1e1e'),
@@ -585,13 +708,12 @@
     };
   }
 
-  async function renderStory(vm) {
+  async function canvasKit() {
     const T = tokens();
     if (document.fonts) {
-      await Promise.all([`600 100px ${T.display}`, `italic 600 100px ${T.display}`, `500 40px ${T.sans}`, `600 40px ${T.sans}`]
-        .map((f) => document.fonts.load(f).catch(() => null)));
+      await Promise.all([`600 100px ${T.display}`, `500 40px ${T.sans}`, `600 40px ${T.sans}`].map((f) => document.fonts.load(f).catch(() => null)));
     }
-    const W = 1080; const H = 1920; const s = vm.s;
+    const W = 1080; const H = 1920;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const x = cv.getContext('2d');
     const font = (f) => { x.font = f; };
@@ -601,33 +723,114 @@
       while (x.measureText(t).width > maxW && px > 20) { px -= 4; font(`${weight} ${px}px ${family}`); }
       return px;
     };
+    const wrap = (t, maxW) => {
+      const words = String(t).split(/\s+/); const lines = []; let line = '';
+      words.forEach((w) => { const next = line ? `${line} ${w}` : w; if (x.measureText(next).width > maxW && line) { lines.push(line); line = w; } else line = next; });
+      if (line) lines.push(line);
+      return lines;
+    };
     const rr = (rx, ry, w, h, r, fill, stroke) => {
       x.beginPath(); x.roundRect(rx, ry, w, h, r);
       if (fill) { x.fillStyle = fill; x.fill(); }
       if (stroke) { x.strokeStyle = stroke; x.lineWidth = 2; x.stroke(); }
     };
-
-    x.fillStyle = T.bg; x.fillRect(0, 0, W, H);
     const M = 72; const cw = W - M * 2;
-    rr(M, 120, cw, H - 240, 48, T.surface, T.rule);
+    // Content is drawn from y = 0 on its own canvas; finish() centers it on the card.
+    return { T, W, H, cv, x, font, text, fit, wrap, rr, M, cw, L: M + 64, inner: cw - 128, room: H - 240 - 120 - 190 };
+  }
+  // The finished image: page ground, the card, the content a little above center, footer.
+  function finish(k, contentH, footer) {
+    const { T, W, H, M, cw } = k;
+    const out = document.createElement('canvas'); out.width = W; out.height = H;
+    const x = out.getContext('2d');
+    x.fillStyle = T.bg; x.fillRect(0, 0, W, H);
+    x.beginPath(); x.roundRect(M, 120, cw, H - 240, 48); x.fillStyle = T.surface; x.fill(); x.strokeStyle = T.rule; x.lineWidth = 2; x.stroke();
+    const top = 120 + 110; const slack = Math.max(0, k.room - contentH);
+    x.drawImage(k.cv, 0, Math.round(top + slack * 0.42));
+    x.textAlign = 'center'; x.fillStyle = T.muted; x.textBaseline = 'alphabetic';
+    footer.forEach((line, i) => { x.font = `500 ${i ? 22 : 28}px ${T.sans}`; x.fillText(line, W / 2, H - 172 + i * 36); });
+    return out;
+  }
 
-    const L = M + 64; const inner = cw - 128;
-    let y = 120 + 88;
-    // title
-    y += 90;
+  // A card's image: label, big figure, a line, an optional map, then labeled rows.
+  async function drawCard(vm, spec) {
+    const k = await canvasKit();
+    const { T, x, font, text, fit, wrap, rr, L, inner } = k;
+    let y = 40;
+    if (spec.title) {
+      font(`600 112px ${T.display}`);
+      spec.title.forEach((t, i) => { fit(t, inner, 112, T.display, '600'); text(t, L, y + 40 + i * 118, i ? T.accent : T.ink); });
+      y += 40 + spec.title.length * 118 + 40;
+    } else {
+      font(`500 38px ${T.sans}`); text(spec.label, L, y, T.muted);
+      y += 40;
+      const size = spec.small ? 150 : 300;
+      const px = fit(spec.value, inner - (spec.unit ? 200 : 0), size, T.display, '600');
+      text(spec.value, L, y + px * 0.86, T.ink);
+      if (spec.unit) { const vw = x.measureText(spec.value).width; font(`600 ${Math.round(px * 0.3)}px ${T.display}`); text(spec.unit, L + vw + 18, y + px * 0.86, T.accent); }
+      y += px * 0.86 + (spec.small ? 90 : 70);
+      if (spec.sub) {
+        font(`500 44px ${T.sans}`);
+        wrap(spec.sub, inner).slice(0, 3).forEach((ln, i) => text(ln, L, y + i * 58, T.muted));
+        y += Math.min(3, wrap(spec.sub, inner).length) * 58 + 30;
+      }
+    }
+    if (spec.map && window.GCCXCampusMap) {
+      const mw = inner; const mh = Math.round(inner * 0.62);
+      const svg = mapSVG(spec.map, 320, Math.round(320 * 0.62))
+        .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${mw}" height="${mh}" `)
+        .replace('</svg>', `<style>${MAP_CSS(T)}</style></svg>`);
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; });
+      rr(L, y, mw, mh, 28, T.tone);
+      x.save(); x.beginPath(); x.roundRect(L, y, mw, mh, 28); x.clip(); x.drawImage(img, L, y, mw, mh); x.restore();
+      y += mh + 30;
+    }
+    const rows = (spec.rows || []).filter((r) => r && r[1] != null);
+    if (rows.length) {
+      const rh = 96; const n = Math.min(rows.length, Math.max(0, Math.floor((k.room - y - 20) / rh)));
+      if (n) {
+        rr(L, y, inner, n * rh + 20, 28, T.tone);
+        rows.slice(0, n).forEach(([kk, v, hot], i) => {
+          const ry = y + 10 + i * rh;
+          if (hot) rr(L + 10, ry + 4, inner - 20, rh - 8, 20, T.accent);
+          else if (i && !rows[i - 1][2]) { x.fillStyle = T.rule; x.fillRect(L + 36, ry, inner - 72, 2); }
+          font(`${hot ? 600 : 500} 36px ${T.sans}`); text(kk, L + 36, ry + 60, hot ? T.accentInk : T.muted);
+          fit(v, inner - 72 - x.measureText(kk).width - 40, 38, T.sans, '600'); text(v, L + inner - 36, ry + 60, hot ? T.accentInk : T.ink, 'right');
+        });
+        y += n * rh + 20;
+      }
+    }
+    const footer = [`${vm.termTitle} · Generated by aBetterMyGCC`];
+    if (spec.map) footer.push('Map data © OpenStreetMap contributors');
+    return finish(k, y, footer);
+  }
+  // The map's own styles, inlined when it is drawn into an image.
+  const MAP_CSS = (T) => `.gw-map__roads path{fill:none;stroke:#e6e4df;stroke-linecap:round;stroke-linejoin:round}
+    .gw-map__paths path{fill:none;stroke:#cfccc4;stroke-linecap:round;stroke-linejoin:round}
+    .gw-map__blds path{fill:#e2dfd8;stroke:#cfcbc2;stroke-width:.6}.gw-map__blds path.is-hot{fill:${T.accentSoft};stroke:${T.accent}}
+    .gw-map__route{fill:none;stroke:${T.accent};stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+    .gw-map__pin circle{fill:#fff;stroke:${T.accent};stroke-width:2}.gw-map__pin text{font:600 9px ${T.sans};fill:${T.ink};text-anchor:middle}
+    .gw-map__osm{font:500 6px ${T.sans};fill:${T.muted};text-anchor:end}`;
+
+  // The summary card's image.
+  async function renderStory(vm) {
+    const k = await canvasKit();
+    const { T, x, font, text, fit, rr, L, inner } = k;
+    const s = vm.s;
+    let y = 90;
     font(`600 96px ${T.display}`);
     const first = `${s.student.first}'s semester,`;
     fit(first, inner, 96, T.display, '600');
     text(first, L, y, T.ink);
-    font(`italic 600 96px ${T.display}`);
+    font(`600 96px ${T.display}`);
     text('on record.', L, y + 106, T.accent);
     y += 170;
 
-    // tiles
     const gap = 24; const tw = (inner - gap) / 2; const th = 290;
-    const tileAt = (tx, ty, k, v, n) => {
+    const tileAt = (tx, ty, kk, v, n) => {
       rr(tx, ty, tw, th, 28, T.tone);
-      font(`500 30px ${T.sans}`); text(k, tx + 36, ty + 62, T.muted);
+      font(`500 30px ${T.sans}`); text(kk, tx + 36, ty + 62, T.muted);
       fit(v, tw - 72, 120, T.display, '600');
       text(v, tx + 36, ty + 184, T.ink);
       if (n) { fit(n, tw - 72, 28, T.sans, '500'); text(n, tx + 36, ty + th - 38, T.muted); }
@@ -639,27 +842,22 @@
       s.chapel.missing ? 'No record' : `${num(s.chapel.attended)} of ${num(s.chapel.required)}`);
     y += th * 2 + gap * 2;
 
-    // pain
     const ph = 400;
     rr(L, y, inner, ph, 28, T.accent);
     font(`500 30px ${T.sans}`); text('Schedule pain index', L + 40, y + 64, T.accentInk);
     const big = `${num(s.pain.score)} / 100`;
     const ppx = fit(big, inner - 80, 150, T.display, '600');
     text(big, L + 40, y + 90 + ppx * 0.9, T.accentInk);
-    fit(vm.painLine, inner - 80, 30, T.sans, '500'); text(vm.painLine, L + 40, y + ph - 76, T.accentInk);
+    const line = `${s.pain.band}. Points per typical week.`;
+    fit(line, inner - 80, 30, T.sans, '500'); text(line, L + 40, y + ph - 76, T.accentInk);
     x.globalAlpha = 0.3; rr(L + 40, y + ph - 52, inner - 80, 14, 7, T.accentInk); x.globalAlpha = 1;
     rr(L + 40, y + ph - 52, Math.max(14, (inner - 80) * (s.pain.score / 100)), 14, 7, T.accentInk);
     y += ph + gap;
 
-    // degree progress row
     rr(L, y, inner, 120, 28, T.tone);
     font(`500 30px ${T.sans}`); text('Degree progress', L + 40, y + 72, T.muted);
     font(`600 56px ${T.display}`); text(`${num(s.build.percentDone)}%`, L + inner - 40, y + 80, T.ink, 'right');
-
-    // footer
-    font(`500 28px ${T.sans}`);
-    text(`${vm.termTitle} · Generated by aBetterMyGCC · Unofficial`, W / 2, H - 172, T.muted, 'center');
-    return cv;
+    return finish(k, y + 120, [`${vm.termTitle} · Generated by aBetterMyGCC · Unofficial`]);
   }
 
   // ===== 8. the tab: "Wrapped", right after D2L in the top nav ===========================
@@ -696,9 +894,11 @@
     mountTab();
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    recordGpa().catch(() => {});
+    if (hasStorage()) { try { chrome.storage.onChanged.addListener((ch) => { if (ch.standing) recordGpa().catch(() => {}); }); } catch (e) { /* storage events unavailable */ } }
   }
   if (document.body) initTab();
   else document.addEventListener('DOMContentLoaded', initTab, { once: true });
 
-  window.GCCXWrapped = { open, close, go: (i) => go(i), MOCK_STUDENT, renderStory, viewModel, SLIDES };
+  window.GCCXWrapped = { open, close, go: (i) => go(i), MOCK_STUDENT, renderStory, drawCard, viewModel, SLIDES, AVAILABILITY };
 })();
