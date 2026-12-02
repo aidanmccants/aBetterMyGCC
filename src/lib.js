@@ -446,10 +446,60 @@
     };
   }
 
+  // ---------- campus building hours (src/facilities.js) ----------
+  // Hours are minutes after midnight, Eastern time, one entry per weekday (Sunday first): null, [open, close]
+  // or a list of those. A close past 1440 runs into the next morning.
+  function easternNow(d) {
+    const p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+      .formatToParts(d).forEach((x) => { p[x.type] = x.value; });
+    return { day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), min: (+p.hour % 24) * 60 + +p.minute };
+  }
+  function fmtMin(m) {
+    m %= 1440;
+    if (m === 0) return 'midnight';
+    if (m === 720) return 'noon';
+    const h = Math.floor(m / 60), mm = m % 60;
+    return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
+  }
+  // One schedule: { open, text } or null when there are no hours to read.
+  function buildingStatus(b, d) {
+    if (b.always) return { open: true, text: '24 hours during the semester' };
+    const { day, min } = easternNow(d);
+    if (!b.hours || day < 0) return null;
+    const slots = (value) => !value ? [] : typeof value[0] === 'number' ? [value] : value;
+    for (const prior of slots(b.hours[(day + 6) % 7])) {
+      if (prior[1] > 1440 && min < prior[1] - 1440) return { open: true, text: `until ${fmtMin(prior[1])}` };
+    }
+    const today = slots(b.hours[day]);
+    const current = today.find(t => min >= t[0] && min < (t[1] === 1439 ? 1440 : t[1])); // 11:59 PM means open through the last minute
+    if (current) return { open: true, text: `until ${fmtMin(current[1])}` };
+    const next = today.find(t => min < t[0]);
+    if (next) return { open: false, text: `opens ${fmtMin(next[0])}` };
+    for (let i = 1; i <= 7; i++) {
+      const ranges = slots(b.hours[(day + i) % 7]);
+      if (ranges.length) return { open: false, text: `opens ${i === 1 ? 'tomorrow' : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][(day + i) % 7]} ${fmtMin(ranges[0][0])}` };
+    }
+    return { open: false, text: 'closed' };
+  }
+  // What a student sees: public hours and keycard hours together. A keycard-only period is open
+  // (students have cards), flagged keycard: true. Shape: { open, keycard, text, pub, card }, where
+  // text describes the period that decides the status and pub / card are each schedule's own
+  // buildingStatus() (or null). null when neither schedule can be read.
+  function facilityStatus(b, d) {
+    const pub = buildingStatus(b, d);
+    const card = b.keycard ? buildingStatus({ hours: b.keycard }, d) : null;
+    if (!pub && !card) return null;
+    if (pub && pub.open) return { open: true, keycard: false, text: pub.text, pub, card };
+    if (card && card.open) return { open: true, keycard: true, text: card.text, pub, card };
+    return { open: false, keycard: false, text: (pub || card).text, pub, card };
+  }
+
   root.GCCX = {
     demo: !!demo, loc, go, alive, fitFrame, onLook,
     log, aiErrorText, aiSetupText, pulseHTML, machine, safeUrl, handoff,
     clean, parseRange, parseDays, fmtTime, parseSchedule, parseDegree, parseChapel,
     parseBalances, parseNav, parseUser, parseCourseLinks, titleCase, prettyRoom,
+    easternNow, buildingStatus, facilityStatus,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
