@@ -164,8 +164,20 @@
   //   c.safe('hero', () => {...}, () => {...undo});   a step that throws is undone and logged; the rest still run
   //   c.move(portlet, newParent)                      moves a portal node and remembers where it was
   //   c.hide(node) / c.collapse(portlet)              both are undone by c.teardown()
+  //   c.undo(fn)                                      run fn on teardown (removes something added to a portal card)
   //   c.repairImages(portlet)                         a picture that fails to load is replaced by its link's name
   //   c.teardown()                                    extension switched off: portal exactly as it was
+  // Move a portal node without reloading the frames inside it. insertBefore detaches the node, and a
+  // detached <iframe> unloads; myGCC's embedded pages (contact information) are opened with a one-time
+  // link or a form post, so the reload comes back blank. moveBefore keeps the frame's page; older
+  // Chrome, or a move it refuses (another document), falls back to insertBefore.
+  function place(parent, node, before) {
+    if (typeof parent.moveBefore === 'function' && node.isConnected && parent.isConnected) {
+      try { parent.moveBefore(node, before || null); return; } catch (e) { /* fall back below */ }
+    }
+    parent.insertBefore(node, before || null);
+  }
+
   function controller(name) {
     const undos = [], moves = [];
     let ok = 0;
@@ -185,9 +197,11 @@
       },
       move(node, parent, before) {
         moves.push([node, node.parentNode, node.nextSibling]);
-        parent.insertBefore(node, before || null);
+        place(parent, node, before);
         return node;
       },
+      // Register a clean-up for something a step added to a portal card (run by teardown, newest first).
+      undo(fn) { undos.push(fn); },
       hide(node) {
         if (!node || node.classList.contains('ux-hidden')) return;
         node.classList.add('ux-hidden');
@@ -237,7 +251,7 @@
       teardown() {
         c.gen++;
         moves.splice(0).reverse().forEach(([n, parent, next]) => {
-          if (parent && parent.isConnected) parent.insertBefore(n, next && next.parentNode === parent ? next : null);
+          if (parent && parent.isConnected) place(parent, n, next && next.parentNode === parent ? next : null);
         });
         undos.splice(0).reverse().forEach((u) => { try { u(); } catch (e) { warn('teardown step failed', { error: String(e) }); } });
         ok = 0;

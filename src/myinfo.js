@@ -4,10 +4,10 @@
 // (never copied), so forms, frames and postbacks keep working; switching the extension off puts them back.
 (function () {
   'use strict';
-  if (!/^\/ICS\/My_Info\/?(Default_Page\.jnz)?$/i.test(location.pathname)) return;
-
   const ui = window.GCCX && GCCX.ui;
   if (!ui) return;
+  // GCCX.loc() is location on myGCC and the page's myGCC URL in the demo
+  if (!/^\/ICS\/My_Info\/?(Default_Page\.jnz)?$/i.test((GCCX.loc ? GCCX.loc() : location).pathname)) return;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const root = document.documentElement;
@@ -43,8 +43,8 @@
     // 1. My records
     c.safe('my records', () => {
       const chapel = find(grid, { id: 'pg2_Universal', title: /^chapel/i });
-      const mine = portlets(chapel,
-        find(grid, { id: 'pg9_Universal', title: /^contact information/i }),
+      const contact = find(grid, { id: 'pg9_Universal', title: /^contact information/i });
+      const mine = portlets(chapel, contact,
         find(grid, { id: 'pg3_FinancialDocumentCenter', cls: 'pt_FinancialDocumentCenter', title: /financial document/i }),
         find(grid, { id: 'pg1_ResourcesPortlet', cls: 'pt_ResourcesPortlet', title: /^resources/i }));
       if (!chapel) c.warn('chapel attendance card not found');
@@ -57,6 +57,18 @@
       page.append(sec.root);
       mine.forEach((p) => c.move(p, p === chapel || /financial/i.test(p.className) ? colA : colB));
       if (chapel) c.collapse(chapel); // the Chapel tile above already states the number
+      // The college's contact app (custom.gcc.edu emergency-info) stays on "Please wait..." even with the
+      // extension off, so fold it like Chapel; Resources sits under it in the same column and moves up.
+      if (contact) {
+        const body = contact.querySelector('.portlet-padding');
+        if (body && !body.querySelector('.me-broken-note')) {
+          const msg = ui.note('From the aBetterMyGCC developers: we believe this portlet is broken. This is not a fault of the extension.');
+          msg.classList.add('me-broken-note');
+          body.prepend(msg);
+          c.undo(() => msg.remove());
+        }
+        c.collapse(contact);
+      }
       c.fitFrames(page);
     }, () => {});
 
