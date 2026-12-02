@@ -95,8 +95,8 @@
     const M = window.GCCXCampusMap;
     if (!M) return '';
     const legs = routeLegs(codes);
-    const known = codes.filter((c) => M.academic[c]);
-    const focus = [...legs.flat(), ...known.map((c) => M.academic[c].at)];
+    const known = codes.filter((c) => M.places[c]);
+    const focus = [...legs.flat(), ...known.map((c) => M.places[c].at)];
     if (!focus.length) focus.push([M.size[0] / 2, M.size[1] / 2]);
     let x0 = Math.min(...focus.map((p) => p[0])); let x1 = Math.max(...focus.map((p) => p[0]));
     let y0 = Math.min(...focus.map((p) => p[1])); let y1 = Math.max(...focus.map((p) => p[1]));
@@ -109,14 +109,14 @@
     const P = (x, y) => `${((x - x0) * k).toFixed(1)} ${((y - y0) * k).toFixed(1)}`;
     const poly = (arr) => { let d = ''; for (let i = 0; i < arr.length; i += 2) d += `${i ? 'L' : 'M'}${P(arr[i], arr[i + 1])}`; return d; };
     const visible = (arr) => { for (let i = 0; i < arr.length; i += 2) { if (arr[i] > x0 - 40 && arr[i] < x0 + w + 40 && arr[i + 1] > y0 - 40 && arr[i + 1] < y0 + h + 40) return true; } return false; };
-    const hot = new Set(known.map((c) => M.academic[c].outline));
+    const hot = new Set(known.map((c) => M.places[c].outline));
     const roads = M.roads.filter(visible).map((r) => `<path d="${poly(r)}"/>`).join('');
     const paths = M.paths.filter(visible).map((r) => `<path d="${poly(r)}"/>`).join('');
     const blds = M.buildings.map((b, i) => (visible(b) ? `<path d="${poly(b)}Z" class="${hot.has(i) ? 'is-hot' : ''}"/>` : '')).join('');
     const route = legs.map((pts) => `M${pts.map(([x, y]) => P(x, y)).join('L')}`).join('');
     const labels = [...new Set(known)].map((c, i) => {
-      const [x, y] = M.academic[c].at;
-      return `<g class="gw-map__pin" style="--d:${500 + i * 180}ms"><circle cx="${((x - x0) * k).toFixed(1)}" cy="${((y - y0) * k).toFixed(1)}" r="4.5"/><text x="${((x - x0) * k).toFixed(1)}" y="${((y - y0) * k - 9).toFixed(1)}">${esc(c)}</text></g>`;
+      const [x, y] = M.places[c].at;
+      return `<g class="gw-map__pin${M.places[c].kind === 'home' ? ' is-home' : ''}" style="--d:${500 + i * 180}ms"><circle cx="${((x - x0) * k).toFixed(1)}" cy="${((y - y0) * k).toFixed(1)}" r="4.5"/><text x="${((x - x0) * k).toFixed(1)}" y="${((y - y0) * k - 9).toFixed(1)}">${esc(c)}</text></g>`;
     }).join('');
     return `<svg class="gw-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Campus map, walking route ${esc(codes.join(' to '))}">
       <g class="gw-map__roads" style="stroke-width:${(9 * k).toFixed(1)}">${roads}</g>
@@ -180,25 +180,32 @@
         <div class="gw-hero gw-hero--word" style="--fs:${Math.min(30, 96 / Math.max(3, b.top.length)).toFixed(1)}cqw">${R(esc(b.top), 1)}</div>
         <p class="gw-sub">${R(`<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`, 2)}</p>
       </div>
-      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">Most frequented room: <b>${esc(b.topRoom)}</b>${b.topRoomClasses.length ? ` · ${b.topRoomClasses.map(esc).join(', ')}` : ''}</p></div>`, 3, 'gw-r--block')}`;
+      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">${b.tie ? 'Most frequented rooms (tie):' : 'Most frequented room:'} ${b.topRooms.map((r) => `<b>${esc(r.room)}</b>${r.classes.length ? ` · ${r.classes.map(esc).join(', ')}` : ''}`).join('; ')}</p></div>`, 3, 'gw-r--block')}`;
     },
     share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
-      rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ['Most frequented room', b.topRoom], ...(b.topRoomClasses.length ? [['Classes there', b.topRoomClasses.join(', ')]] : [])] }; } },
+      rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ...b.topRooms.slice(0, 3).map((r) => [b.tie ? 'Tied for most frequented' : 'Most frequented room', `${r.room}${r.classes.length ? ` · ${r.classes.join(', ')}` : ''}`])] }; } },
 
     { theme: 'surface', name: 'walking', render: (vm) => {
       const m = vm.s.marathon;
+      const halls = window.GCCXWrappedStats.homes();
+      const picker = halls.length ? `
+        <label class="gw-home"><span>Where you live</span>
+          <select class="gw-home__select" aria-label="Where you live">
+            <option value=""${m.home ? '' : ' selected'}>Not counted</option>
+            ${halls.map((h) => `<option value="${esc(h.code)}"${h.code === m.home ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}
+          </select></label>` : '';
       return `
       <div class="gw-top">
-        ${label('Walking distance · this semester')}
+        ${label('Walking distance, this semester')}
         <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${m.miles}" data-dec="${decimals(m.miles)}">${num(m.miles, decimals(m.miles))}</span><span class="gw-unit">mi</span>`, 1)}</div>
-        <p class="gw-sub">${R(m.comparison ? `Back-to-back classes only. Equivalent: <em>${esc(m.comparison)}.</em>` : 'No back-to-back classes required a walk.', 2)}</p>
+        <p class="gw-sub">${R(esc(vm.walkLine), 2)}</p>
       </div>
-      ${R(`<div class="gw-panel gw-panel--map"><div class="gw-panel__head"><span>Walking route, ${esc(cap(m.routeDay || ''))}</span><span>${m.route.map((r) => esc(r.code)).join(' → ')}</span></div>${mapSVG(m.route.map((r) => r.code))}</div>`, 3, 'gw-r--block')}
-      ${tiles([tile('Feet', num(m.feet)), tile('Per week', `${num(m.weekMiles, 1)} mi`), tile('Peak day', esc(cap(m.routeDay || '—')))], 4, 3)}`;
+      ${R(`<div class="gw-panel gw-panel--map"><div class="gw-panel__head"><span>Busiest walking day, ${esc(cap(m.routeDay || ''))}</span><span>${num(Math.max(0, m.route.length - 1))} legs</span></div>${mapSVG(m.route.map((r) => r.code), 320, 176)}${picker}</div>`, 3, 'gw-r--block')}
+      ${tiles([tile('Feet', num(m.feet)), tile('Per week', `${num(m.weekMiles, 1)} mi`), tile('Equivalent', m.equiv ? num(m.equiv.n, decimals(m.equiv.n)) : '—', m.equiv ? esc(m.equiv.what) : '')], 4, 3)}`;
     },
-    share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance · this semester', value: num(m.miles, decimals(m.miles)), unit: 'mi',
-      sub: m.comparison ? `Back-to-back classes only. Equivalent: ${m.comparison}.` : 'No back-to-back classes required a walk.',
-      map: m.route.map((r) => r.code), rows: [['Feet', num(m.feet)], ['Peak day', cap(m.routeDay || '—')]] }; } },
+    share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance, this semester', value: num(m.miles, decimals(m.miles)), unit: 'mi',
+      sub: vm.walkLine, map: m.route.map((r) => r.code),
+      rows: [['Feet', num(m.feet)], ['Per week', `${num(m.weekMiles, 1)} mi`], ['Equivalent', m.comparison || '—']] }; } },
 
     { theme: 'crimson', name: 'chapel', render: (vm) => {
       const c = vm.s.chapel;
@@ -238,13 +245,18 @@
         <span class="gw-meter" role="img" aria-label="${num(b.percentDone)} percent of credits"><span class="gw-meter__a" style="width:${earnedW}%"></span><span class="gw-meter__b" style="width:${termW}%"></span></span>
         <div class="gw-keys"><span class="gw-key"><i class="gw-k-a"></i>Earned <b>${num(b.earned)}</b></span><span class="gw-key"><i class="gw-k-b"></i>This term <b>${num(b.inProgress)}</b></span><span class="gw-key"><i class="gw-k-c"></i>Remaining <b>${num(b.creditsLeft)}</b></span></div>
       </div>`, 3, 'gw-r--block')}
+      ${R(`<div class="gw-panel gw-panel--sem">
+        <div class="gw-panel__head"><span>Four-year plan</span><span>Semester ${num(b.semester)} of 8 (est.)</span></div>
+        <span class="gw-sems" role="img" aria-label="${num(b.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < b.semester - 1 ? 'is-done' : k === b.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
+        <p class="gw-note"><b>${num(Math.round((b.semester / 8) * 100))}%</b> of school complete after this term.</p>
+      </div>`, 4, 'gw-r--block')}
       ${R(`<div class="gw-panel">
         <div class="gw-panel__head"><span>Credits by department, this term</span><span>${esc(cap(b.title))}</span></div>
         ${b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'}
       </div>`, 4, 'gw-r--block')}`;
     },
     share: (vm) => { const b = vm.s.build; return { label: 'Degree progress', value: num(b.percentDone), unit: '%', sub: `Complete. ${num(b.creditsLeft)} credits outstanding.`,
-      rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
+      rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ['Four-year plan', `Semester ${num(b.semester)} of 8 · ${num(Math.round((b.semester / 8) * 100))}%`], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
 
     { theme: 'surface', name: 'gpa', when: (vm) => vm.showGpa, render: (vm) => {
       const g = vm.s.gpa;
@@ -323,6 +335,8 @@
       showGpa: !!opts.showGpa,
       termTitle: s.term.label.replace(/^(\w)(\w*)/, (x, a, b) => a + b.toLowerCase()), // FALL '26 -> Fall '26
       fileId: `${season}-${year}`.toLowerCase(),
+      walkLine: s.marathon.home ? `Includes walks to and from ${s.marathon.homeName}.`
+        : s.marathon.feet ? 'Back-to-back classes only. Dorm walks not counted.' : 'No back-to-back classes required a walk.',
       gpaLine: {
         missing: 'GPA not available to the extension.',
         pending: 'Final grades not yet posted. Check again after release.',
@@ -443,6 +457,9 @@
       await step('Checking final grades', async () => (input.gpa && input.gpa.status === 'pending' ? 'not yet posted' : input.gpa ? 'posted' : 'GPA not available'));
     }
     if (!input || !input.classes) input = MOCK_STUDENT;
+    // The hall picked on the walking card last time (wrappedHome), unless the caller set one.
+    input = { ...input, home: input.home !== undefined ? input.home : (hasStorage() ? (await storageGet('wrappedHome')) || null : null) };
+    if (state) state.raw = input;
     const showGpa = await settingsShowGpa();
     let vm;
     await step('Counting meetings', async () => { vm = viewModel(input, { showGpa }); return num(vm.s.hours.meetings); });
@@ -502,6 +519,7 @@
     state = { root, stage, idx: -1, vm: null, slides: [], opener: opts.opener || document.activeElement };
     state.onKey = onKey;
     root.addEventListener('click', onTap); // a click on the backdrop does nothing: only the X closes
+    root.addEventListener('change', (e) => { if (e.target.matches('.gw-home__select')) setHome(e.target.value); });
     document.addEventListener('keydown', onKey);
     document.documentElement.classList.add('gw-lock');
     stage.focus({ preventScroll: true });
@@ -560,6 +578,24 @@
     state.root.querySelector('.gw-share').hidden = false;
     if (compileEl) { compileEl.classList.add('is-leaving'); setTimeout(() => compileEl.remove(), 700); }
     log('ready', { slides: state.slides.length });
+  }
+
+  // "Where you live" changed: work the numbers out again and redraw only the cards that use
+  // walking (walking, pain, summary), in place, so nothing jumps.
+  function setHome(code) {
+    if (!state || !state.raw) return;
+    state.raw = { ...state.raw, home: code || null };
+    if (hasStorage()) storageSet('wrappedHome', code || null);
+    const vm = viewModel(state.raw, { showGpa: state.vm.showGpa });
+    state.vm = vm;
+    ['walking', 'pain', 'summary'].forEach((name) => {
+      const sl = SLIDES.find((x) => x.name === name);
+      const el = state.stage.querySelector(`.gw-slides .gw-slide[data-name="${name}"]`);
+      if (sl && el) el.innerHTML = sl.render(vm);
+    });
+    const sel = state.stage.querySelector('.gw-home__select');
+    if (sel) sel.focus();
+    log('home', { set: !!code });
   }
 
   function close() {
@@ -654,7 +690,7 @@
     }
     if (!e.target.closest('.gw-menu, .gw-share')) closeMenu();
     // Taps on the card itself: left 30% back, the rest forward. The backdrop does nothing.
-    if (!state.vm || !e.target.closest('.gw-stage') || e.target.closest('.gw-rows')) return;
+    if (!state.vm || !e.target.closest('.gw-stage') || e.target.closest('.gw-rows, .gw-home')) return;
     const r = state.stage.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     go(state.idx + (x < 0.3 ? -1 : 1));
@@ -667,6 +703,7 @@
       if (menuOpen()) { closeMenu(); state.root.querySelector('[data-act="share"]').focus(); } else close();
       return;
     }
+    if (e.target && e.target.closest && e.target.closest('.gw-overlay select')) return; // arrows pick a hall there
     if (e.target && e.target.closest && e.target.closest('.gw-overlay button') && (e.key === ' ' || e.key === 'Enter')) return;
     if (!state.vm) return;
     if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(state.idx + 1); }
@@ -828,9 +865,10 @@
   // The map's own styles, inlined when it is drawn into an image.
   const MAP_CSS = (T) => `.gw-map__roads path{fill:none;stroke:#e6e4df;stroke-linecap:round;stroke-linejoin:round}
     .gw-map__paths path{fill:none;stroke:#cfccc4;stroke-linecap:round;stroke-linejoin:round}
-    .gw-map__blds path{fill:#e2dfd8;stroke:#cfcbc2;stroke-width:.6}.gw-map__blds path.is-hot{fill:${T.accentSoft};stroke:${T.accent}}
+    .gw-map__blds path{fill:#d9d5cc;stroke:#bdb7ab;stroke-width:.7}.gw-map__blds path.is-hot{fill:#ecc4c4;stroke:${T.accent};stroke-width:1.2}
     .gw-map__route{fill:none;stroke:${T.accent};stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-    .gw-map__pin circle{fill:#fff;stroke:${T.accent};stroke-width:2}.gw-map__pin text{font:600 9px ${T.sans};fill:${T.ink};text-anchor:middle}
+    .gw-map__pin circle{fill:#fff;stroke:${T.accent};stroke-width:2}.gw-map__pin.is-home circle{fill:${T.ink};stroke:#fff}
+    .gw-map__pin text{font:700 10px ${T.sans};fill:${T.ink};text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
     .gw-map__osm{font:500 6px ${T.sans};fill:${T.muted};text-anchor:end}`;
 
   // The summary card's image.

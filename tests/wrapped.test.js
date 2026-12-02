@@ -46,6 +46,42 @@ test('walking counts only back-to-back classes in different buildings', () => {
   assert.equal(W.distance('STEM', 'HAL'), W.distance('HAL', 'STEM'));
 });
 
+test('a home hall adds walks to the first class, back from the last, and home for long gaps', () => {
+  const d = W.distance;
+  const day = { term, classes: [
+    { code: 'ECON 201 A', credits: 3, days: 'M', start: '08:00', end: '08:50', room: 'HAL 103' },
+    { code: 'COMP 141 A', credits: 3, days: 'M', start: '09:00', end: '09:50', room: 'STEM 120' },  // 10 min gap: straight there
+    { code: 'HUMA 202 C', credits: 3, days: 'M', start: '13:00', end: '13:50', room: 'HOYT 120' },  // 190 min gap: home and back
+  ] };
+  const mondays = W.teachingDays(term).filter((x) => x.getDay() === 1).length;
+  const plain = W.compute(day).marathon;
+  assert.equal(plain.feet, mondays * d('HAL', 'STEM'));
+  const home = W.compute({ ...day, home: 'HICKS' }).marathon;
+  const perDay = d('HICKS', 'HAL') + d('HAL', 'STEM') + d('STEM', 'HICKS') + d('HICKS', 'HOYT') + d('HOYT', 'HICKS');
+  assert.equal(home.feet, mondays * perDay);
+  assert.deepEqual(home.route.map((r) => r.code), ['HICKS', 'HAL', 'STEM', 'HICKS', 'HOYT', 'HICKS']);
+  assert.equal(home.homeName, 'Hicks Hall');
+  assert.equal(W.compute({ ...day, home: 'NOWHERE' }).marathon.feet, plain.feet); // unknown hall: ignored
+  assert.ok(W.homes().some((h) => h.code === 'HICKS'));
+});
+
+test('most frequented room keeps ties', () => {
+  const s = W.compute({ term, classes: [
+    { code: 'ECON 201 A', credits: 3, days: 'MWF', start: '08:00', end: '08:50', room: 'HAL 103' },
+    { code: 'SPAN 201 B', credits: 3, days: 'MWF', start: '09:00', end: '09:50', room: 'HAL 306' },
+  ] }).buildings;
+  assert.equal(s.tie, true);
+  assert.deepEqual(s.topRooms, [{ room: 'HAL 103', classes: ['ECON 201'] }, { room: 'HAL 306', classes: ['SPAN 201'] }]);
+});
+
+test('semester estimate on an 8-semester plan', () => {
+  const sem = (earned) => W.compute({ ...base, credits: { earned, inProgress: 15, required: 128 } }).build.semester;
+  assert.equal(sem(0), 1);
+  assert.equal(sem(61), 5);   // about four semesters done, this is the fifth
+  assert.equal(sem(112), 8);
+  assert.equal(sem(140), 8);
+});
+
 test('chapel rank comes from the count alone (myGCC has no completion dates)', () => {
   const at = (attended, asOf = term.asOf) => W.compute({ ...base, term: { ...term, asOf }, chapel: { attended, required: 16 } }).chapel;
   assert.equal(at(20).tier, 'GRANDMASTER');

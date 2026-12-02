@@ -168,6 +168,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-slide--crimson .gw-sub em { color: inherit; }
 
 .gw-hero .gw-r__in { display: flex; align-items: baseline; gap: 2cqw; }
+.gw-hero .gw-r { padding-bottom: .22em; margin-bottom: -.22em; } /* room for g, p, y below the baseline */
 .gw-hero .gw-count, .gw-hero--word .gw-r__in { font: 600 26cqw/.9 var(--x-display); letter-spacing: -0.04em; }
 .gw-hero--word .gw-r__in { font-size: var(--fs, 26cqw); }
 .gw-unit { font: 600 7cqw/1 var(--x-display); color: var(--x-accent); letter-spacing: -0.02em; }
@@ -209,15 +210,15 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-map { display: block; width: 100%; height: auto; border-radius: 8px; background: #f3f2ee; }
 .gw-map__roads path { fill: none; stroke: #e6e4df; stroke-linecap: round; stroke-linejoin: round; }
 .gw-map__paths path { fill: none; stroke: #cfccc4; stroke-linecap: round; stroke-linejoin: round; }
-.gw-map__blds path { fill: #e2dfd8; stroke: #cfcbc2; stroke-width: .6; }
-.gw-map__blds path.is-hot { fill: var(--x-accent-soft); stroke: var(--x-accent); stroke-width: 1; }
+.gw-map__blds path { fill: #d9d5cc; stroke: #bdb7ab; stroke-width: .7; }
+.gw-map__blds path.is-hot { fill: color-mix(in srgb, var(--x-accent) 28%, #ffffff); stroke: var(--x-accent); stroke-width: 1.2; }
 .gw-map__route { fill: none; stroke: var(--x-accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
 .is-active .gw-map__route { stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s var(--gw-ease) .35s; }
 .gw-map__pin circle { fill: #fff; stroke: var(--x-accent); stroke-width: 2; }
-.gw-map__pin text { font: 600 9px var(--x-sans); fill: var(--x-ink); text-anchor: middle; paint-order: stroke; stroke: #f3f2ee; stroke-width: 3px; }
+.gw-map__pin text { font: 700 10px var(--x-sans); fill: var(--x-ink); text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 3.5px; stroke-linejoin: round; }
 .gw-map__pin { opacity: 0; }
 .is-active .gw-map__pin { opacity: 1; transition: opacity .4s ease var(--d); }
-.gw-map__osm { font: 500 6px var(--x-sans); fill: var(--x-muted); text-anchor: end; }
+.gw-map__osm { font: 500 6.5px var(--x-sans); fill: var(--x-ink); opacity: .75; text-anchor: end; }
 
 /* ---------- chapel ---------- */
 .gw-rank { display: flex; flex-direction: column; align-items: center; gap: 2.6cqw; text-align: center; }
@@ -306,7 +307,8 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-pp__track { grid-column: 1 / -1; position: relative; height: 1.4cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, currentColor 24%, transparent); }
 .gw-pp__you { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 9999px; background: currentColor; }
 .is-active .gw-pp__you { width: var(--w); transition: width .9s var(--gw-ease) var(--d); }
-.gw-slide--ink .gw-pp__you { background: var(--x-accent-soft, #f7e8e8); }
+.gw-slide--ink .gw-pp__track { background: rgba(255, 255, 255, .2); }
+.gw-slide--ink .gw-pp__you { background: #ffffff; }
 
 /* ---------- compare ---------- */
 .gw-code { font-style: normal !important; letter-spacing: .02em; white-space: nowrap; }
@@ -369,3 +371,30 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 /* The card takes focus when it opens (for the arrow keys); the theme's focus ring is not wanted on it. */
 #gccx-wrapped .gw-stage:focus, #gccx-wrapped .gw-stage:focus-visible { outline: none !important; box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25) !important; }
+
+/* where you live (walking card) */
+.gw-home { display: flex; align-items: center; justify-content: space-between; gap: 3cqw; cursor: default; }
+.gw-home > span { font: 600 3cqw/1.2 var(--x-sans); color: var(--x-ink); }
+#gccx-wrapped .gw-home__select {
+  appearance: auto; min-width: 0; max-width: 58%; height: 8.4cqw; padding: 0 2.4cqw; border-radius: 8px;
+  border: 1px solid var(--x-rule-strong); background: var(--x-surface); color: var(--x-ink);
+  font: 500 3.1cqw/1 var(--x-sans) !important; cursor: pointer;
+}
+#gccx-wrapped .gw-home__select:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 1px; }
+.gw-map__pin.is-home circle { fill: var(--x-ink); stroke: #fff; }
+
+/* four-year plan (degree progress card) */
+.gw-sems { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1cqw; }
+.gw-sems i { height: 2.4cqw; border-radius: 9999px; background: color-mix(in srgb, var(--x-ink) 12%, transparent); }
+.gw-sems i.is-done { background: var(--x-ink); }
+.gw-sems i.is-now { background: var(--x-accent); }
+.gw-slide[data-name="progress"] { gap: 4.4cqw; }
+.gw-slide[data-name="progress"] .gw-panel { gap: 2.2cqw; padding: 3.4cqw 4cqw; }
+.gw-slide[data-name="progress"] .gw-hero .gw-count { font-size: 20cqw; }
+
+/* walking card: fits the map, the picker and the tiles */
+.gw-slide[data-name="walking"] { gap: 3.6cqw; padding-top: 10cqw; padding-bottom: 9cqw; }
+.gw-slide[data-name="walking"] .gw-top { gap: 2cqw; }
+.gw-slide[data-name="walking"] .gw-hero .gw-count { font-size: 17cqw !important; }
+.gw-slide[data-name="walking"] .gw-panel--map { gap: 2.2cqw; padding: 3cqw; }
+.gw-slide[data-name="walking"] .gw-tile { padding: 2.6cqw 3cqw; }

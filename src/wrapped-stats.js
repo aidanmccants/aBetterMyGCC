@@ -24,7 +24,10 @@
     if (typeof require === 'function') { try { return require('./campus-map.js'); } catch (e) { /* not in Node */ } }
     return null;
   }
-  const buildingName = (code) => { const m = campus(); return (m && m.academic[code] && m.academic[code].name) || code; };
+  const placeOf = (code) => { const m = campus(); return (m && m.places[code]) || null; };
+  const buildingName = (code) => (placeOf(code) || {}).name || code;
+  // Residence halls on the map, for the walking card's "Where you live" picker.
+  const homes = () => { const m = campus(); return m ? Object.entries(m.places).filter(([, p]) => p.kind === 'home').map(([code, p]) => ({ code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) : []; };
   // How room strings from myGCC spell each building.
   const ALIASES = {
     HAL: 'HAL', HALL: 'HAL', HAAL: 'HAL',
@@ -49,6 +52,7 @@
   };
 
   const BACK_TO_BACK_MIN = 20;          // a gap this short means walking straight there
+  const HOME_GAP_MIN = 90;              // with a home hall picked: a gap this long means going home
   const AWKWARD_GAP = [50, 180];        // too long to rush, too short to go home
   const FEET_PER_MILE = 5280;
   const UNKNOWN_WALK_FT = 1000;
@@ -121,6 +125,7 @@
   function compute(input) {
     const term = input.term || {};
     const classes = (input.classes || []).map(normalize).filter((c) => c.days.size && c.mins > 0);
+    const home = input.home && placeOf(input.home) ? String(input.home) : null;
     const days = teachingDays(term);
 
     // Per weekday: classes in time order, back-to-back walks, awkward gaps.
@@ -128,13 +133,21 @@
     for (let wd = 1; wd <= 5; wd++) {
       const list = classes.filter((c) => c.days.has(wd)).sort((a, b) => a.start - b.start);
       let feet = 0; let awkward = 0; const route = [];
+      const stop = (code) => { if (route[route.length - 1] !== code) route.push(code); };
+      // Without a home hall: only back-to-back walks (gap of 20 minutes or less).
+      // With one: hall to the first class, last class back, a trip home for any gap of
+      // 90 minutes or more, and every shorter gap walked straight to the next building.
+      if (home && list.length) { stop(home); feet += distance(home, list[0].bldg); }
       for (let i = 0; i < list.length; i++) {
-        if (i === 0 || route[route.length - 1] !== list[i].bldg) route.push(list[i].bldg);
-        if (i === 0) continue;
-        const gap = list[i].start - list[i - 1].end;
-        if (gap >= 0 && gap <= BACK_TO_BACK_MIN) feet += distance(list[i - 1].bldg, list[i].bldg);
-        if (gap >= AWKWARD_GAP[0] && gap <= AWKWARD_GAP[1]) awkward++;
+        if (i > 0) {
+          const gap = list[i].start - list[i - 1].end;
+          if (home && gap >= HOME_GAP_MIN) { feet += distance(list[i - 1].bldg, home) + distance(home, list[i].bldg); stop(home); }
+          else if (home ? gap >= 0 : gap >= 0 && gap <= BACK_TO_BACK_MIN) feet += distance(list[i - 1].bldg, list[i].bldg);
+          if (gap >= AWKWARD_GAP[0] && gap <= AWKWARD_GAP[1]) awkward++;
+        }
+        stop(list[i].bldg);
       }
+      if (home && list.length) { feet += distance(list[list.length - 1].bldg, home); stop(home); }
       byWeekday[wd] = { list, feet, awkward, route,
         mins: list.reduce((s, c) => s + c.mins, 0),
         span: list.length ? list[list.length - 1].end - list[0].start : 0 };
@@ -167,8 +180,12 @@
       .map(([code, m]) => ({ code, name: buildingName(code), hours: round1(m / 60), raw: (m / bTotal) * 100 }));
     wholePercents(buildings);
     const top = buildings[0] || { code: 'TBA', name: 'Somewhere', pct: 0 };
-    const topRoom = Object.entries(roomMins).filter(([r]) => building(r) === top.code)
-      .sort((a, b) => b[1] - a[1]).map(([r]) => r)[0] || top.code;
+    // Most frequented room, across all buildings; ties are all kept.
+    const roomTop = Math.max(0, ...Object.values(roomMins));
+    const topRooms = Object.entries(roomMins).filter(([, m]) => m === roomTop && m > 0).map(([r]) => r).sort();
+    const courseNo = (c) => c.code.trim().split(/\s+/).slice(0, 2).join(' '); // "ECON 201 A" -> "ECON 201"
+    const roomList = topRooms.map((room) => ({ room, classes: [...new Set(classes.filter((c) => c.room === room).map(courseNo))] }));
+    const topRoom = topRooms[0] || top.code;
 
     // Marathon: busiest walking weekday gives the route drawn on the slide.
     const miles = feet / FEET_PER_MILE;
@@ -200,8 +217,8 @@
         longestDay: longest ? { weekday: weekdayName(Number(longest[0])), hours: round1(longest[1].mins / 60), span: round1(longest[1].span / 60) } : null,
       },
       buildings: { list: buildings, top: top.code, topName: top.name, topPct: top.pct || 0, topRoom,
-        // courses that meet in that room, by course number ("ECON 201 A" -> "ECON 201")
-        topRoomClasses: [...new Set(classes.filter((c) => c.room === topRoom).map((c) => c.code.trim().split(/\s+/).slice(0, 2).join(' ')))] },
+        topRooms: roomList, tie: roomList.length > 1,
+        topRoomClasses: roomList.length ? roomList[0].classes : [] },
       marathon: {
         miles: round1(miles), feet: Math.round(feet), route,
         routeDay: walkDay ? weekdayName(Number(walkDay[0])) : '',
@@ -210,6 +227,11 @@
           : miles >= QUAD_LAP_MI * 1.5 ? `${Math.round(miles / QUAD_LAP_MI)} laps of the Quad`
           : miles > 0 ? 'about one lap of the Quad' : '',
         marathons: round1(miles / MARATHON),
+        home, homeName: home ? buildingName(home) : null,
+        // the comparison split for a tile: big figure and what it counts
+        equiv: miles >= MARATHON ? { n: round1(miles / MARATHON), what: 'marathons' }
+          : miles >= MARATHON / 2 ? { n: round1(miles / (MARATHON / 2)), what: 'half marathons' }
+            : miles > 0 ? { n: Math.max(1, Math.round(miles / QUAD_LAP_MI)), what: 'Quad laps' } : null,
         weekMiles: round1(Object.values(byWeekday).reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE),
       },
       chapel, build, pain, gpa,
@@ -289,6 +311,9 @@
     return {
       earned, inProgress, required, mix, title,
       percentDone: Math.min(100, Math.round(((earned + inProgress) / required) * 100)),
+      // Semesters through this one, on an 8-semester plan, estimated from credits earned
+      // before this term (myGCC does not say which semester a student is in).
+      semester: Math.min(8, Math.max(1, Math.round(earned / (required / 8)) + 1)),
       creditsLeft: Math.max(0, required - earned - inProgress),
     };
   }
@@ -450,7 +475,7 @@
     });
   }
 
-  const api = { buildingName, isAvailable, gpaTermKey, gpaReading, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { buildingName, homes, HOME_GAP_MIN, isAvailable, gpaTermKey, gpaReading, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
