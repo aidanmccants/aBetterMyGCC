@@ -1,0 +1,125 @@
+// GCC Wrapped stats (src/wrapped-stats.js): schedule math, buildings, walking, chapel, credits.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const W = require('../src/wrapped-stats.js');
+
+const term = { label: "FALL '26", start: '2026-08-31', end: '2026-09-11', breaks: [['2026-09-07', '2026-09-07']], asOf: '2026-09-11' };
+const base = {
+  student: { first: 'Sam' },
+  term,
+  classes: [
+    { code: 'ECON 201 A', credits: 3, days: 'MWF', start: '08:00', end: '08:50', room: 'HAL 103' },
+    { code: 'COMP 141 A', credits: 3, days: 'MWF', start: '09:00', end: '09:50', room: 'STEM 120' },
+    { code: 'HUMA 202 C', credits: 3, days: 'TR', start: '13:00', end: '14:15', room: 'HAL 210' },
+    { code: 'COMP 141 L', credits: 0, days: 'F', start: '13:00', end: '14:50', room: 'STEM 216' },
+  ],
+  chapel: { attended: 20, required: 16 },
+  credits: { earned: 30, inProgress: 9, required: 128 },
+};
+
+test('counts meetings over teaching days, skipping weekends and breaks', () => {
+  // Aug 31 - Sep 11 = 10 weekdays, minus Labor Day = 9 days: M W F x2 minus a Monday = 5 MWF days, 4 TR days.
+  const s = W.compute(base);
+  assert.equal(s.term.teachingDays, 9);
+  assert.equal(s.hours.eightAMs, 5);
+  assert.equal(s.hours.fridayPMs, 2);
+  assert.equal(s.hours.meetings, 5 * 2 + 4 + 2);
+  const mins = 5 * 100 + 4 * 75 + 2 * 110;
+  assert.equal(s.hours.total, Math.round(mins / 60));
+});
+
+test('building shares add up to 100 and the top room is in the top building', () => {
+  const s = W.compute(base);
+  assert.equal(s.buildings.list.reduce((n, b) => n + b.pct, 0), 100);
+  assert.ok(s.buildings.list[0].pct >= s.buildings.list[1].pct);
+  assert.equal(W.building(s.buildings.topRoom), s.buildings.top);
+});
+
+test('walking counts only back-to-back classes in different buildings', () => {
+  const s = W.compute(base);
+  // HAL -> STEM with a 10-minute gap on each of 5 MWF days.
+  assert.equal(s.marathon.feet, 5 * W.distance('HAL', 'STEM'));
+  assert.deepEqual(s.marathon.route.map((r) => r.code), ['HAL', 'STEM']);
+  assert.equal(W.distance('STEM', 'HAL'), W.distance('HAL', 'STEM'));
+});
+
+test('chapel rank comes from the count alone (myGCC has no completion dates)', () => {
+  const at = (attended, asOf = term.asOf) => W.compute({ ...base, term: { ...term, asOf }, chapel: { attended, required: 16 } }).chapel;
+  assert.equal(at(20).tier, 'GRANDMASTER');
+  assert.equal(at(20).archetype, 'THE SPEEDRUNNER');
+  assert.equal(at(17).tier, 'DIAMOND');
+  assert.equal(at(16).line, 'Status: Mathematically eligible. Margin of error: 0.');
+  assert.equal(at(4).archetype, 'LIVING ON A PRAYER');           // last day of term, 12 short
+  assert.equal(at(4, '2026-09-02').archetype, 'STEADY EDDIE');   // same count, early in term: on pace
+  assert.equal(at(4).done, false);
+});
+
+test('degree progress and course mix leave out zero-credit sections', () => {
+  const b = W.compute(base).build;
+  assert.equal(b.percentDone, Math.round((39 / 128) * 100));
+  assert.equal(b.mix.reduce((n, m) => n + m.pct, 0), 100);
+  assert.deepEqual(b.mix.map((m) => m.prefix).sort(), ['COMP', 'ECON', 'HUMA']);
+});
+
+test('pain index is a fixed rubric with a compare code that round-trips', () => {
+  const p = W.compute(base).pain;
+  // Week: 2 classes before 8:30 (Mon, Wed... per weekday: ECON MWF = 3), Friday lab at 1 PM = 1.
+  const by = Object.fromEntries(p.parts.map((x) => [x.key, x.points]));
+  assert.equal(by.eightAMs, 18);   // 3 x 6
+  assert.equal(by.fridayPMs, 5);   // 1 x 5
+  assert.equal(p.score, p.parts.reduce((n, x) => n + x.points, 0));
+  assert.ok(p.score >= 0 && p.score <= 100);
+  assert.match(p.code, /^F26-[0-9A-Z]{6}-[0-9A-Z]$/);
+  const back = W.decodePain(p.code);
+  assert.equal(back.score, p.score);
+  assert.equal(back.term, 'F26');
+  assert.equal(W.decodePain(p.code.toLowerCase()).score, p.score);   // case-insensitive
+  assert.equal(W.decodePain(p.code.slice(0, -1) + (p.code.endsWith('0') ? '1' : '0')), null); // bad check digit
+  assert.equal(W.decodePain('nonsense'), null);
+});
+
+test('on/off windows recur every year and can cross New Year', () => {
+  const win = [{ from: '12-01', until: '01-09' }];
+  assert.equal(W.isAvailable(win, '2026-12-02T12:00:00'), true);
+  assert.equal(W.isAvailable(win, '2027-01-09T23:00:00'), true);
+  assert.equal(W.isAvailable(win, '2027-01-10T00:30:00'), false);
+  assert.equal(W.isAvailable(win, '2031-12-15T12:00:00'), true);
+  assert.equal(W.isAvailable(win, '2027-06-01T12:00:00'), false);
+  assert.equal(W.isAvailable([{ from: '04-20', until: '05-15' }], '2027-05-01T12:00:00'), true);
+  assert.equal(W.isAvailable([], '2026-12-02T12:00:00'), false);
+});
+
+test('fromCache reads the dashboard records (lib.js parseSchedule / parseChapel shapes)', () => {
+  const raw = W.fromCache({
+    schedule: {
+      term: 'Fall 2026 Semester',
+      courses: [
+        { code: 'ECON 201 A', credits: 3, status: 'Registered', start: '2026-08-26T04:00:00.000Z', end: '2026-12-11T05:00:00.000Z',
+          meetings: [{ days: [1, 3, 5], start: 480, end: 530, room: 'HAL 103' }, { days: [2], start: 600, end: 650, room: 'HAL 104' }] },
+        { code: 'SPAN 101 B', credits: 3, status: 'Dropped', meetings: [{ days: [1], start: 600, end: 650, room: 'HAL 1' }] },
+      ],
+    },
+    chapel: { required: 16, attended: 10, special: 1, rollover: 0, remaining: 5 },
+    standing: { earned: 61, needed: 128, inProgress: 15 },
+  }, { first: 'Sam', today: '2026-12-02T12:00:00' });
+  assert.equal(raw.term.label, "FALL '26");
+  assert.equal(raw.classes.length, 2);                // dropped course left out; two meeting patterns kept
+  assert.equal(raw.classes[1].credits, 0);            // credits counted once per course
+  assert.deepEqual(raw.chapel, { required: 16, attended: 11 });
+  assert.equal(raw.credits.required, 128);
+  assert.deepEqual(raw.term.breaks, [['2026-11-25', '2026-11-29']]); // Thanksgiving
+  const s = W.compute(raw);
+  assert.ok(s.hours.total > 0);
+  assert.equal(s.buildings.top, 'HAL');
+});
+
+test('times and days parse in the formats myGCC uses', () => {
+  assert.equal(W.minutes('08:00'), 480);
+  assert.equal(W.minutes('1:30 PM'), 810);
+  assert.equal(W.minutes('12:15 pm'), 735);
+  assert.deepEqual([...W.daysOf('TTh')], [2, 4]);
+  assert.deepEqual([...W.daysOf([1, 3, 5])], [1, 3, 5]);
+  assert.equal(W.building('MAIN STEM 376'), 'MAIN'); // prettyRoom already strips MAIN in practice
+  assert.equal(W.building('RH 211'), 'ROCK');
+});
