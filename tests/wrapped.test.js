@@ -34,8 +34,9 @@ test('building shares add up to 100 and the top room is in the top building', ()
   assert.equal(s.buildings.list.reduce((n, b) => n + b.pct, 0), 100);
   assert.ok(s.buildings.list[0].pct >= s.buildings.list[1].pct);
   assert.equal(W.building(s.buildings.topRoom), s.buildings.top);
-  assert.equal(s.buildings.topRoom, 'HAL 210');                      // HUMA 202 meets there 4 x 75 min
-  assert.deepEqual(s.buildings.topRoomClasses, ['HUMA 202']);
+  // most visits a week: ECON 201 (HAL 103) and COMP 141 (STEM 120) three times each; HUMA 202 twice
+  assert.deepEqual(s.buildings.topRooms.map((r) => r.room), ['HAL 103', 'STEM 120']);
+  assert.equal(s.buildings.topRoomVisits, 3);
 });
 
 test('walking counts only back-to-back classes in different buildings', () => {
@@ -107,32 +108,13 @@ test('pain index is a fixed rubric', () => {
   assert.equal(by.fridayPMs, 5);   // the Friday 1 PM lab: 1 x 5
   assert.equal(p.score, p.parts.reduce((n, x) => n + x.points, 0));
   assert.ok(p.score >= 0 && p.score <= 100);
-  assert.ok(p.parts.every((x) => x.rule && x.points <= x.cap));
+  assert.ok(p.parts.every((x) => x.raw && x.points <= x.cap));
+  assert.equal(by.busiestDay, 3);  // Friday: ECON, COMP and the lab, one class past two
+  const load = (c) => W.compute({ ...base, credits: { earned: 30, inProgress: c, required: 128 } }).pain.parts.find((x) => x.key === 'load').points;
+  assert.deepEqual([load(9), load(12), load(15), load(18), load(21)], [0, 1, 11, 20, 20]);
+  const four = W.compute({ term, classes: ['08:00', '09:00', '10:00', '11:00'].map((t, i) => ({ code: `X 10${i}`, credits: 3, days: 'M', start: t, end: t.replace(':00', ':50'), room: 'HAL 1' })) }).pain;
+  assert.equal(four.parts.find((x) => x.key === 'busiestDay').points, 6); // four classes on Monday: 2 past two x 3
   assert.equal(W.compute(base).pain.score, p.score); // same schedule, same score
-});
-
-test('GPA change is shown only once final grades are posted', () => {
-  const R = (h, standing, now) => W.gpaReading(h, standing, { now, termEnd: '2026-12-11' });
-  const hist = (first, firstEarned, firstTs = new Date('2026-09-15').getTime()) => ({ terms: { '2026-fall': { first, firstEarned, firstTs, last: first, lastTs: firstTs, lastEarned: firstEarned } } });
-  // before the term ends, today's GPA is still last term's: pending, never a change
-  assert.equal(R(hist(3.41, 61), { gpa: 3.41, earned: 61 }, '2026-12-05T12:00').status, 'pending');
-  // term over, nothing moved yet: still pending
-  assert.equal(R(hist(3.41, 61), { gpa: 3.41, earned: 61 }, '2026-12-16T12:00').status, 'pending');
-  // credits earned went up: posted, even though the GPA came out identical
-  const same = R(hist(3.41, 61), { gpa: 3.41, earned: 76 }, '2026-12-20T12:00');
-  assert.deepEqual([same.status, same.previous, same.current], ['posted', 3.41, 3.41]);
-  // GPA moved: posted
-  const up = R(hist(3.41, 61), { gpa: 3.53, earned: 76 }, '2026-12-20T12:00');
-  assert.deepEqual([up.status, up.previous, up.current], ['posted', 3.41, 3.53]);
-  assert.equal(W.compute({ ...base, gpa: up }).gpa.change, 0.12);
-  // first seen after the term ended: no baseline, so no guess
-  assert.equal(R(hist(3.53, 76, new Date('2026-12-18').getTime()), { gpa: 3.53, earned: 76 }, '2026-12-20T12:00').status, 'unknown');
-  // no GPA at all
-  assert.equal(R(null, null, '2026-12-20T12:00').status, 'missing');
-  // pending and unknown never produce a change
-  assert.equal(W.compute({ ...base, gpa: { current: 3.41, previous: 3.41, status: 'pending' } }).gpa.change, null);
-  assert.equal(W.gpaTermKey('2027-01-05T12:00:00'), '2026-fall');
-  assert.equal(W.gpaTermKey('2027-03-01T12:00:00'), '2027-spring');
 });
 
 test('on/off windows recur every year and can cross New Year', () => {

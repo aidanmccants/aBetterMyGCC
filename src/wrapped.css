@@ -178,7 +178,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-tile { display: flex; flex-direction: column; gap: 1.2cqw; min-width: 0; padding: 3.4cqw 3.6cqw; border-radius: 12px; background: var(--gw-tone); }
 .gw-tile__k { font: 500 2.9cqw/1.25 var(--x-sans); color: var(--x-muted); }
 .gw-slide--ink .gw-tile__k, .gw-slide--crimson .gw-tile__k, .gw-slide--ink .gw-tile__n, .gw-slide--crimson .gw-tile__n { color: inherit; opacity: .88; }
-.gw-tile__v { font: 600 7cqw/1.05 var(--x-display); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw-tile__v { padding-bottom: .12em; font: 600 7cqw/1.05 var(--x-display); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gw-tile__v--long { font-size: 5.4cqw; }
 .gw-tiles[style*="--cols:3"] .gw-tile__v { font-size: 4.6cqw; white-space: normal; overflow-wrap: anywhere; }
 .gw-tile__n { font: 500 2.8cqw/1.25 var(--x-sans); color: var(--x-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -334,17 +334,6 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-compare__out { padding-top: 2cqw; }
 .gw-pain b small { font: 500 4cqw/1 var(--x-sans); opacity: .8; }
 
-/* Show GPA switch */
-.gw-rows__toggle label { cursor: pointer; }
-#gccx-wrapped .gw-switch {
-  all: unset; box-sizing: border-box; position: relative; width: 10.5cqw; height: 6cqw; border-radius: 6cqw; cursor: pointer;
-  background: color-mix(in srgb, var(--x-ink) 18%, transparent); transition: background-color .18s;
-}
-#gccx-wrapped .gw-switch span { position: absolute; top: .7cqw; left: .7cqw; width: 4.6cqw; height: 4.6cqw; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .18s var(--gw-ease); }
-#gccx-wrapped .gw-switch[aria-checked="true"] { background: var(--x-accent); }
-#gccx-wrapped .gw-switch[aria-checked="true"] span { transform: translateX(4.5cqw); }
-#gccx-wrapped .gw-switch:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
-
 /* chapel ranks */
 .gw-slide[data-name="chapel"] { gap: 4.6cqw; }
 .gw-slide[data-name="chapel"] .gw-emblem { width: 24cqw; }
@@ -357,15 +346,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-ladder__row.is-you { background: var(--x-accent-ink); color: var(--x-accent); }
 .gw-ladder__row.is-you span { opacity: 1; }
 
-/* GPA change */
-.gw-gpa-change { font: 600 22cqw/.9 var(--x-display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.gw-gpa-change.is-up { color: var(--x-ok, #1f7a3a); }
-.gw-gpa-change.is-down { color: var(--x-accent); }
-#gccx-wrapped#gccx-wrapped .gw-gpa-change { font-family: var(--x-display) !important; }
-.gw-gpa-change--word { font-size: 16cqw; color: var(--x-muted); }
-
-/* a card that does not apply right now (GPA while Show GPA is off): its progress segment
-   folds away smoothly, the card itself is never shown */
+/* a card whose when() says no: its progress segment folds away, the card is never shown */
 .gw-progress span.is-skip { flex-grow: 0; opacity: 0; margin-left: -1.2cqw; }
 .gw-slides .gw-slide.is-skip { display: none; }
 

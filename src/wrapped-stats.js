@@ -180,9 +180,12 @@
       .map(([code, m]) => ({ code, name: buildingName(code), hours: round1(m / 60), raw: (m / bTotal) * 100 }));
     wholePercents(buildings);
     const top = buildings[0] || { code: 'TBA', name: 'Somewhere', pct: 0 };
-    // Most frequented room, across all buildings; ties are all kept.
-    const roomTop = Math.max(0, ...Object.values(roomMins));
-    const topRooms = Object.entries(roomMins).filter(([, m]) => m === roomTop && m > 0).map(([r]) => r).sort();
+    // Most frequented room: the one you walk into most often in a week (a MWF class counts
+    // three visits, a Tue/Thu class two), across all buildings. Ties are all kept.
+    const roomVisits = {};
+    Object.values(byWeekday).forEach((w) => w.list.forEach((c) => { if (!/^(TBA|ONLINE)?$/i.test(c.room.trim())) roomVisits[c.room] = (roomVisits[c.room] || 0) + 1; }));
+    const roomTop = Math.max(0, ...Object.values(roomVisits));
+    const topRooms = Object.entries(roomVisits).filter(([, n]) => n === roomTop && n > 0).map(([r]) => r).sort();
     const courseNo = (c) => c.code.trim().split(/\s+/).slice(0, 2).join(' '); // "ECON 201 A" -> "ECON 201"
     const roomList = topRooms.map((room) => ({ room, classes: [...new Set(classes.filter((c) => c.room === room).map(courseNo))] }));
     const topRoom = topRooms[0] || top.code;
@@ -197,14 +200,16 @@
     const build = buildStats(classes, input.credits || {});
     // The pain index reads one typical week, so terms of different lengths compare fairly.
     const week = Object.values(byWeekday);
-    const gpa = gpaStats(input.gpa);
+    // Busiest day by number of classes (a 75-minute Tue/Thu class is still one class).
+    const busiest = Object.entries(byWeekday).sort((a, b) => b[1].list.length - a[1].list.length || b[1].mins - a[1].mins)[0];
     const pain = painIndex({
       eightAMs: week.reduce((n, w) => n + w.list.filter((c) => c.start < 8 * 60 + 30).length, 0),
       fridayPMs: byWeekday[5].list.filter((c) => c.start >= 12 * 60).length,
       awkwardGaps: week.reduce((n, w) => n + w.awkward, 0),
       walkMiles: week.reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE,
-      weeklyHours,
-      longestDay: longest ? longest[1].mins / 60 : 0,
+      credits: (input.credits && Number(input.credits.inProgress)) || classes.reduce((n, c) => n + c.credits, 0),
+      busiestClasses: busiest ? busiest[1].list.length : 0,
+      busiestDay: busiest ? weekdayName(Number(busiest[0])).replace(/^(.)(.*)$/, (m, f, r) => f + r.toLowerCase()) : '',
     });
 
     return {
@@ -215,9 +220,10 @@
         straightDays: round1(hours / 24),
         eightAMs, fridayPMs,
         longestDay: longest ? { weekday: weekdayName(Number(longest[0])), hours: round1(longest[1].mins / 60), span: round1(longest[1].span / 60) } : null,
+        busiestDay: busiest ? { weekday: weekdayName(Number(busiest[0])), classes: busiest[1].list.length, hours: round1(busiest[1].mins / 60) } : null,
       },
       buildings: { list: buildings, top: top.code, topName: top.name, topPct: top.pct || 0, topRoom,
-        topRooms: roomList, tie: roomList.length > 1,
+        topRooms: roomList, tie: roomList.length > 1, topRoomVisits: roomTop,
         topRoomClasses: roomList.length ? roomList[0].classes : [] },
       marathon: {
         miles: round1(miles), feet: Math.round(feet), route,
@@ -234,7 +240,7 @@
             : miles > 0 ? { n: Math.max(1, Math.round(miles / QUAD_LAP_MI)), what: 'Quad laps' } : null,
         weekMiles: round1(Object.values(byWeekday).reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE),
       },
-      chapel, build, pain, gpa,
+      chapel, build, pain,
     };
   }
 
@@ -319,22 +325,23 @@
   }
 
   // ---- schedule pain index -------------------------------------------------------------
-  // A fixed rubric, 0-100, from one typical week. The same schedule always scores the same,
-  // so two students compare scores directly; no server or survey of other students needed.
-  //   part         points                          cap
-  //   eightAMs     6 per class starting before 8:30  30
-  //   fridayPMs    5 per Friday class from noon      10
-  //   awkwardGaps  3 per 50-180 minute gap            15
-  //   walking      5 per mile walked between classes 15
-  //   load         2 per weekly class hour over 12    20
-  //   longDay      4 per hour over 5 in the longest   10
+  // A fixed rubric, 0-100, from one typical week. The same schedule always scores the same.
+  //   part          points                                        cap
+  //   eightAMs      6 per class starting before 8:30               30
+  //   fridayPMs     5 per Friday class from noon                   10
+  //   awkwardGaps   3 per 50-180 minute gap                        15
+  //   walking       5 per mile walked between classes              15
+  //   load          credit hours: 12 = 1 point up to 18 = 20; under 12 (part-time) = 0   20
+  //   busiestDay    3 per class past two on the busiest day        10
   const PAIN_PARTS = [
-    { key: 'eightAMs', label: '8:00 AM starts', rule: '6 per class before 8:30', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} per week` },
-    { key: 'fridayPMs', label: 'Friday afternoons', rule: '5 per Friday class from noon', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} per week` },
-    { key: 'awkwardGaps', label: 'Awkward gaps', rule: '3 per gap of 50 to 180 min', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} per week` },
-    { key: 'walking', label: 'Walking', rule: '5 per mile between classes', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi per week` },
-    { key: 'load', label: 'Weekly load', rule: '2 per class hour over 12', cap: 20, pts: (p) => Math.max(0, p.weeklyHours - 12) * 2, raw: (p) => `${round1(p.weeklyHours)} hrs` },
-    { key: 'longDay', label: 'Longest day', rule: '4 per hour over 5', cap: 10, pts: (p) => Math.max(0, p.longestDay - 5) * 4, raw: (p) => `${round1(p.longestDay)} hrs` },
+    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} a week × 6` },
+    { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} a week × 5` },
+    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} a week × 3 · gaps of 50 to 180 min` },
+    { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi a week × 5` },
+    { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
+      raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits · part-time` : `${round1(p.credits)} credits · 12 = 1, 18 = 20`) },
+    { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 3,
+      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 3 per class past 2` },
   ];
   const PAIN_BANDS = [[80, 'Punitive'], [60, 'Severe'], [40, 'Demanding'], [20, 'Moderate'], [0, 'Light']];
   const painBand = (score) => PAIN_BANDS.find(([min]) => score >= min)[1];
@@ -402,65 +409,7 @@
       classes,
       chapel: chapel || { attended: 0, required: 16, missing: true },
       credits: { earned, inProgress, required },
-      gpa: (c && c.gpa) || null,
     };
-  }
-
-  // ---- GPA change ------------------------------------------------------------------------
-  // myGCC shows only the overall GPA, and it moves only when final grades are posted. Until
-  // then it is still last term's figure. Status:
-  //   posted   final grades are in: change = current - previous
-  //   pending  grades not posted yet (term not over, or nothing has moved): no change shown
-  //   unknown  no figure from before this term's grades, so the change cannot be worked out
-  //   missing  no GPA at all
-  const numOrNull = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
-  function gpaStats(g) {
-    const current = numOrNull(g && g.current);
-    const previous = numOrNull(g && g.previous);
-    let status = (g && g.status) || (current == null ? 'missing' : previous == null ? 'unknown' : 'posted');
-    if (current == null) status = 'missing';
-    const change = status === 'posted' && previous != null ? Math.round((current - previous) * 100) / 100 : null;
-    return { current, previous, change, status };
-  }
-
-  // Reads the GPA snapshots wrapped.js keeps (gpaHistory: { terms: { '2026-fall': { first,
-  // firstTs, firstEarned, last, lastTs, lastEarned } } }) plus today's standing record.
-  // Grades count as posted when credits earned went up since the term's first snapshot (this
-  // term's credits moved into "earned") or the GPA itself changed. Nothing can post before
-  // the term's last day, and a first snapshot taken after that day is no baseline.
-  function gpaReading(history, standing, opts) {
-    const o = opts || {};
-    const now = o.now ? new Date(o.now).getTime() : Date.now();
-    const end = o.termEnd ? parseDate(o.termEnd).getTime() + 86400000 : null; // end of the last day
-    const terms = (history && history.terms) || {};
-    const cur = terms[gpaTermKey(now)];
-    const current = numOrNull(standing && standing.gpa) ?? (cur ? numOrNull(cur.last) : null);
-    const earned = numOrNull(standing && standing.earned) ?? (cur ? numOrNull(cur.lastEarned) : null);
-    if (current == null) return { current: null, previous: null, status: 'missing' };
-    if (end != null && now < end) return { current, previous: current, status: 'pending' }; // today's figure is still last term's
-    const baseline = cur && (end == null || cur.firstTs < end) ? cur : null;
-    if (!baseline) {
-      const order = (k) => { const [y, t] = k.split('-'); return Number(y) * 2 + (t === 'fall' ? 1 : 0); };
-      const key = gpaTermKey(now);
-      const earlier = Object.keys(terms).filter((k) => order(k) < order(key)).sort((a, b) => order(b) - order(a))[0];
-      const prev = earlier ? numOrNull(terms[earlier].last) : null;
-      if (prev != null && prev !== current) return { current, previous: prev, status: 'posted' };
-      return { current, previous: null, status: 'unknown' };
-    }
-    const base = numOrNull(baseline.first);
-    const baseEarned = numOrNull(baseline.firstEarned);
-    const moved = (earned != null && baseEarned != null && earned > baseEarned) || (base != null && current !== base);
-    return { current, previous: base, status: moved ? 'posted' : 'pending' };
-  }
-
-  // Which term a date belongs to, for GPA snapshots: fall runs Aug 1 to Jan 9 (so the
-  // January Wrapped still counts as fall), spring Jan 10 to Jul 31.
-  function gpaTermKey(when) {
-    const d = when ? new Date(when) : new Date();
-    const m = d.getMonth(); const day = d.getDate(); const y = d.getFullYear();
-    if (m >= 7) return `${y}-fall`;
-    if (m === 0 && day <= 9) return `${y - 1}-fall`;
-    return `${y}-spring`;
   }
 
   // ---- on/off windows -------------------------------------------------------------------
@@ -475,7 +424,7 @@
     });
   }
 
-  const api = { buildingName, homes, HOME_GAP_MIN, isAvailable, gpaTermKey, gpaReading, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

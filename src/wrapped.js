@@ -5,8 +5,7 @@
 // a 1080x1920 image). The overlay closes only from its X button or Escape.
 //
 // Data comes from the dashboard's cached records (chrome.storage.local `schedule`, `chapel`,
-// `standing`) plus `gpaHistory`, which this file keeps (recordGpa). The schedule is fetched
-// from myGCC if it is not cached. Swap the source by calling GCCXWrapped.open({ raw }) with
+// `standing`); missing ones are loaded with content.js's loaders (GCCX.loaders). Swap the source by calling GCCXWrapped.open({ raw }) with
 // the shape described at the top of wrapped-stats.js (MOCK_STUDENT below is a full example).
 // Everything drawn from data goes through esc() (AGENTS.md "Escape everything rendered").
 (function () {
@@ -30,7 +29,6 @@
     ],
     chapel: { attended: 20, required: 16 },
     credits: { earned: 61, inProgress: 15, required: 128 },
-    gpa: { previous: 3.41, current: 3.53, status: 'posted' },
   };
 
   // ===== on/off switch ====================================================================
@@ -54,6 +52,8 @@
   const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const sleep = (ms) => new Promise((r) => setTimeout(r, reduced() ? Math.min(ms, 60) : ms));
   const log = (msg, data) => { try { if (window.GCCX && GCCX.log) GCCX.log('info', 'wrapped', msg, data); } catch (e) { /* logging is optional */ } };
+  // Up to three class buildings from the busiest walking day, no repeats, no home hall.
+  const routeBuildings = (m) => [...new Set(m.route.map((r) => r.code).filter((c) => c !== m.home))].slice(0, 3).join(', ');
   const cap = (s) => String(s).toLowerCase().replace(/(^|\s|-)([a-z])/g, (m, a, b) => a + b.toUpperCase());
 
   // A line that slides up out of a mask. `d` is its stagger step.
@@ -143,7 +143,6 @@
         <div><dt>Student</dt><dd>${esc(vm.s.student.first)}</dd></div>
         <div><dt>Term</dt><dd>${esc(vm.termTitle)}</dd></div>
         <div><dt>Teaching days</dt><dd>${num(vm.s.term.teachingDays)}</dd></div>
-        <div class="gw-rows__toggle"><dt><label for="gw-show-gpa">Show GPA</label></dt><dd><button id="gw-show-gpa" class="gw-switch" data-act="gpa" type="button" role="switch" aria-checked="${vm.showGpa ? 'true' : 'false'}"><span></span></button></dd></div>
       </dl>`, 4, 'gw-r--block')}
       <button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>`,
       share: (vm) => ({ title: [`${vm.termTitle},`, 'unofficial transcript.'], rows: [['Student', vm.s.student.first], ['Term', vm.termTitle], ['Teaching days', num(vm.s.term.teachingDays)]] }) },
@@ -152,19 +151,19 @@
       const h = vm.s.hours;
       return `
       <div class="gw-top">
-        ${label('Recorded hours')}
+        ${label('In class')}
         <div class="gw-hero">${R(`<span class="gw-count" data-count="${h.total}">${num(h.total)}</span><span class="gw-unit">hrs</span>`, 1)}</div>
         <p class="gw-sub">${R(`Roughly <em>${num(h.straightDays, 1)} uninterrupted days.</em>`, 2)}</p>
       </div>
       ${tiles([
         tile('8:00 AM meetings', num(h.eightAMs)),
         tile('Friday afternoons', num(h.fridayPMs)),
-        h.longestDay ? tile('Longest day', `${num(h.longestDay.hours, 1)} hrs`, cap(h.longestDay.weekday)) : tile('Longest day', '—'),
+        h.busiestDay ? tile('Busiest day', `${num(h.busiestDay.classes)} classes`, `${cap(h.busiestDay.weekday)} · ${num(h.busiestDay.hours, 1)} hrs`) : tile('Busiest day', '—'),
         tile('Weekly load', `${num(h.weekly, 1)} hrs`, `${num(h.meetings)} meetings`),
       ], 3)}`;
     },
-    share: (vm) => { const h = vm.s.hours; return { label: 'Recorded hours', value: num(h.total), unit: 'hrs', sub: `Roughly ${num(h.straightDays, 1)} uninterrupted days.`,
-      rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Longest day', h.longestDay ? `${num(h.longestDay.hours, 1)} hrs` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
+    share: (vm) => { const h = vm.s.hours; return { label: 'In class', value: num(h.total), unit: 'hrs', sub: `Roughly ${num(h.straightDays, 1)} uninterrupted days.`,
+      rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Busiest day', h.busiestDay ? `${num(h.busiestDay.classes)} classes, ${cap(h.busiestDay.weekday)}` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
 
     { theme: 'surface', name: 'building', render: (vm) => {
       const b = vm.s.buildings;
@@ -180,10 +179,10 @@
         <div class="gw-hero gw-hero--word" style="--fs:${Math.min(30, 96 / Math.max(3, b.top.length)).toFixed(1)}cqw">${R(esc(b.top), 1)}</div>
         <p class="gw-sub">${R(`<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`, 2)}</p>
       </div>
-      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">${b.tie ? 'Most frequented rooms (tie):' : 'Most frequented room:'} ${b.topRooms.map((r) => `<b>${esc(r.room)}</b>${r.classes.length ? ` · ${r.classes.map(esc).join(', ')}` : ''}`).join('; ')}</p></div>`, 3, 'gw-r--block')}`;
+      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">${b.tie ? `Most frequented rooms (tie, ${num(b.topRoomVisits)} visits a week):` : `Most frequented room (${num(b.topRoomVisits)} visits a week):`} ${b.topRooms.map((r) => `<b>${esc(r.room)}</b>${r.classes.length ? ` · ${r.classes.map(esc).join(', ')}` : ''}`).join('; ')}</p></div>`, 3, 'gw-r--block')}`;
     },
     share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
-      rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ...b.topRooms.slice(0, 3).map((r) => [b.tie ? 'Tied for most frequented' : 'Most frequented room', `${r.room}${r.classes.length ? ` · ${r.classes.join(', ')}` : ''}`])] }; } },
+      rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ...(b.topRooms.length ? [[b.tie ? 'Top rooms (tie)' : 'Top room', b.topRooms.slice(0, 3).map((r) => r.room).join(', ')]] : [])] }; } },
 
     { theme: 'surface', name: 'walking', render: (vm) => {
       const m = vm.s.marathon;
@@ -196,14 +195,14 @@
           </select></label>` : '';
       return `
       <div class="gw-top">
-        ${label('Walking distance, this semester')}
+        ${label('Walking distance this semester')}
         <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${m.miles}" data-dec="${decimals(m.miles)}">${num(m.miles, decimals(m.miles))}</span><span class="gw-unit">mi</span>`, 1)}</div>
         <p class="gw-sub">${R(esc(vm.walkLine), 2)}</p>
       </div>
       ${R(`<div class="gw-panel gw-panel--map"><div class="gw-panel__head"><span>Busiest walking day, ${esc(cap(m.routeDay || ''))}</span><span>${num(Math.max(0, m.route.length - 1))} legs</span></div>${mapSVG(m.route.map((r) => r.code), 320, 176)}${picker}</div>`, 3, 'gw-r--block')}
       ${tiles([tile('Feet', num(m.feet)), tile('Per week', `${num(m.weekMiles, 1)} mi`), tile('Equivalent', m.equiv ? num(m.equiv.n, decimals(m.equiv.n)) : '—', m.equiv ? esc(m.equiv.what) : '')], 4, 3)}`;
     },
-    share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance, this semester', value: num(m.miles, decimals(m.miles)), unit: 'mi',
+    share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance this semester', value: num(m.miles, decimals(m.miles)), unit: 'mi',
       sub: vm.walkLine, map: m.route.map((r) => r.code),
       rows: [['Feet', num(m.feet)], ['Per week', `${num(m.weekMiles, 1)} mi`], ['Equivalent', m.comparison || '—']] }; } },
 
@@ -258,32 +257,11 @@
     share: (vm) => { const b = vm.s.build; return { label: 'Degree progress', value: num(b.percentDone), unit: '%', sub: `Complete. ${num(b.creditsLeft)} credits outstanding.`,
       rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ['Four-year plan', `Semester ${num(b.semester)} of 8 · ${num(Math.round((b.semester / 8) * 100))}%`], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
 
-    { theme: 'surface', name: 'gpa', when: (vm) => vm.showGpa, render: (vm) => {
-      const g = vm.s.gpa;
-      const fig = (v) => (v != null ? esc(v.toFixed(2)) : '—');
-      const hero = g.status === 'posted' ? `<span class="gw-gpa-change${g.change > 0 ? ' is-up' : g.change < 0 ? ' is-down' : ''}">${esc(signed(g.change))}</span>`
-        : g.status === 'pending' ? '<span class="gw-gpa-change gw-gpa-change--word">Pending</span>'
-          : '<span class="gw-gpa-change">—</span>';
-      return `
-      <div class="gw-top">
-        ${label('Overall GPA change')}
-        <div class="gw-hero">${R(hero, 1)}</div>
-        <p class="gw-sub">${R(esc(vm.gpaLine), 2)}</p>
-      </div>
-      ${tiles([
-        tile('Before this term', fig(g.previous), g.previous != null ? 'Overall' : 'Not on file'),
-        g.status === 'pending' ? tile('After this term', 'Pending', 'Updates when grades post') : tile('Now', fig(g.current), g.current != null ? 'Overall' : 'Not on file'),
-      ], 3, 2)}`;
-    },
-    share: (vm) => { const g = vm.s.gpa; return { label: 'Overall GPA change', small: g.status === 'pending',
-      value: g.status === 'posted' ? signed(g.change) : g.status === 'pending' ? 'Pending' : '—', sub: vm.gpaLine,
-      rows: [['Before this term', g.previous != null ? g.previous.toFixed(2) : '—'], [g.status === 'pending' ? 'After this term' : 'Now', g.status === 'pending' ? 'Pending' : g.current != null ? g.current.toFixed(2) : '—']] }; } },
-
     { theme: 'ink', name: 'pain', render: (vm) => {
       const p = vm.s.pain;
       const rows = p.parts.map((x, k) => `
         <div class="gw-pp">
-          <span class="gw-pp__k">${esc(x.label)}<small>${esc(x.raw)} · ${esc(x.rule)}</small></span>
+          <span class="gw-pp__k">${esc(x.label)}<small>${esc(x.raw)}</small></span>
           <span class="gw-pp__v">${num(x.points)}<small>/${num(x.cap)}</small></span>
           <span class="gw-pp__track"><span class="gw-pp__you" style="--w:${(x.points / x.cap) * 100}%;--d:${400 + k * 90}ms"></span></span>
         </div>`).join('');
@@ -291,11 +269,11 @@
       <div class="gw-top">
         ${label('Schedule pain index')}
         <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${p.score}">${num(p.score)}</span><span class="gw-unit">/100</span>`, 1)}</div>
-        <p class="gw-sub">${R(`Classification: <em>${esc(p.band)}.</em> Points per typical week.`, 2)}</p>
+        <p class="gw-sub">${R(`<em>${esc(p.band)}.</em>`, 2)}</p>
       </div>
       ${R(`<div class="gw-panel gw-panel--pp">${rows}</div>`, 3, 'gw-r--block')}`;
     },
-    share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100', sub: `Classification: ${p.band}.`,
+    share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100', sub: `${p.band}.`,
       rows: p.parts.map((x) => [x.label, `${num(x.points)} / ${num(x.cap)}`]) }; } },
 
     { theme: 'summary', name: 'summary', render: (vm) => {
@@ -304,15 +282,15 @@
       <div class="gw-card">
         <div class="gw-title gw-card__title" role="heading" aria-level="2">${esc(s.student.first)}'s semester, <em>on record.</em></div>
         <div class="gw-tiles" style="--cols:2">
-          ${tile('Recorded hours', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`)}
-          ${tile('Walking distance', `${num(s.marathon.miles, 1)} mi`, esc(s.marathon.route.map((r) => r.code).join(' → ')))}
+          ${tile('In class', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`)}
+          ${tile('Walking distance', `${num(s.marathon.miles, 1)} mi`, esc(routeBuildings(s.marathon)))}
           ${tile('Primary building', esc(s.buildings.top), `${num(s.buildings.topPct)}% of class time`)}
           ${tile('Chapel standing', esc(cap(s.chapel.missing ? 'UNRANKED' : s.chapel.tier)), s.chapel.missing ? 'No record' : `${num(s.chapel.attended)} of ${num(s.chapel.required)}`)}
         </div>
         <div class="gw-pain">
           <span class="gw-tile__k">Schedule pain index</span>
           <b>${num(s.pain.score)}<small> / 100</small></b>
-          <span class="gw-tile__n">${esc(s.pain.band)}. Points per typical week.</span>
+          <span class="gw-tile__n">${esc(s.pain.band)}</span>
           <span class="gw-pain__bar"><span style="width:${s.pain.score}%"></span></span>
         </div>
         <div class="gw-card__foot"><span>Degree progress</span><b>${num(s.build.percentDone)}%</b></div>
@@ -329,20 +307,13 @@
     const m = /'(\d\d)/.exec(s.term.label);
     const year = m ? `20${m[1]}` : String(new Date().getFullYear());
     const season = (s.term.label.split(/\s+/)[0] || 'TERM').replace(/[^A-Z]/gi, '').toUpperCase();
-    const g = s.gpa;
     return {
       s,
-      showGpa: !!opts.showGpa,
       termTitle: s.term.label.replace(/^(\w)(\w*)/, (x, a, b) => a + b.toLowerCase()), // FALL '26 -> Fall '26
       fileId: `${season}-${year}`.toLowerCase(),
       walkLine: s.marathon.home ? `Includes walks to and from ${s.marathon.homeName}.`
         : s.marathon.feet ? 'Back-to-back classes only. Dorm walks not counted.' : 'No back-to-back classes required a walk.',
-      gpaLine: {
-        missing: 'GPA not available to the extension.',
-        pending: 'Final grades not yet posted. Check again after release.',
-        unknown: 'No figure from before this term. Change unavailable.',
-        posted: g.change === 0 ? 'No change on record.' : `From ${num(g.previous, 2)} to ${num(g.current, 2)}.`,
-      }[g.status],
+
     };
   }
 
@@ -353,26 +324,6 @@
   const storageSet = (k, v) => new Promise((r) => { try { chrome.storage.local.set({ [k]: v }, () => r()); } catch (e) { r(); } });
   const hasStorage = () => { try { return !!(window.chrome && chrome.storage && chrome.storage.local); } catch (e) { return false; } };
   const currentUser = () => { const X = window.GCCX || {}; return (X.parseUser && X.parseUser(document)) || {}; };
-
-  // GPA snapshots: myGCC shows only today's overall GPA, so keep the first and latest GPA
-  // and credits earned seen in each term (gpaHistory, read by GCCXWrappedStats.gpaReading).
-  // Runs on every myGCC page from the dashboard's cached `standing` record, all year.
-  async function recordGpa() {
-    if (!hasStorage()) return;
-    const user = currentUser();
-    const st = await storageGet('standing');
-    if (!user.name || !st || st.user !== user.name || !st.data || st.data.gpa == null) return;
-    const gpa = Number(st.data.gpa);
-    const earned = st.data.earned == null ? null : Number(st.data.earned);
-    let h = await storageGet('gpaHistory');
-    if (!h || h.user !== user.name || !h.terms) h = { user: user.name, terms: {} };
-    const key = window.GCCXWrappedStats.gpaTermKey(st.ts);
-    const t = h.terms[key];
-    if (!t) h.terms[key] = { first: gpa, firstTs: st.ts, firstEarned: earned, last: gpa, lastTs: st.ts, lastEarned: earned };
-    else if (st.ts > t.lastTs) Object.assign(t, { last: gpa, lastTs: st.ts, lastEarned: earned });
-    else return;
-    await storageSet('gpaHistory', h);
-  }
 
   async function fetchSchedule() {
     const X = window.GCCX;
@@ -404,36 +355,20 @@
     });
     await step('Auditing credits', async () => {
       c.standing = mine(await storageGet('standing'));
-      if ((!c.standing || c.standing.gpa == null) && L.standing) c.standing = await L.standing().catch(() => null);
+      if (!c.standing && L.standing) c.standing = await L.standing().catch(() => null);
       if (!c.standing) log('standing unavailable', { cached: false, loader: !!L.standing });
       return c.standing && c.standing.earned != null ? `${num(c.standing.earned)} earned` : 'partial';
     });
     const raw = window.GCCXWrappedStats.fromCache(c, { first: user.first || 'Student' });
     if (!raw.classes.length) throw new Error('No scheduled class meetings on file.');
-    await step('Checking final grades', async () => {
-      // After the term's last day, ask myGCC again (once per opening) so newly posted grades show up.
-      const ended = raw.term.end && Date.now() > new Date(`${raw.term.end}T23:59:59`).getTime();
-      if (ended && L.standing) { const fresh = await L.standing(true).catch(() => null); if (fresh) c.standing = fresh; }
-      await recordGpa();
-      const h = await storageGet('gpaHistory');
-      raw.gpa = window.GCCXWrappedStats.gpaReading(h && h.user === user.name ? h : null, c.standing, { termEnd: raw.term.end });
-      if (raw.gpa.status === 'missing') log('gpa missing', { standing: !!c.standing, gpaField: c.standing ? c.standing.gpa : undefined });
-      return { posted: 'posted', pending: 'not yet posted', unknown: 'posted status unknown', missing: 'GPA not available' }[raw.gpa.status];
-    });
     return raw;
-  }
-
-  async function settingsShowGpa() {
-    if (!hasStorage()) return false;
-    const s = await storageGet('settings');
-    return !!(s && s.hideGpa === false); // GPA stays hidden unless the student turned hiding off
   }
 
   async function compile(stage, raw) {
     const list = stage.querySelector('.gw-log');
     const bar = stage.querySelector('.gw-compile__bar i');
     const pct = stage.querySelector('.gw-compile__pct');
-    let done = 0; const total = 9;
+    let done = 0; const total = 8;
     const advance = () => { done++; const p = Math.round((done / total) * 100); bar.style.width = `${p}%`; pct.textContent = `${p}%`; };
     const step = async (text, work) => {
       const li = document.createElement('li');
@@ -454,15 +389,13 @@
       await step('Loading record', async () => `${input.classes.length} meetings`);
       await step('Reading chapel record', async () => (input.chapel ? 'found' : 'not on file'));
       await step('Auditing credits', async () => (input.credits ? `${num(input.credits.earned)} earned` : 'partial'));
-      await step('Checking final grades', async () => (input.gpa && input.gpa.status === 'pending' ? 'not yet posted' : input.gpa ? 'posted' : 'GPA not available'));
     }
     if (!input || !input.classes) input = MOCK_STUDENT;
     // The hall picked on the walking card last time (wrappedHome), unless the caller set one.
     input = { ...input, home: input.home !== undefined ? input.home : (hasStorage() ? (await storageGet('wrappedHome')) || null : null) };
     if (state) state.raw = input;
-    const showGpa = await settingsShowGpa();
     let vm;
-    await step('Counting meetings', async () => { vm = viewModel(input, { showGpa }); return num(vm.s.hours.meetings); });
+    await step('Counting meetings', async () => { vm = viewModel(input); return num(vm.s.hours.meetings); });
     await step('Locating buildings', async () => vm.s.buildings.list.slice(0, 3).map((b) => b.code).join(', ') || 'none');
     await step('Measuring walks', async () => `${num(vm.s.marathon.miles, 1)} mi`);
     await step('Scoring schedule', async () => `${num(vm.s.pain.score)}/100`);
@@ -528,7 +461,6 @@
     const mine = state;
     compile(stage, opts.raw).then((vm) => {
       if (state !== mine) return;
-      if (opts.showGpa != null) vm.showGpa = !!opts.showGpa;
       showStory(vm);
     }).catch((err) => {
       if (state !== mine) return;
@@ -547,9 +479,8 @@
     return { close };
   }
 
-  // Draws every card and progress segment once. Cards that do not apply (the GPA card while
-  // Show GPA is off) stay in the page, skipped: toggling only changes classes, so nothing is
-  // redrawn and the switch animates in place.
+  // Draws every card and progress segment once. A card whose when() says no stays in the
+  // page, skipped, so a card can be turned on or off without redrawing the others.
   function renderSlides() {
     const { stage, vm } = state;
     stage.insertAdjacentHTML('beforeend', `
@@ -586,7 +517,7 @@
     if (!state || !state.raw) return;
     state.raw = { ...state.raw, home: code || null };
     if (hasStorage()) storageSet('wrappedHome', code || null);
-    const vm = viewModel(state.raw, { showGpa: state.vm.showGpa });
+    const vm = viewModel(state.raw);
     state.vm = vm;
     ['walking', 'pain', 'summary'].forEach((name) => {
       const sl = SLIDES.find((x) => x.name === name);
@@ -678,14 +609,6 @@
       else if (act === 'share') toggleMenu();
       else if (act === 'copy-image') shareImage('copy', btn);
       else if (act === 'download-image') shareImage('download', btn);
-      else if (act === 'gpa') {
-        state.vm.showGpa = !state.vm.showGpa;
-        btn.setAttribute('aria-checked', String(state.vm.showGpa));
-        const name = state.slides[state.idx].name;
-        applyVisibility();
-        go(Math.max(0, state.slides.findIndex((sl) => sl.name === name)), true); // same card, no redraw
-        log('show gpa', { on: state.vm.showGpa });
-      }
       return;
     }
     if (!e.target.closest('.gw-menu, .gw-share')) closeMenu();
@@ -777,9 +700,11 @@
     const text = (t, px, py, color, align = 'left') => { x.fillStyle = color; x.textAlign = align; x.textBaseline = 'alphabetic'; x.fillText(String(t), px, py); };
     const fit = (t, maxW, size, family, weight) => {
       let px = size; font(`${weight} ${px}px ${family}`);
-      while (x.measureText(t).width > maxW && px > 20) { px -= 4; font(`${weight} ${px}px ${family}`); }
+      while (x.measureText(t).width > maxW && px > 24) { px -= 2; font(`${weight} ${px}px ${family}`); }
       return px;
     };
+    // Text that must stay inside maxW: shrink it, then cut it short with an ellipsis.
+    const clip = (t, maxW) => { let out = String(t); if (x.measureText(out).width <= maxW) return out; while (out.length > 1 && x.measureText(`${out}…`).width > maxW) out = out.slice(0, -1); return `${out.trimEnd()}…`; };
     const wrap = (t, maxW) => {
       const words = String(t).split(/\s+/); const lines = []; let line = '';
       words.forEach((w) => { const next = line ? `${line} ${w}` : w; if (x.measureText(next).width > maxW && line) { lines.push(line); line = w; } else line = next; });
@@ -793,7 +718,7 @@
     };
     const M = 72; const cw = W - M * 2;
     // Content is drawn from y = 0 on its own canvas; finish() centers it on the card.
-    return { T, W, H, cv, x, font, text, fit, wrap, rr, M, cw, L: M + 64, inner: cw - 128, room: H - 240 - 120 - 190 };
+    return { T, W, H, cv, x, font, text, fit, clip, wrap, rr, M, cw, L: M + 64, inner: cw - 128, room: H - 240 - 120 - 190 };
   }
   // The finished image: page ground, the card, the content a little above center, footer.
   function finish(k, contentH, footer) {
@@ -812,7 +737,7 @@
   // A card's image: label, big figure, a line, an optional map, then labeled rows.
   async function drawCard(vm, spec) {
     const k = await canvasKit();
-    const { T, x, font, text, fit, wrap, rr, L, inner } = k;
+    const { T, x, font, text, fit, clip, wrap, rr, L, inner } = k;
     let y = 40;
     if (spec.title) {
       font(`600 112px ${T.display}`);
@@ -852,8 +777,8 @@
           const ry = y + 10 + i * rh;
           if (hot) rr(L + 10, ry + 4, inner - 20, rh - 8, 20, T.accent);
           else if (i && !rows[i - 1][2]) { x.fillStyle = T.rule; x.fillRect(L + 36, ry, inner - 72, 2); }
-          font(`${hot ? 600 : 500} 36px ${T.sans}`); text(kk, L + 36, ry + 60, hot ? T.accentInk : T.muted);
-          fit(v, inner - 72 - x.measureText(kk).width - 40, 38, T.sans, '600'); text(v, L + inner - 36, ry + 60, hot ? T.accentInk : T.ink, 'right');
+          font(`${hot ? 600 : 500} 36px ${T.sans}`); const kw = Math.min(x.measureText(kk).width, inner * 0.5); text(clip(kk, inner * 0.5), L + 36, ry + 60, hot ? T.accentInk : T.muted);
+          const room = inner - 72 - kw - 40; fit(v, room, 38, T.sans, '600'); text(clip(v, room), L + inner - 36, ry + 60, hot ? T.accentInk : T.ink, 'right');
         });
         y += n * rh + 20;
       }
@@ -874,7 +799,7 @@
   // The summary card's image.
   async function renderStory(vm) {
     const k = await canvasKit();
-    const { T, x, font, text, fit, rr, L, inner } = k;
+    const { T, x, font, text, fit, clip, rr, L, inner } = k;
     const s = vm.s;
     let y = 90;
     font(`600 96px ${T.display}`);
@@ -890,11 +815,11 @@
       rr(tx, ty, tw, th, 28, T.tone);
       font(`500 30px ${T.sans}`); text(kk, tx + 36, ty + 62, T.muted);
       fit(v, tw - 72, 120, T.display, '600');
-      text(v, tx + 36, ty + 184, T.ink);
-      if (n) { fit(n, tw - 72, 28, T.sans, '500'); text(n, tx + 36, ty + th - 38, T.muted); }
+      text(clip(v, tw - 72), tx + 36, ty + 184, T.ink);
+      if (n) { fit(n, tw - 72, 28, T.sans, '500'); text(clip(n, tw - 72), tx + 36, ty + th - 38, T.muted); }
     };
-    tileAt(L, y, 'Recorded hours', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`);
-    tileAt(L + tw + gap, y, 'Walking distance', `${num(s.marathon.miles, 1)} mi`, s.marathon.route.map((r) => r.code).join(' → '));
+    tileAt(L, y, 'In class', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`);
+    tileAt(L + tw + gap, y, 'Walking distance', `${num(s.marathon.miles, 1)} mi`, routeBuildings(s.marathon));
     tileAt(L, y + th + gap, 'Primary building', s.buildings.top, `${num(s.buildings.topPct)}% of class time`);
     tileAt(L + tw + gap, y + th + gap, 'Chapel standing', cap(s.chapel.missing ? 'UNRANKED' : s.chapel.tier),
       s.chapel.missing ? 'No record' : `${num(s.chapel.attended)} of ${num(s.chapel.required)}`);
@@ -906,7 +831,7 @@
     const big = `${num(s.pain.score)} / 100`;
     const ppx = fit(big, inner - 80, 150, T.display, '600');
     text(big, L + 40, y + 90 + ppx * 0.9, T.accentInk);
-    const line = `${s.pain.band}. Points per typical week.`;
+    const line = s.pain.band;
     fit(line, inner - 80, 30, T.sans, '500'); text(line, L + 40, y + ph - 76, T.accentInk);
     x.globalAlpha = 0.3; rr(L + 40, y + ph - 52, inner - 80, 14, 7, T.accentInk); x.globalAlpha = 1;
     rr(L + 40, y + ph - 52, Math.max(14, (inner - 80) * (s.pain.score / 100)), 14, 7, T.accentInk);
@@ -952,8 +877,6 @@
     mountTab();
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    recordGpa().catch(() => {});
-    if (hasStorage()) { try { chrome.storage.onChanged.addListener((ch) => { if (ch.standing) recordGpa().catch(() => {}); }); } catch (e) { /* storage events unavailable */ } }
   }
   if (document.body) initTab();
   else document.addEventListener('DOMContentLoaded', initTab, { once: true });
