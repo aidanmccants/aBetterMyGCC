@@ -50,7 +50,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 .gw-stage {
   position: relative; overflow: hidden; outline: none;
-  width: min(400px, calc(100vw - 32px), calc((100vh - 48px) * 0.625));
+  width: min(400px, calc(100vw - 32px), calc((100vh - 110px) * 0.625)); /* room for the buttons above */
   aspect-ratio: 5 / 8;
   container-type: size;
   background: var(--x-surface, #fff);
@@ -69,34 +69,35 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-stage:is([data-theme="ink"], [data-theme="crimson"]) .gw-progress { color: currentColor; }
 .gw-stage[data-theme="ink"] .gw-progress { color: var(--x-surface); }
 .gw-stage[data-theme="crimson"] .gw-progress { color: var(--x-accent-ink); }
-.gw-progress span { position: relative; flex: 1; height: 3px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); }
+.gw-progress span { position: relative; flex: 1 1 0; min-width: 0; transition: flex-grow .4s var(--gw-ease), opacity .25s ease, margin-left .4s var(--gw-ease); height: 3px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); }
 .gw-progress i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: currentColor; }
 .gw-progress .is-done i { width: 100%; }
 .gw-progress .is-now i { width: 100%; transition: width .6s var(--gw-ease); }
 
-/* top-right tools: Share (with its menu) and a clear X */
-.gw-tools { position: absolute; z-index: 6; top: 7.5cqw; right: 4cqw; display: flex; gap: 2cqw; align-items: center; }
+/* Share (with its menu) and a clear X, floating above the card's top-right corner */
+.gw-col { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.gw-tools { position: relative; z-index: 8; display: flex; justify-content: flex-end; gap: 8px; height: 40px; }
 .gw-share { position: relative; }
 .gw-overlay .gw-tool {
-  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 1.4cqw; height: 9cqw; padding: 0 3cqw;
-  border-radius: 10px; border: 1px solid var(--x-rule-strong); background: var(--x-surface); color: var(--x-ink);
-  font: 600 3.1cqw/1 var(--x-sans) !important; cursor: pointer; transition: background-color .15s, border-color .15s;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px;
+  border-radius: 10px; border: 1px solid rgba(0, 0, 0, .08); background: var(--x-surface); color: var(--x-ink);
+  font: 600 14px/1 var(--x-sans) !important; cursor: pointer; transition: background-color .15s;
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .35);
 }
-.gw-overlay .gw-tool svg { width: 4.2cqw; height: 4.2cqw; flex: none; }
+.gw-overlay .gw-tool svg { width: 18px; height: 18px; flex: none; }
 .gw-overlay .gw-tool:hover { background: var(--x-ground-muted); }
-.gw-overlay .gw-tool:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
-.gw-overlay .gw-tool--close { width: 9cqw; padding: 0; justify-content: center; }
-.gw-overlay .gw-tool--close svg { width: 4.6cqw; height: 4.6cqw; }
+.gw-overlay .gw-tool:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.gw-overlay .gw-tool--close { width: 40px; padding: 0; justify-content: center; }
+.gw-overlay .gw-tool--close svg { width: 20px; height: 20px; }
 .gw-menu {
-  position: absolute; top: calc(100% + 1.6cqw); right: 0; min-width: 40cqw; padding: 1.4cqw; border-radius: 12px;
+  position: absolute; top: calc(100% + 8px); right: 0; min-width: 170px; padding: 6px; border-radius: 12px;
   background: var(--x-surface); border: 1px solid var(--x-rule); box-shadow: 0 12px 28px -8px rgba(0, 0, 0, .28);
   display: flex; flex-direction: column;
 }
 .gw-menu[hidden] { display: none; }
 .gw-overlay .gw-menu button {
-  all: unset; box-sizing: border-box; padding: 2.6cqw 3cqw; border-radius: 8px; cursor: pointer;
-  font: 500 3.3cqw/1.2 var(--x-sans) !important; color: var(--x-ink); white-space: nowrap;
+  all: unset; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; cursor: pointer;
+  font: 500 14px/1.2 var(--x-sans) !important; color: var(--x-ink); white-space: nowrap;
 }
 .gw-overlay .gw-menu button:hover, .gw-overlay .gw-menu button:focus-visible { background: var(--x-ground-muted); outline: none; }
 .gw-overlay .gw-menu button:disabled { color: var(--x-muted); cursor: progress; }
@@ -123,7 +124,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-slides { position: absolute; inset: 0; }
 .gw-slide {
   position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 7cqw;
-  padding: 19cqw 7cqw 14cqw; overflow: hidden; /* content sits a little above center, where the eye expects it */
+  padding: 12cqw 7cqw 16cqw; overflow: hidden; /* content sits a little above center, where the eye expects it */
   visibility: hidden; z-index: 0;
 }
 .gw-slide.is-active { visibility: visible; z-index: 2; animation: gw-in .55s var(--gw-ease) both; }
@@ -138,7 +139,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-slide--surface { background: var(--x-surface); color: var(--x-ink); }
 .gw-slide--ink { background: var(--x-ink); color: var(--x-surface); --gw-tone: color-mix(in srgb, var(--x-surface) 9%, var(--x-ink)); }
 .gw-slide--crimson { background: var(--x-accent); color: var(--x-accent-ink); --gw-tone: color-mix(in srgb, var(--x-accent-ink) 12%, var(--x-accent)); }
-.gw-slide--summary { background: var(--x-bg, #f5f5f6); color: var(--x-ink); padding: 18cqw 4.5cqw 4.5cqw; gap: 3.5cqw; justify-content: space-between; }
+.gw-slide--summary { background: var(--x-bg, #f5f5f6); color: var(--x-ink); padding: 10cqw 4.5cqw 4.5cqw; gap: 3.5cqw; justify-content: space-between; }
 
 /* text-mask reveal */
 .gw-r { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
@@ -212,7 +213,6 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-map__blds path.is-hot { fill: var(--x-accent-soft); stroke: var(--x-accent); stroke-width: 1; }
 .gw-map__route { fill: none; stroke: var(--x-accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
 .is-active .gw-map__route { stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s var(--gw-ease) .35s; }
-.is-still .gw-map__route { transition: none; }
 .gw-map__pin circle { fill: #fff; stroke: var(--x-accent); stroke-width: 2; }
 .gw-map__pin text { font: 600 9px var(--x-sans); fill: var(--x-ink); text-anchor: middle; paint-order: stroke; stroke: #f3f2ee; stroke-width: 3px; }
 .gw-map__pin { opacity: 0; }
@@ -360,7 +360,9 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-gpa-change.is-up { color: var(--x-ok, #1f7a3a); }
 .gw-gpa-change.is-down { color: var(--x-accent); }
 #gccx-wrapped#gccx-wrapped .gw-gpa-change { font-family: var(--x-display) !important; }
+.gw-gpa-change--word { font-size: 16cqw; color: var(--x-muted); }
 
-/* re-drawn in place (Show GPA toggled): no entrance animation */
-.gw-slide.is-still { animation: none; }
-.is-still .gw-r__in { transition: none; }
+/* a card that does not apply right now (GPA while Show GPA is off): its progress segment
+   folds away smoothly, the card itself is never shown */
+.gw-progress span.is-skip { flex-grow: 0; opacity: 0; margin-left: -1.2cqw; }
+.gw-slides .gw-slide.is-skip { display: none; }

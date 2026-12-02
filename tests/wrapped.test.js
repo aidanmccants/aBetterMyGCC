@@ -34,6 +34,8 @@ test('building shares add up to 100 and the top room is in the top building', ()
   assert.equal(s.buildings.list.reduce((n, b) => n + b.pct, 0), 100);
   assert.ok(s.buildings.list[0].pct >= s.buildings.list[1].pct);
   assert.equal(W.building(s.buildings.topRoom), s.buildings.top);
+  assert.equal(s.buildings.topRoom, 'HAL 210');                      // HUMA 202 meets there 4 x 75 min
+  assert.deepEqual(s.buildings.topRoomClasses, ['HUMA 202']);
 });
 
 test('walking counts only back-to-back classes in different buildings', () => {
@@ -73,11 +75,26 @@ test('pain index is a fixed rubric', () => {
   assert.equal(W.compute(base).pain.score, p.score); // same schedule, same score
 });
 
-test('GPA change comes from the before and latest figures', () => {
-  assert.deepEqual(W.compute({ ...base, gpa: { previous: 3.41, current: 3.53 } }).gpa, { current: 3.53, previous: 3.41, change: 0.12, since: null });
-  assert.equal(W.compute({ ...base, gpa: { current: 3.5 } }).gpa.change, null);
-  assert.equal(W.compute(base).gpa.current, null);
-  assert.equal(W.gpaTermKey('2026-12-15T12:00:00'), '2026-fall');
+test('GPA change is shown only once final grades are posted', () => {
+  const R = (h, standing, now) => W.gpaReading(h, standing, { now, termEnd: '2026-12-11' });
+  const hist = (first, firstEarned, firstTs = new Date('2026-09-15').getTime()) => ({ terms: { '2026-fall': { first, firstEarned, firstTs, last: first, lastTs: firstTs, lastEarned: firstEarned } } });
+  // before the term ends, today's GPA is still last term's: pending, never a change
+  assert.equal(R(hist(3.41, 61), { gpa: 3.41, earned: 61 }, '2026-12-05T12:00').status, 'pending');
+  // term over, nothing moved yet: still pending
+  assert.equal(R(hist(3.41, 61), { gpa: 3.41, earned: 61 }, '2026-12-16T12:00').status, 'pending');
+  // credits earned went up: posted, even though the GPA came out identical
+  const same = R(hist(3.41, 61), { gpa: 3.41, earned: 76 }, '2026-12-20T12:00');
+  assert.deepEqual([same.status, same.previous, same.current], ['posted', 3.41, 3.41]);
+  // GPA moved: posted
+  const up = R(hist(3.41, 61), { gpa: 3.53, earned: 76 }, '2026-12-20T12:00');
+  assert.deepEqual([up.status, up.previous, up.current], ['posted', 3.41, 3.53]);
+  assert.equal(W.compute({ ...base, gpa: up }).gpa.change, 0.12);
+  // first seen after the term ended: no baseline, so no guess
+  assert.equal(R(hist(3.53, 76, new Date('2026-12-18').getTime()), { gpa: 3.53, earned: 76 }, '2026-12-20T12:00').status, 'unknown');
+  // no GPA at all
+  assert.equal(R(null, null, '2026-12-20T12:00').status, 'missing');
+  // pending and unknown never produce a change
+  assert.equal(W.compute({ ...base, gpa: { current: 3.41, previous: 3.41, status: 'pending' } }).gpa.change, null);
   assert.equal(W.gpaTermKey('2027-01-05T12:00:00'), '2026-fall');
   assert.equal(W.gpaTermKey('2027-03-01T12:00:00'), '2027-spring');
 });

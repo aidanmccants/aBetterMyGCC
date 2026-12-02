@@ -199,7 +199,9 @@
         eightAMs, fridayPMs,
         longestDay: longest ? { weekday: weekdayName(Number(longest[0])), hours: round1(longest[1].mins / 60), span: round1(longest[1].span / 60) } : null,
       },
-      buildings: { list: buildings, top: top.code, topName: top.name, topPct: top.pct || 0, topRoom },
+      buildings: { list: buildings, top: top.code, topName: top.name, topPct: top.pct || 0, topRoom,
+        // courses that meet in that room, by course number ("ECON 201 A" -> "ECON 201")
+        topRoomClasses: [...new Set(classes.filter((c) => c.room === topRoom).map((c) => c.code.trim().split(/\s+/).slice(0, 2).join(' ')))] },
       marathon: {
         miles: round1(miles), feet: Math.round(feet), route,
         routeDay: walkDay ? weekdayName(Number(walkDay[0])) : '',
@@ -208,6 +210,7 @@
           : miles >= QUAD_LAP_MI * 1.5 ? `${Math.round(miles / QUAD_LAP_MI)} laps of the Quad`
           : miles > 0 ? 'about one lap of the Quad' : '',
         marathons: round1(miles / MARATHON),
+        weekMiles: round1(Object.values(byWeekday).reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE),
       },
       chapel, build, pain, gpa,
     };
@@ -379,14 +382,50 @@
   }
 
   // ---- GPA change ------------------------------------------------------------------------
-  // myGCC shows only the overall GPA today, so Wrapped keeps the figure it saw before this
-  // term's grades (`previous`) and the latest one (`current`). See wrapped.js recordGpa().
+  // myGCC shows only the overall GPA, and it moves only when final grades are posted. Until
+  // then it is still last term's figure. Status:
+  //   posted   final grades are in: change = current - previous
+  //   pending  grades not posted yet (term not over, or nothing has moved): no change shown
+  //   unknown  no figure from before this term's grades, so the change cannot be worked out
+  //   missing  no GPA at all
+  const numOrNull = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
   function gpaStats(g) {
-    const n = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
-    const current = n(g && g.current);
-    const previous = n(g && g.previous);
-    const change = current != null && previous != null ? Math.round((current - previous) * 100) / 100 : null;
-    return { current, previous, change, since: (g && g.since) || null };
+    const current = numOrNull(g && g.current);
+    const previous = numOrNull(g && g.previous);
+    let status = (g && g.status) || (current == null ? 'missing' : previous == null ? 'unknown' : 'posted');
+    if (current == null) status = 'missing';
+    const change = status === 'posted' && previous != null ? Math.round((current - previous) * 100) / 100 : null;
+    return { current, previous, change, status };
+  }
+
+  // Reads the GPA snapshots wrapped.js keeps (gpaHistory: { terms: { '2026-fall': { first,
+  // firstTs, firstEarned, last, lastTs, lastEarned } } }) plus today's standing record.
+  // Grades count as posted when credits earned went up since the term's first snapshot (this
+  // term's credits moved into "earned") or the GPA itself changed. Nothing can post before
+  // the term's last day, and a first snapshot taken after that day is no baseline.
+  function gpaReading(history, standing, opts) {
+    const o = opts || {};
+    const now = o.now ? new Date(o.now).getTime() : Date.now();
+    const end = o.termEnd ? parseDate(o.termEnd).getTime() + 86400000 : null; // end of the last day
+    const terms = (history && history.terms) || {};
+    const cur = terms[gpaTermKey(now)];
+    const current = numOrNull(standing && standing.gpa) ?? (cur ? numOrNull(cur.last) : null);
+    const earned = numOrNull(standing && standing.earned) ?? (cur ? numOrNull(cur.lastEarned) : null);
+    if (current == null) return { current: null, previous: null, status: 'missing' };
+    if (end != null && now < end) return { current, previous: current, status: 'pending' }; // today's figure is still last term's
+    const baseline = cur && (end == null || cur.firstTs < end) ? cur : null;
+    if (!baseline) {
+      const order = (k) => { const [y, t] = k.split('-'); return Number(y) * 2 + (t === 'fall' ? 1 : 0); };
+      const key = gpaTermKey(now);
+      const earlier = Object.keys(terms).filter((k) => order(k) < order(key)).sort((a, b) => order(b) - order(a))[0];
+      const prev = earlier ? numOrNull(terms[earlier].last) : null;
+      if (prev != null && prev !== current) return { current, previous: prev, status: 'posted' };
+      return { current, previous: null, status: 'unknown' };
+    }
+    const base = numOrNull(baseline.first);
+    const baseEarned = numOrNull(baseline.firstEarned);
+    const moved = (earned != null && baseEarned != null && earned > baseEarned) || (base != null && current !== base);
+    return { current, previous: base, status: moved ? 'posted' : 'pending' };
   }
 
   // Which term a date belongs to, for GPA snapshots: fall runs Aug 1 to Jan 9 (so the
@@ -411,7 +450,7 @@
     });
   }
 
-  const api = { buildingName, isAvailable, gpaTermKey, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { buildingName, isAvailable, gpaTermKey, gpaReading, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

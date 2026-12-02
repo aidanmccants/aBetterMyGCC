@@ -30,7 +30,7 @@
     ],
     chapel: { attended: 20, required: 16 },
     credits: { earned: 61, inProgress: 15, required: 128 },
-    gpa: { previous: 3.41, current: 3.53 },
+    gpa: { previous: 3.41, current: 3.53, status: 'posted' },
   };
 
   // ===== on/off switch ====================================================================
@@ -180,24 +180,24 @@
         <div class="gw-hero gw-hero--word" style="--fs:${Math.min(30, 96 / Math.max(3, b.top.length)).toFixed(1)}cqw">${R(esc(b.top), 1)}</div>
         <p class="gw-sub">${R(`<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`, 2)}</p>
       </div>
-      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">Most frequented room: ${esc(b.topRoom)}</p></div>`, 3, 'gw-r--block')}`;
+      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">Most frequented room: <b>${esc(b.topRoom)}</b>${b.topRoomClasses.length ? ` · ${b.topRoomClasses.map(esc).join(', ')}` : ''}</p></div>`, 3, 'gw-r--block')}`;
     },
     share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
-      rows: b.list.slice(0, 4).map((x) => [x.name, `${num(x.pct)}%`]) }; } },
+      rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ['Most frequented room', b.topRoom], ...(b.topRoomClasses.length ? [['Classes there', b.topRoomClasses.join(', ')]] : [])] }; } },
 
     { theme: 'surface', name: 'walking', render: (vm) => {
       const m = vm.s.marathon;
       return `
       <div class="gw-top">
-        ${label('Walking distance')}
+        ${label('Walking distance · this semester')}
         <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${m.miles}" data-dec="${decimals(m.miles)}">${num(m.miles, decimals(m.miles))}</span><span class="gw-unit">mi</span>`, 1)}</div>
-        <p class="gw-sub">${R(m.comparison ? `Walked between consecutive classes. Equivalent: <em>${esc(m.comparison)}.</em>` : 'No consecutive classes required a walk.', 2)}</p>
+        <p class="gw-sub">${R(m.comparison ? `Back-to-back classes only. Equivalent: <em>${esc(m.comparison)}.</em>` : 'No back-to-back classes required a walk.', 2)}</p>
       </div>
       ${R(`<div class="gw-panel gw-panel--map"><div class="gw-panel__head"><span>Walking route, ${esc(cap(m.routeDay || ''))}</span><span>${m.route.map((r) => esc(r.code)).join(' → ')}</span></div>${mapSVG(m.route.map((r) => r.code))}</div>`, 3, 'gw-r--block')}
-      ${tiles([tile('Feet', num(m.feet)), tile('Marathons', num(m.marathons, 1)), tile('Peak day', esc(cap(m.routeDay || '—')))], 4, 3)}`;
+      ${tiles([tile('Feet', num(m.feet)), tile('Per week', `${num(m.weekMiles, 1)} mi`), tile('Peak day', esc(cap(m.routeDay || '—')))], 4, 3)}`;
     },
-    share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance', value: num(m.miles, decimals(m.miles)), unit: 'mi',
-      sub: m.comparison ? `Walked between consecutive classes. Equivalent: ${m.comparison}.` : 'No consecutive classes required a walk.',
+    share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance · this semester', value: num(m.miles, decimals(m.miles)), unit: 'mi',
+      sub: m.comparison ? `Back-to-back classes only. Equivalent: ${m.comparison}.` : 'No back-to-back classes required a walk.',
       map: m.route.map((r) => r.code), rows: [['Feet', num(m.feet)], ['Peak day', cap(m.routeDay || '—')]] }; } },
 
     { theme: 'crimson', name: 'chapel', render: (vm) => {
@@ -239,7 +239,7 @@
         <div class="gw-keys"><span class="gw-key"><i class="gw-k-a"></i>Earned <b>${num(b.earned)}</b></span><span class="gw-key"><i class="gw-k-b"></i>This term <b>${num(b.inProgress)}</b></span><span class="gw-key"><i class="gw-k-c"></i>Remaining <b>${num(b.creditsLeft)}</b></span></div>
       </div>`, 3, 'gw-r--block')}
       ${R(`<div class="gw-panel">
-        <div class="gw-panel__head"><span>This term's distribution</span><span>${esc(cap(b.title))}</span></div>
+        <div class="gw-panel__head"><span>Credits by department, this term</span><span>${esc(cap(b.title))}</span></div>
         ${b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'}
       </div>`, 4, 'gw-r--block')}`;
     },
@@ -248,21 +248,24 @@
 
     { theme: 'surface', name: 'gpa', when: (vm) => vm.showGpa, render: (vm) => {
       const g = vm.s.gpa;
-      const has = g.current != null;
-      const ch = g.change;
+      const fig = (v) => (v != null ? esc(v.toFixed(2)) : '—');
+      const hero = g.status === 'posted' ? `<span class="gw-gpa-change${g.change > 0 ? ' is-up' : g.change < 0 ? ' is-down' : ''}">${esc(signed(g.change))}</span>`
+        : g.status === 'pending' ? '<span class="gw-gpa-change gw-gpa-change--word">Pending</span>'
+          : '<span class="gw-gpa-change">—</span>';
       return `
       <div class="gw-top">
         ${label('Overall GPA change')}
-        <div class="gw-hero">${R(`<span class="gw-gpa-change${ch > 0 ? ' is-up' : ch < 0 ? ' is-down' : ''}">${ch != null ? esc(signed(ch)) : '—'}</span>`, 1)}</div>
+        <div class="gw-hero">${R(hero, 1)}</div>
         <p class="gw-sub">${R(esc(vm.gpaLine), 2)}</p>
       </div>
       ${tiles([
-        tile('Before this term', g.previous != null ? esc(g.previous.toFixed(2)) : '—', g.previous != null ? '' : 'Not on file'),
-        tile('Now', has ? esc(g.current.toFixed(2)) : '—', has ? 'Overall' : 'Not on file'),
+        tile('Before this term', fig(g.previous), g.previous != null ? 'Overall' : 'Not on file'),
+        g.status === 'pending' ? tile('After this term', 'Pending', 'Updates when grades post') : tile('Now', fig(g.current), g.current != null ? 'Overall' : 'Not on file'),
       ], 3, 2)}`;
     },
-    share: (vm) => { const g = vm.s.gpa; return { label: 'Overall GPA change', value: g.change != null ? signed(g.change) : '—', sub: vm.gpaLine,
-      rows: [['Before this term', g.previous != null ? g.previous.toFixed(2) : '—'], ['Now', g.current != null ? g.current.toFixed(2) : '—']] }; } },
+    share: (vm) => { const g = vm.s.gpa; return { label: 'Overall GPA change', small: g.status === 'pending',
+      value: g.status === 'posted' ? signed(g.change) : g.status === 'pending' ? 'Pending' : '—', sub: vm.gpaLine,
+      rows: [['Before this term', g.previous != null ? g.previous.toFixed(2) : '—'], [g.status === 'pending' ? 'After this term' : 'Now', g.status === 'pending' ? 'Pending' : g.current != null ? g.current.toFixed(2) : '—']] }; } },
 
     { theme: 'ink', name: 'pain', render: (vm) => {
       const p = vm.s.pain;
@@ -320,10 +323,12 @@
       showGpa: !!opts.showGpa,
       termTitle: s.term.label.replace(/^(\w)(\w*)/, (x, a, b) => a + b.toLowerCase()), // FALL '26 -> Fall '26
       fileId: `${season}-${year}`.toLowerCase(),
-      gpaLine: g.current == null ? 'GPA not available to the extension.'
-        : g.change == null ? 'No earlier figure on file. Baseline recorded.'
-          : g.change === 0 ? 'No change on record.'
-            : `From ${g.previous.toFixed(2)} to ${g.current.toFixed(2)}.`,
+      gpaLine: {
+        missing: 'GPA not available to the extension.',
+        pending: 'Final grades not yet posted. Check again after release.',
+        unknown: 'No figure from before this term. Change unavailable.',
+        posted: g.change === 0 ? 'No change on record.' : `From ${num(g.previous, 2)} to ${num(g.current, 2)}.`,
+      }[g.status],
     };
   }
 
@@ -335,8 +340,8 @@
   const hasStorage = () => { try { return !!(window.chrome && chrome.storage && chrome.storage.local); } catch (e) { return false; } };
   const currentUser = () => { const X = window.GCCX || {}; return (X.parseUser && X.parseUser(document)) || {}; };
 
-  // GPA snapshots: myGCC shows only today's overall GPA, so keep the first and latest figure
-  // seen in each term ({ user, terms: { '2026-fall': { first, firstTs, last, lastTs } } }).
+  // GPA snapshots: myGCC shows only today's overall GPA, so keep the first and latest GPA
+  // and credits earned seen in each term (gpaHistory, read by GCCXWrappedStats.gpaReading).
   // Runs on every myGCC page from the dashboard's cached `standing` record, all year.
   async function recordGpa() {
     if (!hasStorage()) return;
@@ -344,28 +349,15 @@
     const st = await storageGet('standing');
     if (!user.name || !st || st.user !== user.name || !st.data || st.data.gpa == null) return;
     const gpa = Number(st.data.gpa);
+    const earned = st.data.earned == null ? null : Number(st.data.earned);
     let h = await storageGet('gpaHistory');
     if (!h || h.user !== user.name || !h.terms) h = { user: user.name, terms: {} };
     const key = window.GCCXWrappedStats.gpaTermKey(st.ts);
     const t = h.terms[key];
-    if (!t) h.terms[key] = { first: gpa, firstTs: st.ts, last: gpa, lastTs: st.ts };
-    else if (st.ts > t.lastTs) Object.assign(t, { last: gpa, lastTs: st.ts });
+    if (!t) h.terms[key] = { first: gpa, firstTs: st.ts, firstEarned: earned, last: gpa, lastTs: st.ts, lastEarned: earned };
+    else if (st.ts > t.lastTs) Object.assign(t, { last: gpa, lastTs: st.ts, lastEarned: earned });
     else return;
     await storageSet('gpaHistory', h);
-  }
-  // { previous, current, since } for this term: the last figure from the term before, else
-  // this term's first figure if a later one has replaced it.
-  function gpaFromHistory(h, standing) {
-    const S = window.GCCXWrappedStats;
-    const order = (k) => { const [y, t] = k.split('-'); return Number(y) * 2 + (t === 'fall' ? 1 : 0); };
-    const key = S.gpaTermKey();
-    const cur = h && h.terms && h.terms[key];
-    const current = standing && standing.gpa != null ? Number(standing.gpa) : cur ? cur.last : null;
-    const earlier = h && h.terms ? Object.keys(h.terms).filter((k) => order(k) < order(key)).sort((a, b) => order(b) - order(a))[0] : null;
-    let previous = null; let since = null;
-    if (earlier) { previous = h.terms[earlier].last; since = h.terms[earlier].lastTs; }
-    else if (cur && cur.lastTs > cur.firstTs) { previous = cur.first; since = cur.firstTs; }
-    return { previous, current, since };
   }
 
   async function fetchSchedule() {
@@ -396,13 +388,16 @@
     });
     await step('Auditing credits', async () => {
       c.standing = mine(await storageGet('standing'));
-      await recordGpa();
-      const h = await storageGet('gpaHistory');
-      c.gpa = gpaFromHistory(h && h.user === user.name ? h : null, c.standing);
       return c.standing && c.standing.earned != null ? `${num(c.standing.earned)} earned` : 'partial';
     });
     const raw = window.GCCXWrappedStats.fromCache(c, { first: user.first || 'Student' });
     if (!raw.classes.length) throw new Error('No scheduled class meetings on file.');
+    await step('Checking final grades', async () => {
+      await recordGpa();
+      const h = await storageGet('gpaHistory');
+      raw.gpa = window.GCCXWrappedStats.gpaReading(h && h.user === user.name ? h : null, c.standing, { termEnd: raw.term.end });
+      return { posted: 'posted', pending: 'not yet posted', unknown: 'posted status unknown', missing: 'GPA not available' }[raw.gpa.status];
+    });
     return raw;
   }
 
@@ -416,7 +411,7 @@
     const list = stage.querySelector('.gw-log');
     const bar = stage.querySelector('.gw-compile__bar i');
     const pct = stage.querySelector('.gw-compile__pct');
-    let done = 0; const total = 8;
+    let done = 0; const total = 9;
     const advance = () => { done++; const p = Math.round((done / total) * 100); bar.style.width = `${p}%`; pct.textContent = `${p}%`; };
     const step = async (text, work) => {
       const li = document.createElement('li');
@@ -437,6 +432,7 @@
       await step('Loading record', async () => `${input.classes.length} meetings`);
       await step('Reading chapel record', async () => (input.chapel ? 'found' : 'not on file'));
       await step('Auditing credits', async () => (input.credits ? `${num(input.credits.earned)} earned` : 'partial'));
+      await step('Checking final grades', async () => (input.gpa && input.gpa.status === 'pending' ? 'not yet posted' : input.gpa ? 'posted' : 'GPA not available'));
     }
     if (!input || !input.classes) input = MOCK_STUDENT;
     const showGpa = await settingsShowGpa();
@@ -469,7 +465,7 @@
     root.innerHTML = `
       <div class="gw-frame">
         <button class="gw-nav gw-nav--prev" data-act="prev" type="button" aria-label="Previous card" disabled>${ICON_PREV}</button>
-        <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
+        <div class="gw-col">
           <div class="gw-tools">
             <div class="gw-share" hidden>
               <button class="gw-tool" data-act="share" type="button" aria-haspopup="menu" aria-expanded="false">${ICON_SHARE}<span>Share</span></button>
@@ -480,6 +476,7 @@
             </div>
             <button class="gw-tool gw-tool--close" data-act="close" type="button" aria-label="Close Wrapped">${ICON_CLOSE}</button>
           </div>
+        <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
           <section class="gw-compile gw-slide gw-slide--surface is-active">
             <div class="gw-top">
               <div class="gw-title" role="heading" aria-level="2">Compiling <em>your record.</em></div>
@@ -488,6 +485,7 @@
             <ol class="gw-log" aria-live="polite"></ol>
             <div class="gw-compile__meter"><span class="gw-compile__bar"><i></i></span><span class="gw-compile__pct">0%</span></div>
           </section>
+        </div>
         </div>
         <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
       </div>`;
@@ -523,19 +521,26 @@
     return { close };
   }
 
-  // Draws the progress bar and the slides that apply (the GPA card only when Show GPA is on).
-  function renderSlides(keepIdx) {
+  // Draws every card and progress segment once. Cards that do not apply (the GPA card while
+  // Show GPA is off) stay in the page, skipped: toggling only changes classes, so nothing is
+  // redrawn and the switch animates in place.
+  function renderSlides() {
+    const { stage, vm } = state;
+    stage.insertAdjacentHTML('beforeend', `
+      <div class="gw-progress" aria-hidden="true">${SLIDES.map((sl) => `<span data-name="${sl.name}"><i></i></span>`).join('')}</div>
+      <div class="gw-slides">
+        ${SLIDES.map((sl) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}" aria-hidden="true">${sl.render(vm)}</section>`).join('')}
+      </div>`);
+    applyVisibility();
+    state.idx = -1;
+    go(0);
+  }
+  function applyVisibility() {
     const { stage, vm } = state;
     state.slides = SLIDES.filter((sl) => !sl.when || sl.when(vm));
-    stage.querySelectorAll('.gw-progress, .gw-slides').forEach((el) => el.remove());
-    stage.insertAdjacentHTML('beforeend', `
-      <div class="gw-progress" aria-hidden="true">${state.slides.map(() => '<span><i></i></span>').join('')}</div>
-      <div class="gw-slides">
-        ${state.slides.map((sl, i) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}" aria-hidden="true" aria-label="Card ${i + 1} of ${state.slides.length}">${sl.render(vm)}</section>`).join('')}
-      </div>`);
-    const at = keepIdx == null ? 0 : keepIdx;
-    state.idx = -1;
-    go(at, keepIdx != null);
+    const on = new Set(state.slides.map((sl) => sl.name));
+    stage.querySelectorAll('.gw-progress span, .gw-slides .gw-slide').forEach((el) => el.classList.toggle('is-skip', !on.has(el.dataset.name)));
+    state.slides.forEach((sl, i) => stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`).setAttribute('aria-label', `Card ${i + 1} of ${state.slides.length}`));
   }
 
   function showStory(vm) {
@@ -544,7 +549,7 @@
     if (!stage.querySelector('.gw-live')) stage.insertAdjacentHTML('beforeend', '<p class="gw-live" aria-live="polite"></p>');
     const compileEl = stage.querySelector('.gw-compile');
     renderSlides();
-    stage.querySelector('.gw-share').hidden = false;
+    state.root.querySelector('.gw-share').hidden = false;
     if (compileEl) { compileEl.classList.add('is-leaving'); setTimeout(() => compileEl.remove(), 700); }
     log('ready', { slides: state.slides.length });
   }
@@ -564,36 +569,42 @@
     if (!state || !state.vm) return;
     const n = state.slides.length;
     i = Math.max(0, Math.min(n - 1, i));
-    if (i === state.idx) return;
+    if (i === state.idx && !still) return;
     closeMenu();
-    const slides = state.stage.querySelectorAll('.gw-slides .gw-slide');
+    const sl = state.slides[i];
+    const all = [...state.stage.querySelectorAll('.gw-slides .gw-slide')];
+    const target = all.find((el) => el.dataset.name === sl.name);
+    const prev = state.idx >= 0 && state.slides[state.idx] ? all.find((el) => el.dataset.name === state.slides[state.idx].name) : null;
     const back = i < state.idx;
-    const prev = slides[state.idx];
-    slides.forEach((el) => el.classList.remove('is-prev'));
-    if (prev && !still) {
+    all.forEach((el) => el.classList.remove('is-prev'));
+    if (prev && prev !== target && !still) {
       prev.classList.add('is-prev');
       clearTimeout(state.prevTimer);
       state.prevTimer = setTimeout(() => prev.classList.remove('is-prev'), 720);
     }
-    slides.forEach((el, k) => {
-      el.classList.toggle('is-active', k === i);
-      el.classList.toggle('is-still', !!still && k === i);
-      el.classList.toggle('is-back', back && k === i);
-      el.setAttribute('aria-hidden', k === i ? 'false' : 'true');
-      el.querySelectorAll('button').forEach((b) => { if (k === i) b.removeAttribute('tabindex'); else b.tabIndex = -1; });
+    all.forEach((el) => {
+      const on = el === target;
+      el.classList.toggle('is-active', on);
+      el.classList.toggle('is-back', back && on);
+      el.setAttribute('aria-hidden', on ? 'false' : 'true');
+      el.querySelectorAll('button').forEach((b) => { if (on) b.removeAttribute('tabindex'); else b.tabIndex = -1; });
     });
-    state.stage.querySelectorAll('.gw-progress span').forEach((el, k) => {
-      el.classList.toggle('is-done', k < i);
-      el.classList.toggle('is-now', k === i);
-    });
+    updateProgress(i);
     state.idx = i;
-    const sl = state.slides[i];
     state.stage.dataset.gccxState = `slide-${i + 1}`;
     state.stage.dataset.theme = sl.theme;
     state.root.querySelector('.gw-nav--prev').disabled = i === 0;
     state.root.querySelector('.gw-nav--next').disabled = i === n - 1;
     state.stage.querySelector('.gw-live').textContent = `Card ${i + 1} of ${n}: ${sl.name}`;
-    if (!still) countUp(slides[i]);
+    if (!still) countUp(target);
+  }
+  function updateProgress(i) {
+    const names = state.slides.map((sl) => sl.name);
+    state.stage.querySelectorAll('.gw-progress span').forEach((el) => {
+      const k = names.indexOf(el.dataset.name);
+      el.classList.toggle('is-done', k >= 0 && k < i);
+      el.classList.toggle('is-now', k === i);
+    });
   }
 
   function countUp(slide) {
@@ -625,16 +636,17 @@
       else if (act === 'download-image') shareImage('download', btn);
       else if (act === 'gpa') {
         state.vm.showGpa = !state.vm.showGpa;
-        renderSlides(state.idx);
-        const sw = state.stage.querySelector('#gw-show-gpa');
-        if (sw) sw.focus();
+        btn.setAttribute('aria-checked', String(state.vm.showGpa));
+        const name = state.slides[state.idx].name;
+        applyVisibility();
+        go(Math.max(0, state.slides.findIndex((sl) => sl.name === name)), true); // same card, no redraw
         log('show gpa', { on: state.vm.showGpa });
       }
       return;
     }
     if (!e.target.closest('.gw-menu, .gw-share')) closeMenu();
     // Taps on the card itself: left 30% back, the rest forward. The backdrop does nothing.
-    if (!state.vm || !e.target.closest('.gw-stage') || e.target.closest('.gw-tools, .gw-rows')) return;
+    if (!state.vm || !e.target.closest('.gw-stage') || e.target.closest('.gw-rows')) return;
     const r = state.stage.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     go(state.idx + (x < 0.3 ? -1 : 1));
