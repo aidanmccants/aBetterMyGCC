@@ -179,7 +179,7 @@
         <div class="gw-hero gw-hero--word" style="--fs:${Math.min(30, 96 / Math.max(3, b.top.length)).toFixed(1)}cqw">${R(esc(b.top), 1)}</div>
         <p class="gw-sub">${R(`<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`, 2)}</p>
       </div>
-      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">${b.tie ? `Most frequented rooms (tie, ${num(b.topRoomVisits)} visits a week):` : `Most frequented room (${num(b.topRoomVisits)} visits a week):`} ${b.topRooms.map((r) => `<b>${esc(r.room)}</b>${r.classes.length ? ` · ${r.classes.map(esc).join(', ')}` : ''}`).join('; ')}</p></div>`, 3, 'gw-r--block')}`;
+      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">${b.tie ? `Most frequented rooms (tie, ${num(b.topRoomVisits)} visits per week):` : `Most frequented room (${num(b.topRoomVisits)} visits per week):`} ${b.topRooms.map((r) => `<b>${esc(r.room)}</b>${r.classes.length ? ` · ${r.classes.map(esc).join(', ')}` : ''}`).join('; ')}</p></div>`, 3, 'gw-r--block')}`;
     },
     share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
       rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ...(b.topRooms.length ? [[b.tie ? 'Top rooms (tie)' : 'Top room', b.topRooms.slice(0, 3).map((r) => r.room).join(', ')]] : [])] }; } },
@@ -389,7 +389,7 @@
     const bar = stage.querySelector('.gw-compile__bar i');
     const pct = stage.querySelector('.gw-compile__pct');
     let done = 0; const total = 8;
-    const advance = () => { done++; const p = Math.round((done / total) * 100); bar.style.width = `${p}%`; pct.textContent = `${p}%`; };
+    const advance = () => { done++; const p = Math.round((done / total) * 100); bar.style.setProperty('--p', String(p / 100)); pct.textContent = `${p}%`; };
     const step = async (text, work) => {
       const li = document.createElement('li');
       li.innerHTML = `<span class="gw-log__dot" aria-hidden="true"></span><span class="gw-log__l">${esc(text)}</span><b class="gw-log__v"></b>`;
@@ -620,7 +620,9 @@
     });
   }
 
+  let countRun = 0; // bumps on every card change, so count-ups on a card left behind stop
   function countUp(slide) {
+    const run = ++countRun;
     slide.querySelectorAll('[data-count]').forEach((el) => {
       const to = Number(el.dataset.count); const d = Number(el.dataset.dec || 0);
       if (reduced() || !Number.isFinite(to)) { el.textContent = num(to, d); return; }
@@ -628,6 +630,7 @@
       const tick = (t) => {
         const p = Math.min(1, (t - t0) / dur);
         el.textContent = num(to * (1 - Math.pow(1 - p, 4)), d);
+        if (run !== countRun) { el.textContent = num(to, d); return; } // card left: settle, stop
         if (p < 1 && el.isConnected) requestAnimationFrame(tick);
       };
       el.textContent = num(0, d);
