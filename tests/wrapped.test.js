@@ -109,11 +109,12 @@ test('pain index is a fixed rubric', () => {
   assert.equal(p.score, p.parts.reduce((n, x) => n + x.points, 0));
   assert.ok(p.score >= 0 && p.score <= 100);
   assert.ok(p.parts.every((x) => x.raw && x.points <= x.cap));
-  assert.equal(by.busiestDay, 3);  // Friday: ECON, COMP and the lab, one class past two
-  const load = (c) => W.compute({ ...base, credits: { earned: 30, inProgress: c, required: 128 } }).pain.parts.find((x) => x.key === 'load').points;
+  assert.equal(by.busiestDay, 3);  // Friday: ECON, COMP and the lab, one class past two (2.5, rounded)
+  // credit load comes from this term's schedule: make the first course carry the difference
+  const load = (c) => W.compute({ ...base, classes: base.classes.map((x, i) => (i ? x : { ...x, credits: c - 6 })) }).pain.parts.find((x) => x.key === 'load').points;
   assert.deepEqual([load(9), load(12), load(15), load(18), load(21)], [0, 1, 11, 20, 20]);
-  const four = W.compute({ term, classes: ['08:00', '09:00', '10:00', '11:00'].map((t, i) => ({ code: `X 10${i}`, credits: 3, days: 'M', start: t, end: t.replace(':00', ':50'), room: 'HAL 1' })) }).pain;
-  assert.equal(four.parts.find((x) => x.key === 'busiestDay').points, 6); // four classes on Monday: 2 past two x 3
+  const busy = (n) => W.compute({ term, classes: Array.from({ length: n }, (_, i) => ({ code: `X 10${i}`, credits: 3, days: 'M', start: `${String(8 + i).padStart(2, '0')}:00`, end: `${String(8 + i).padStart(2, '0')}:50`, room: 'HAL 1' })) }).pain.parts.find((x) => x.key === 'busiestDay').points;
+  assert.deepEqual([busy(2), busy(3), busy(4), busy(5), busy(6), busy(7)], [0, 3, 5, 8, 10, 10]); // six classes: the maximum
   assert.equal(W.compute(base).pain.score, p.score); // same schedule, same score
 });
 
@@ -139,13 +140,14 @@ test('fromCache reads the dashboard records (lib.js parseSchedule / parseChapel 
       ],
     },
     chapel: { required: 16, attended: 10, special: 1, rollover: 0, remaining: 5 },
-    standing: { earned: 61, needed: 128, inProgress: 15 },
+    standing: { earned: 61, needed: 128, inProgress: 35 }, // degree page: this term plus next term's registration
   }, { first: 'Sam', today: '2026-12-02T12:00:00' });
   assert.equal(raw.term.label, "FALL '26");
   assert.equal(raw.classes.length, 2);                // dropped course left out; two meeting patterns kept
   assert.equal(raw.classes[1].credits, 0);            // credits counted once per course
   assert.deepEqual(raw.chapel, { required: 16, attended: 11 });
   assert.equal(raw.credits.required, 128);
+  assert.equal(raw.credits.inProgress, 3);            // this term's schedule (one 3-credit course), not the degree page's 35
   assert.deepEqual(raw.term.breaks, [['2026-11-25', '2026-11-29']]); // Thanksgiving
   const s = W.compute(raw);
   assert.ok(s.hours.total > 0);

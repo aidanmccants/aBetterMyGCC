@@ -207,7 +207,7 @@
       fridayPMs: byWeekday[5].list.filter((c) => c.start >= 12 * 60).length,
       awkwardGaps: week.reduce((n, w) => n + w.awkward, 0),
       walkMiles: week.reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE,
-      credits: (input.credits && Number(input.credits.inProgress)) || classes.reduce((n, c) => n + c.credits, 0),
+      credits: classes.reduce((n, c) => n + c.credits, 0) || (input.credits && Number(input.credits.inProgress)) || 0, // this term's schedule first
       busiestClasses: busiest ? busiest[1].list.length : 0,
       busiestDay: busiest ? weekdayName(Number(busiest[0])).replace(/^(.)(.*)$/, (m, f, r) => f + r.toLowerCase()) : '',
     });
@@ -332,7 +332,7 @@
   //   awkwardGaps   3 per 50-180 minute gap                        15
   //   walking       5 per mile walked between classes              15
   //   load          credit hours: 12 = 1 point up to 18 = 20; under 12 (part-time) = 0   20
-  //   busiestDay    3 per class past two on the busiest day        10
+  //   busiestDay    2.5 per class past two on the busiest day; six classes = 10   10
   const PAIN_PARTS = [
     { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} a week × 6` },
     { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} a week × 5` },
@@ -340,8 +340,8 @@
     { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi a week × 5` },
     { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
       raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits · part-time` : `${round1(p.credits)} credits · 12 = 1, 18 = 20`) },
-    { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 3,
-      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 3 per class past 2` },
+    { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 2.5,
+      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 6 classes = 10` },
   ];
   const PAIN_BANDS = [[80, 'Punitive'], [60, 'Severe'], [40, 'Demanding'], [20, 'Moderate'], [0, 'Light']];
   const painBand = (score) => PAIN_BANDS.find(([min]) => score >= min)[1];
@@ -398,7 +398,9 @@
     }
     const sg = (c && c.standing) || {};
     const termCredits = courses.reduce((n, x) => n + (Number(x.credits) || 0), 0);
-    const inProgress = sg.inProgress != null ? Number(sg.inProgress) : termCredits;
+    // This term's credits come from this term's schedule. The degree page's "in progress"
+    // also counts courses already registered for next term, so it is only a fallback.
+    const inProgress = termCredits > 0 ? termCredits : Number(sg.inProgress) || 0;
     const earned = Number(sg.earned) || 0;
     // "Hours needed" is either the program total or what is left; read it as whichever fits.
     const needed = Number(sg.needed) || 0;
