@@ -334,14 +334,14 @@
   //   load          credit hours: 12 = 1 point up to 18 = 20; under 12 (part-time) = 0   20
   //   busiestDay    2.5 per class past two on the busiest day; six classes = 10   10
   const PAIN_PARTS = [
-    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} a week × 6` },
-    { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} a week × 5` },
-    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} a week × 3 · gaps of 50 to 180 min` },
-    { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi a week × 5` },
+    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} a week × 6 pts` },
+    { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} a week × 5 pts` },
+    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} a week × 3 pts · gaps of 50 to 180 min` },
+    { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi a week × 5 pts` },
     { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
-      raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits · part-time` : `${round1(p.credits)} credits · 12 = 1, 18 = 20`) },
+      raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits · part-time` : `${round1(p.credits)} credits · 12 = 1 pt, 18 = 20 pts`) },
     { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 2.5,
-      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 6 or more = 10` },
+      raw: (p) => `${p.busiestClasses} classes on ${p.busiestDay} · 6 or more = 10 pts` },
   ];
   const PAIN_BANDS = [[80, 'Punitive'], [60, 'Severe'], [40, 'Demanding'], [20, 'Moderate'], [0, 'Light']];
   const painBand = (score) => PAIN_BANDS.find(([min]) => score >= min)[1];
