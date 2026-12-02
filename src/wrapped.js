@@ -188,8 +188,8 @@
       const m = vm.s.marathon;
       const halls = window.GCCXWrappedStats.homes();
       const picker = halls.length ? `
-        <label class="gw-home"><span>Where you live</span>
-          <select class="gw-home__select" aria-label="Where you live">
+        <label class="gw-pick gw-home"><span>Where you live</span>
+          <select class="gw-pick__select gw-home__select" data-pick="home" aria-label="Where you live">
             <option value=""${m.home ? '' : ' selected'}>Not counted</option>
             ${halls.map((h) => `<option value="${esc(h.code)}"${h.code === m.home ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}
           </select></label>` : '';
@@ -244,37 +244,53 @@
         <span class="gw-meter" role="img" aria-label="${num(b.percentDone)} percent of credits"><span class="gw-meter__a" style="width:${earnedW}%"></span><span class="gw-meter__b" style="width:${termW}%"></span></span>
         <div class="gw-keys"><span class="gw-key"><i class="gw-k-a"></i>Earned <b>${num(b.earned)}</b></span><span class="gw-key"><i class="gw-k-b"></i>This term <b>${num(b.inProgress)}</b></span><span class="gw-key"><i class="gw-k-c"></i>Remaining <b>${num(b.creditsLeft)}</b></span></div>
       </div>`, 3, 'gw-r--block')}
-      ${R(`<div class="gw-panel gw-panel--sem">
-        <div class="gw-panel__head"><span>Four-year plan</span><span>Semester ${num(b.semester)} of 8 (est.)</span></div>
-        <span class="gw-sems" role="img" aria-label="${num(b.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < b.semester - 1 ? 'is-done' : k === b.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
-        <p class="gw-note"><b>${num(Math.round((b.semester / 8) * 100))}%</b> of school complete after this term.</p>
-      </div>`, 4, 'gw-r--block')}
       ${R(`<div class="gw-panel">
         <div class="gw-panel__head"><span>Credits by department, this term</span><span>${esc(cap(b.title))}</span></div>
         ${b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'}
       </div>`, 4, 'gw-r--block')}`;
     },
     share: (vm) => { const b = vm.s.build; return { label: 'Degree progress', value: num(b.percentDone), unit: '%', sub: `Complete. ${num(b.creditsLeft)} credits outstanding.`,
-      rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ['Four-year plan', `Semester ${num(b.semester)} of 8 · ${num(Math.round((b.semester / 8) * 100))}%`], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
+      rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
+
+    { theme: 'surface', name: 'time', render: (vm) => {
+      const t = vm.s.build.time;
+      const opts = t.options.map((n) => `<option value="${n}"${n === t.semester ? ' selected' : ''}>${esc(['Freshman', 'Sophomore', 'Junior', 'Senior'][Math.ceil(n / 2) - 1])}</option>`).join('');
+      return `
+      <div class="gw-top">
+        ${label('Time at Grove City')}
+        <div class="gw-hero">${R(`<span class="gw-count" data-count="${t.percent}" data-dec="${decimals(t.percent)}">${num(t.percent, decimals(t.percent))}</span><span class="gw-unit">%</span>`, 1)}</div>
+        <p class="gw-sub">${R(`Of school complete after this term. <em>${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.</em>`, 2)}</p>
+      </div>
+      ${R(`<div class="gw-panel">
+        <div class="gw-panel__head"><span>Four-year plan</span><span>Semester ${num(t.semester)} of 8</span></div>
+        <span class="gw-sems" role="img" aria-label="${num(t.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < t.semester - 1 ? 'is-done' : k === t.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
+        <label class="gw-pick"><span>Your year</span><select class="gw-pick__select" data-pick="semester" aria-label="Your year">${opts}</select></label>
+        ${t.estimated ? '<p class="gw-note">Estimated from credits. Change your year if it is off.</p>' : ''}
+      </div>`, 3, 'gw-r--block')}
+      ${tiles([tile('Semesters left', num(t.left)), tile('Final term', t.finalTerm ? esc(t.finalTerm) : '—', t.left ? 'Expected' : 'This one')], 4, 2)}`;
+    },
+    share: (vm) => { const t = vm.s.build.time; return { label: 'Time at Grove City', value: num(t.percent, decimals(t.percent)), unit: '%',
+      sub: `Of school complete after this term. ${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.`,
+      rows: [['Semester', `${num(t.semester)} of 8`], ['Year', t.name], ['Final term', t.finalTerm || '—']] }; } },
 
     { theme: 'ink', name: 'pain', render: (vm) => {
       const p = vm.s.pain;
       const rows = p.parts.map((x, k) => `
         <div class="gw-pp">
           <span class="gw-pp__k">${esc(x.label)}<small>${esc(x.raw)}</small></span>
-          <span class="gw-pp__v">${num(x.points)}<small>/${num(x.cap)}</small></span>
+          <span class="gw-pp__v">${num(x.points)}<small> / ${num(x.cap)} pts</small></span>
           <span class="gw-pp__track"><span class="gw-pp__you" style="--w:${(x.points / x.cap) * 100}%;--d:${400 + k * 90}ms"></span></span>
         </div>`).join('');
       return `
       <div class="gw-top">
         ${label('Schedule pain index')}
-        <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${p.score}">${num(p.score)}</span><span class="gw-unit">/100</span>`, 1)}</div>
+        <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${p.score}">${num(p.score)}</span><span class="gw-unit">/100 pts</span>`, 1)}</div>
         <p class="gw-sub">${R(`<em>${esc(p.band)}.</em>`, 2)}</p>
       </div>
       ${R(`<div class="gw-panel gw-panel--pp">${rows}</div>`, 3, 'gw-r--block')}`;
     },
-    share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100', sub: `${p.band}.`,
-      rows: p.parts.map((x) => [x.label, `${num(x.points)} / ${num(x.cap)}`]) }; } },
+    share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100 pts', sub: `${p.band}.`,
+      rows: p.parts.map((x) => [x.label, `${num(x.points)} / ${num(x.cap)} pts`]) }; } },
 
     { theme: 'summary', name: 'summary', render: (vm) => {
       const s = vm.s;
@@ -289,7 +305,7 @@
         </div>
         <div class="gw-pain">
           <span class="gw-tile__k">Schedule pain index</span>
-          <b>${num(s.pain.score)}<small> / 100</small></b>
+          <b>${num(s.pain.score)}<small> / 100 pts</small></b>
           <span class="gw-tile__n">${esc(s.pain.band)}</span>
           <span class="gw-pain__bar"><span style="width:${s.pain.score}%"></span></span>
         </div>
@@ -391,8 +407,11 @@
       await step('Auditing credits', async () => (input.credits ? `${num(input.credits.earned)} earned` : 'partial'));
     }
     if (!input || !input.classes) input = MOCK_STUDENT;
-    // The hall picked on the walking card last time (wrappedHome), unless the caller set one.
-    input = { ...input, home: input.home !== undefined ? input.home : (hasStorage() ? (await storageGet('wrappedHome')) || null : null) };
+    // Choices made last time on the cards (wrappedHome, wrappedSemester), unless the caller set them.
+    const kept = async (k) => (hasStorage() ? (await storageGet(k)) || null : null);
+    input = { ...input,
+      home: input.home !== undefined ? input.home : await kept('wrappedHome'),
+      semester: input.semester !== undefined ? input.semester : await kept('wrappedSemester') };
     if (state) state.raw = input;
     let vm;
     await step('Counting meetings', async () => { vm = viewModel(input); return num(vm.s.hours.meetings); });
@@ -452,7 +471,10 @@
     state = { root, stage, idx: -1, vm: null, slides: [], opener: opts.opener || document.activeElement };
     state.onKey = onKey;
     root.addEventListener('click', onTap); // a click on the backdrop does nothing: only the X closes
-    root.addEventListener('change', (e) => { if (e.target.matches('.gw-home__select')) setHome(e.target.value); });
+    root.addEventListener('change', (e) => {
+      if (e.target.matches('[data-pick="home"]')) setPick('home', e.target.value || null);
+      else if (e.target.matches('[data-pick="semester"]')) setPick('semester', Number(e.target.value) || null);
+    });
     document.addEventListener('keydown', onKey);
     document.documentElement.classList.add('gw-lock');
     stage.focus({ preventScroll: true });
@@ -511,22 +533,27 @@
     log('ready', { slides: state.slides.length });
   }
 
-  // "Where you live" changed: work the numbers out again and redraw only the cards that use
-  // walking (walking, pain, summary), in place, so nothing jumps.
-  function setHome(code) {
+  // A picker changed ("Where you live" or "Your semester"): work the numbers out again and
+  // redraw only the cards that use it, in place, so nothing jumps. The choice is kept.
+  const PICKS = {
+    home: { key: 'wrappedHome', cards: ['walking', 'pain', 'summary'] },
+    semester: { key: 'wrappedSemester', cards: ['time'] },
+  };
+  function setPick(which, value) {
     if (!state || !state.raw) return;
-    state.raw = { ...state.raw, home: code || null };
-    if (hasStorage()) storageSet('wrappedHome', code || null);
+    const pick = PICKS[which];
+    state.raw = { ...state.raw, [which]: value };
+    if (hasStorage()) storageSet(pick.key, value);
     const vm = viewModel(state.raw);
     state.vm = vm;
-    ['walking', 'pain', 'summary'].forEach((name) => {
+    pick.cards.forEach((name) => {
       const sl = SLIDES.find((x) => x.name === name);
       const el = state.stage.querySelector(`.gw-slides .gw-slide[data-name="${name}"]`);
       if (sl && el) el.innerHTML = sl.render(vm);
     });
-    const sel = state.stage.querySelector('.gw-home__select');
+    const sel = state.stage.querySelector(`[data-pick="${which}"]`);
     if (sel) sel.focus();
-    log('home', { set: !!code });
+    log('pick', { which, set: value != null });
   }
 
   function close() {
@@ -613,7 +640,7 @@
     }
     if (!e.target.closest('.gw-menu, .gw-share')) closeMenu();
     // Taps on the card itself: left 30% back, the rest forward. The backdrop does nothing.
-    if (!state.vm || !e.target.closest('.gw-stage') || e.target.closest('.gw-rows, .gw-home')) return;
+    if (!state.vm || !e.target.closest('.gw-stage') || e.target.closest('.gw-rows, .gw-pick')) return;
     const r = state.stage.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     go(state.idx + (x < 0.3 ? -1 : 1));
@@ -828,7 +855,7 @@
     const ph = 400;
     rr(L, y, inner, ph, 28, T.accent);
     font(`500 30px ${T.sans}`); text('Schedule pain index', L + 40, y + 64, T.accentInk);
-    const big = `${num(s.pain.score)} / 100`;
+    const big = `${num(s.pain.score)} / 100 pts`;
     const ppx = fit(big, inner - 80, 150, T.display, '600');
     text(big, L + 40, y + 90 + ppx * 0.9, T.accentInk);
     const line = s.pain.band;

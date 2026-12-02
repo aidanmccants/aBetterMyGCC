@@ -75,12 +75,20 @@ test('most frequented room keeps ties', () => {
   assert.deepEqual(s.topRooms, [{ room: 'HAL 103', classes: ['ECON 201'] }, { room: 'HAL 306', classes: ['SPAN 201'] }]);
 });
 
-test('semester estimate on an 8-semester plan', () => {
-  const sem = (earned) => W.compute({ ...base, credits: { earned, inProgress: 15, required: 128 } }).build.semester;
-  assert.equal(sem(0), 1);
-  assert.equal(sem(61), 5);   // about four semesters done, this is the fifth
-  assert.equal(sem(112), 8);
-  assert.equal(sem(140), 8);
+test('time through school: estimate from credits, or the year the student picks', () => {
+  // base term is FALL '26: only first semesters of a year (1, 3, 5, 7) fit
+  const t = (earned, semester) => W.compute({ ...base, credits: { earned, inProgress: 15, required: 128 }, semester }).build.time;
+  assert.equal(t(0).semester, 1);
+  assert.equal(t(52).semester, 5);    // 3.25 semesters done: nearest fall semester is the fifth
+  assert.equal(t(30).semester, 3);
+  assert.equal(t(140).semester, 7);   // a fall term can be at most the seventh
+  const junior = t(40, 5);            // student says: junior, first semester
+  assert.deepEqual([junior.semester, junior.estimated, junior.percent, junior.left, junior.year], [5, false, 62.5, 3, 'Junior']);
+  assert.equal(junior.finalTerm, "Spring '28"); // Fall '26 + 3 semesters
+  assert.equal(t(40, 4).estimated, true); // a second semester does not fit a fall term
+  assert.deepEqual(t(0).options, [1, 3, 5, 7]);
+  const spring = W.compute({ ...base, term: { ...base.term, label: "SPRING '27" }, semester: 8 }).build.time;
+  assert.deepEqual([spring.semester, spring.percent, spring.finalTerm], [8, 100, "Spring '27"]);
 });
 
 test('chapel rank comes from the count alone (myGCC has no completion dates)', () => {

@@ -198,6 +198,7 @@
 
     const chapel = chapelStats(input.chapel || {}, term);
     const build = buildStats(classes, input.credits || {});
+    build.time = timeStats(build.semesterEstimate, input.semester, term.label);
     // The pain index reads one typical week, so terms of different lengths compare fairly.
     const week = Object.values(byWeekday);
     // Busiest day by number of classes (a 75-minute Tue/Thu class is still one class).
@@ -302,6 +303,32 @@
     return { attended, required, done, archetype, tier, line, missing: !!ch.missing, termProgress: round1(now * 100) };
   }
 
+  // Time through school on an 8-semester, four-year plan. The student can set their
+  // semester (`picked`, 1-8); otherwise it is the estimate from credits.
+  const YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
+  function semesterName(n) { return `${YEARS[Math.ceil(n / 2) - 1]}, ${n % 2 ? 'first' : 'second'} semester`; }
+  function timeStats(estimate, picked, label) {
+    const m = /^(FALL|SPRING)\s*'(\d\d)/i.exec(String(label || ''));
+    const season = m ? m[1].toUpperCase() : null;
+    // A fall term is a first semester of a year (1, 3, 5, 7), spring a second (2, 4, 6, 8).
+    const fits = (n) => !season || (season === 'FALL' ? n % 2 === 1 : n % 2 === 0);
+    const options = [1, 2, 3, 4, 5, 6, 7, 8].filter(fits);
+    const nearest = options.reduce((a, b) => (Math.abs(b - estimate) < Math.abs(a - estimate) ? b : a));
+    const p = Number(picked);
+    const ok = options.includes(p);
+    const semester = ok ? p : nearest;
+    const left = 8 - semester;
+    // Final term: step forward from this term, fall -> spring -> fall.
+    let finalTerm = null;
+    if (m) {
+      let se = season; let yr = Number(m[2]);
+      for (let i = 0; i < left; i++) { if (se === 'FALL') { se = 'SPRING'; yr++; } else se = 'FALL'; }
+      finalTerm = `${se === 'FALL' ? 'Fall' : 'Spring'} '${String(yr).padStart(2, '0')}`;
+    }
+    return { semester, estimated: !ok, options, percent: Math.round((semester / 8) * 1000) / 10, left, finalTerm,
+      name: semesterName(semester), year: YEARS[Math.ceil(semester / 2) - 1] };
+  }
+
   function buildStats(classes, credits) {
     const earned = Number(credits.earned) || 0;
     const inProgress = Number(credits.inProgress) || classes.reduce((s, c) => s + c.credits, 0);
@@ -319,7 +346,7 @@
       percentDone: Math.min(100, Math.round(((earned + inProgress) / required) * 100)),
       // Semesters through this one, on an 8-semester plan, estimated from credits earned
       // before this term (myGCC does not say which semester a student is in).
-      semester: Math.min(8, Math.max(1, Math.round(earned / (required / 8)) + 1)),
+      semesterEstimate: earned / (required / 8) + 1, // unrounded; timeStats() fits it to the season
       creditsLeft: Math.max(0, required - earned - inProgress),
     };
   }
@@ -334,10 +361,10 @@
   //   load          credit hours: 12 = 1 point up to 18 = 20; under 12 (part-time) = 0   20
   //   busiestDay    2.5 per class past two on the busiest day; six classes = 10   10
   const PAIN_PARTS = [
-    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} a week × 6 pts` },
-    { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} a week × 5 pts` },
-    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} a week × 3 pts · gaps of 50 to 180 min` },
-    { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi a week × 5 pts` },
+    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} a week × 6 pts each` },
+    { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} a week × 5 pts each` },
+    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} a week × 3 pts each · gaps of 50 to 180 min` },
+    { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi a week × 5 pts per mi` },
     { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
       raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits · part-time` : `${round1(p.credits)} credits · 12 = 1 pt, 18 = 20 pts`) },
     { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 2.5,
@@ -426,7 +453,7 @@
     });
   }
 
-  const api = { buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

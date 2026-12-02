@@ -354,17 +354,17 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 #gccx-wrapped .gw-stage:focus, #gccx-wrapped .gw-stage:focus-visible { outline: none !important; box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25) !important; }
 
 /* where you live (walking card) */
-.gw-home { display: flex; align-items: center; justify-content: space-between; gap: 3cqw; cursor: default; }
-.gw-home > span { font: 600 3cqw/1.2 var(--x-sans); color: var(--x-ink); }
-#gccx-wrapped .gw-home__select {
+.gw-pick { display: flex; align-items: center; justify-content: space-between; gap: 3cqw; cursor: default; }
+.gw-pick > span { font: 600 3cqw/1.2 var(--x-sans); color: var(--x-ink); }
+#gccx-wrapped .gw-pick__select {
   appearance: auto; min-width: 0; max-width: 58%; height: 8.4cqw; padding: 0 2.4cqw; border-radius: 8px;
   border: 1px solid var(--x-rule-strong); background: var(--x-surface); color: var(--x-ink);
   font: 500 3.1cqw/1 var(--x-sans) !important; cursor: pointer;
 }
-#gccx-wrapped .gw-home__select:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 1px; }
+#gccx-wrapped .gw-pick__select:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 1px; }
 .gw-map__pin.is-home circle { fill: var(--x-ink); stroke: #fff; }
 
-/* four-year plan (degree progress card) */
+/* four-year plan (time card) */
 .gw-sems { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1cqw; }
 .gw-sems i { height: 2.4cqw; border-radius: 9999px; background: color-mix(in srgb, var(--x-ink) 12%, transparent); }
 .gw-sems i.is-done { background: var(--x-ink); }
