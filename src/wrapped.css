@@ -239,21 +239,23 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 /* ---------- summary ---------- */
 .gw-card {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 3cqw; flex: 1; min-height: 0;
+  display: flex; flex-direction: column; gap: 5cqw; flex: 1; min-height: 0;
   padding: 4cqw; border-radius: 16px; background: var(--x-surface); border: 1px solid var(--x-rule); cursor: default;
   --gw-tone: color-mix(in srgb, var(--x-ink) 4.5%, var(--x-surface));
 }
+/* title on top; the stats sit together on the bottom, one gap between every box */
+.gw-card__stats { margin-top: auto; display: flex; flex-direction: column; gap: var(--gw-step); }
 .gw-card__head { display: flex; justify-content: space-between; align-items: center; }
 .gw-card__by { margin: 0; font: 500 2.7cqw/1.2 var(--x-sans); color: var(--x-muted); text-align: center; }
 .gw-card__title { font-size: 8.4cqw; }
 .gw-card .gw-tile__v { font-size: 6.4cqw; }
 .gw-card .gw-tile__v--long { font-size: 5cqw; }
-.gw-pain { display: flex; flex-direction: column; gap: 1.2cqw; padding: 3.4cqw 3.6cqw; border-radius: 12px; background: var(--x-accent); color: var(--x-accent-ink); }
+.gw-pain { display: flex; flex-direction: column; gap: 1.2cqw; padding: 3.4cqw 4cqw; border-radius: 12px; background: var(--x-accent); color: var(--x-accent-ink); }
 .gw-pain .gw-tile__k, .gw-pain .gw-tile__n { color: inherit; opacity: .85; }
 .gw-pain b { font: 600 9cqw/1 var(--x-display); letter-spacing: -0.03em; }
 .gw-pain__bar { position: relative; height: 1.6cqw; margin-top: 1cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--x-accent-ink) 28%, transparent); }
 .gw-pain__bar span { position: absolute; inset: 0 auto 0 0; border-radius: 9999px; background: var(--x-accent-ink); }
-.gw-card__foot { display: flex; justify-content: space-between; align-items: baseline; padding: 2.6cqw 3.6cqw; border-radius: 12px; background: var(--gw-tone); font: 500 3cqw/1 var(--x-sans); color: var(--x-muted); }
+.gw-card__foot { display: flex; justify-content: space-between; align-items: center; padding: 3.4cqw 4cqw; border-radius: 12px; background: var(--gw-tone); font: 500 3cqw/1 var(--x-sans); color: var(--x-muted); }
 .gw-card__foot b { font: 600 5.4cqw/1 var(--x-display); color: var(--x-ink); }
 .gw-actions { display: grid; grid-template-columns: 1fr; gap: 2.4cqw; }
 #gccx-wrapped .gw-actions .ux-btn { width: 100%; }
