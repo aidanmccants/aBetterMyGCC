@@ -342,3 +342,16 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 /* summary footer: Chrome Web Store line */
 .gw-card__by span { display: inline-block; margin-top: .8cqw; opacity: .85; }
+
+/* chapel card in the colour of the rank (Grandmaster keeps the crimson card) */
+.gw-slide[data-tier], .gw-stage[data-tier] .gw-progress { color: var(--tier-ink); }
+.gw-slide[data-tier] {
+  --x-accent: var(--tier-mid); --x-accent-ink: var(--tier-ink);
+  --gw-tone: color-mix(in srgb, var(--tier-ink) 9%, transparent);
+  background: var(--tier-bg);
+}
+:is(.gw-slide, .gw-stage)[data-tier="diamond"] { --tier-bg: linear-gradient(160deg, #e6f5fc, #a6d3ea); --tier-mid: #c3e4f3; --tier-ink: #0c2f45; }
+:is(.gw-slide, .gw-stage)[data-tier="gold"] { --tier-bg: linear-gradient(160deg, #f4da84, #c8982c); --tier-mid: #deb655; --tier-ink: #2d2004; }
+:is(.gw-slide, .gw-stage)[data-tier="silver"] { --tier-bg: linear-gradient(160deg, #f3f4f6, #b5bac2); --tier-mid: #d5d8dd; --tier-ink: #22252a; }
+:is(.gw-slide, .gw-stage)[data-tier="bronze"] { --tier-bg: linear-gradient(160deg, #e6ae84, #a9663b); --tier-mid: #c8875a; --tier-ink: #2a1306; }
+:is(.gw-slide, .gw-stage)[data-tier="unranked"] { --tier-bg: #e4e4e7; --tier-mid: #e4e4e7; --tier-ink: #1e1e1e; }

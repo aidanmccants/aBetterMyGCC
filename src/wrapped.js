@@ -216,7 +216,9 @@
       sub: vm.walkLine, map: m.route.map((r) => r.code),
       rows: [['Feet', num(m.feet)], ['Per week', `${num(m.weekMiles, 1)} mi`], ['Equivalent', m.comparison || '—']] }; } },
 
-    { theme: 'crimson', name: 'chapel', render: (vm) => {
+    // The chapel card takes the colour of the rank: crimson for Grandmaster, then diamond,
+    // gold, silver, bronze (data-tier, wrapped.css).
+    { theme: 'crimson', name: 'chapel', tier: (vm) => (vm.s.chapel.missing ? 'unranked' : vm.s.chapel.tier === 'GRANDMASTER' ? '' : vm.s.chapel.tier.toLowerCase()), render: (vm) => {
       const c = vm.s.chapel;
       const tier = c.missing ? 'UNRANKED' : c.tier;
       const ladder = window.GCCXWrappedStats.CHAPEL_TIERS.map((t) => `
@@ -518,7 +520,7 @@
     stage.insertAdjacentHTML('beforeend', `
       <div class="gw-progress" aria-hidden="true">${SLIDES.map((sl) => `<span data-name="${sl.name}"><i></i></span>`).join('')}</div>
       <div class="gw-slides">
-        ${SLIDES.map((sl) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}" aria-hidden="true">${sl.render(vm)}</section>`).join('')}
+        ${SLIDES.map((sl) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}"${sl.tier && sl.tier(vm) ? ` data-tier="${esc(sl.tier(vm))}"` : ''} aria-hidden="true">${sl.render(vm)}</section>`).join('')}
       </div>`);
     applyVisibility();
     state.idx = -1;
@@ -605,6 +607,7 @@
     state.idx = i;
     state.stage.dataset.gccxState = `slide-${i + 1}`;
     state.stage.dataset.theme = sl.theme;
+    if (target.dataset.tier) state.stage.dataset.tier = target.dataset.tier; else delete state.stage.dataset.tier;
     state.root.querySelector('.gw-nav--prev').disabled = i === 0;
     state.root.querySelector('.gw-nav--next').disabled = i === n - 1;
     state.stage.querySelector('.gw-live').textContent = `Card ${i + 1} of ${n}: ${sl.name}`;
