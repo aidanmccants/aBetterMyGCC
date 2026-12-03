@@ -164,8 +164,9 @@
     const [dep, n] = c.split(' '); const prev = i ? codes[i - 1].split(' ')[0] : '';
     return out + (i ? ', ' : '') + (dep === prev && n ? n : c);
   }, '');
-  // For a tile note: the whole list if it fits ('ECON 201, 302'), else the first and a count ('MUSI 210 +3').
-  const courseShort = (codes) => { const all = courseList(codes); return all.length <= 13 || codes.length < 2 ? all : `${codes[0]} +${codes.length - 1}`; };
+  // For a tile note: one course as it is, more as the first and a count ('COMP 314 +1'). A list
+  // like 'COMP 314, 390' does not fit a third-width tile in every font, so it is never tried.
+  const courseShort = (codes) => (codes.length < 2 ? courseList(codes) : `${codes[0]} +${codes.length - 1}`);
   // Term name from the calendar, for the cover before the schedule is read.
   const guessTerm = (d = new Date()) => `${d.getMonth() >= 6 ? 'Fall' : 'Spring'} '${String(d.getFullYear() - (d.getMonth() === 0 ? 1 : 0)).slice(2)}`;
 
