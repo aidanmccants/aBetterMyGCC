@@ -487,6 +487,7 @@
     const pending = stage.querySelector('.gw-pending');
     const btn = opts.opener && opts.opener.classList && opts.opener.classList.contains('gccx-wrapped-btn') ? opts.opener : null;
     // The card is on screen once the intro ends; the data may arrive before or after that.
+    state.lights = startLights(root); // soft lights behind the cards for as long as Wrapped is open
     const shown = btn && !reduced() && root.animate ? flyIn(btn) : Promise.resolve(pending.classList.add('is-active'));
     compile(opts.raw).then(async (vm) => {
       await shown;
@@ -505,52 +506,126 @@
     return { close };
   }
 
-  // The intro, two seconds on one timeline (labels in ms):
-  //   FLY    0-800     the word "Wrapped" leaves the tab and swoops to the centre on a curve
-  //                    (a quadratic Bezier bowed to one side), growing as it goes
-  //   FILL   650-1250  a field of colour washes out from the word over the whole screen:
-  //                    soft, heavily blurred shapes in many hues that drift and change shape,
-  //                    with glitter twinkling on top; the word dissolves into it
-  //   MORPH  1250-2000 the field blurs and gathers into the card's rectangle while the card
-  //                    comes into focus (blur to sharp) out of it
-  //   CHROME 1700-2000 Share, X and the arrows fade in
-  // Transforms, opacity and filter only. Resolves when the card is fully shown.
-  const INTRO = { fly: 0, fill: 650, morph: 1250, chrome: 1700, end: 2000 };
-  // The field's colours come from the page's theme (its tokens on <html>, not the overlay's
-  // pinned light set), so it matches the theme the student picked; the tab word stays rainbow.
-  const THEME_HUES = ['--x-accent', '--x-search-bg', '--x-info', '--x-nav-active', '--x-bar', '--x-selection-bg', '--x-accent-hover', '--x-accent-soft'];
-  const FALLBACK_HUES = ['#a60000', '#005a8b', '#53682b', '#cc0000'];
-  function themeHues() {
+  // ----- colours of the lights: from the page's theme ---------------------------------
+  // Read from the theme tokens on <html> (not the overlay's pinned light set), so the lights
+  // match the theme the student picked. The tab word itself stays rainbow.
+  // The theme's strong colours only: its pale tints (accent-soft, selection) wash the lights out.
+  const THEME_HUES = ['--x-accent', '--x-search-bg', '--x-info', '--x-nav-active', '--x-bar', '--x-accent-hover'];
+  const FALLBACK_HUES = ['#a60000', '#005a8b', '#cc0000'];
+  function themeRGB() {
     const cs = getComputedStyle(document.documentElement);
-    const seen = new Set();
-    const list = THEME_HUES.map((k) => cs.getPropertyValue(k).trim().toLowerCase())
-      .filter((v) => v && /^(#|rgb|hsl)/.test(v) && !seen.has(v) && seen.add(v));
-    const base = list.length >= 2 ? list : FALLBACK_HUES;
-    // eight shapes: the theme's colours, then lighter mixes of them
-    return Array.from({ length: 8 }, (_, k) => (k < base.length ? base[k] : `color-mix(in srgb, ${base[k % base.length]} 55%, #ffffff)`));
+    const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const rgb = (v) => { // any CSS colour to [r, g, b], via the canvas parser
+      probe.clearRect(0, 0, 1, 1); probe.fillStyle = '#000'; probe.fillStyle = v; probe.fillRect(0, 0, 1, 1);
+      const d = probe.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]];
+    };
+    const seen = new Set(); const out = [];
+    THEME_HUES.map((k) => cs.getPropertyValue(k).trim()).filter((v) => v && /^(#|rgb|hsl|color)/i.test(v)).forEach((v) => {
+      const c = rgb(v); const key = c.join(',');
+      if (!seen.has(key)) { seen.add(key); out.push(c); }
+    });
+    return out.length >= 2 ? out : FALLBACK_HUES.map(rgb);
   }
+
+  // ----- the lights: lava-lamp blobs, coloured by brightness ---------------------------
+  // Soft lights sit on random points and drift slowly, bumping into each other and the
+  // edges. Each frame the lights' combined brightness is worked out on a small grid (a
+  // tenth of the screen) and each brightness mapped to a colour from a looping ramp of
+  // the theme's colours (a gradient map), so the bands of brightness are coloured; the
+  // ramp slides slowly, so the bands shift from colour to colour. The canvas is scaled
+  // up and softened by CSS. About 30 frames a second; stops when Wrapped closes.
+  function startLights(root) {
+    const cv = document.createElement('canvas');
+    cv.className = 'gw-lights'; cv.setAttribute('aria-hidden', 'true');
+    root.insertBefore(cv, root.firstChild);
+    const ctx = cv.getContext('2d');
+    const W = Math.max(48, Math.ceil(innerWidth / 10)); const H = Math.max(32, Math.ceil(innerHeight / 10));
+    cv.width = W; cv.height = H;
+    const img = ctx.createImageData(W, H);
+    // colour ramp: the theme's colours in a loop, 512 steps
+    const hues = themeRGB();
+    const LUT = new Uint8ClampedArray(512 * 3);
+    for (let i = 0; i < 512; i++) {
+      const f = (i / 512) * hues.length; const a = hues[Math.floor(f) % hues.length]; const b = hues[(Math.floor(f) + 1) % hues.length];
+      const t = f - Math.floor(f); const s = t * t * (3 - 2 * t);
+      for (let k = 0; k < 3; k++) LUT[i * 3 + k] = a[k] + (b[k] - a[k]) * s;
+    }
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const m = Math.min(W, H);
+    const blobs = Array.from({ length: 7 }, () => ({ x: rnd(0.15, 0.85) * W, y: rnd(0.15, 0.85) * H, r: rnd(0.16, 0.26) * m, vx: rnd(-1, 1) * m * 0.035, vy: rnd(-1, 1) * m * 0.035, p: rnd(0, 6.3) }));
+    let phase = Math.random(); let last = performance.now(); let raf = 0; let acc = 0; let time = 0;
+    const step = (dt) => {
+      time += dt; phase = (phase + dt * 0.025) % 1; // a full loop of colours in about 40 s
+      blobs.forEach((b, i) => {
+        b.vy += Math.sin(time * 0.35 + b.p) * m * 0.004 * dt; // rise and sink, like wax in a lamp
+        const sp = Math.hypot(b.vx, b.vy); const max = m * 0.06; if (sp > max) { b.vx *= max / sp; b.vy *= max / sp; }
+        b.x += b.vx * dt; b.y += b.vy * dt;
+        if (b.x < b.r * 0.3 && b.vx < 0) b.vx *= -1; if (b.x > W - b.r * 0.3 && b.vx > 0) b.vx *= -1;
+        if (b.y < b.r * 0.3 && b.vy < 0) b.vy *= -1; if (b.y > H - b.r * 0.3 && b.vy > 0) b.vy *= -1;
+        for (let j = i + 1; j < blobs.length; j++) { // bump: swap the speed along the line between them
+          const o = blobs[j]; const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1; const min = (b.r + o.r) * 0.75;
+          if (d < min) {
+            const nx = dx / d; const ny = dy / d; const rel = (b.vx - o.vx) * nx + (b.vy - o.vy) * ny;
+            if (rel > 0) { b.vx -= rel * nx; b.vy -= rel * ny; o.vx += rel * nx; o.vy += rel * ny; }
+            const push = (min - d) * 0.05; b.x -= nx * push; b.y -= ny * push; o.x += nx * push; o.y += ny * push;
+          }
+        }
+      });
+    };
+    const draw = () => {
+      const px = img.data; let n = 0;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          let v = 0;
+          for (let i = 0; i < blobs.length; i++) { const b = blobs[i]; const dx = x - b.x; const dy = y - b.y; v += (b.r * b.r) / (dx * dx + dy * dy + 1); }
+          const t = 1 - Math.exp(-v * 0.55); // brightness 0..1
+          const li = (Math.floor(((t * 0.55 + phase) % 1) * 512)) * 3; // about half the ramp from dark to bright
+          const glow = t > 0.8 ? ((t - 0.8) / 0.2) * 0.3 : 0; // bright cores lean toward white
+          px[n] = LUT[li] + (255 - LUT[li]) * glow; px[n + 1] = LUT[li + 1] + (255 - LUT[li + 1]) * glow; px[n + 2] = LUT[li + 2] + (255 - LUT[li + 2]) * glow;
+          px[n + 3] = 235 * Math.min(1, t * 1.3); // the dark gaps let the page show through, dimmed
+          n += 4;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    };
+    const still = reduced();
+    const loop = (now) => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;
+      if (acc >= 1 / 30) { step(acc); draw(); acc = 0; }
+      raf = requestAnimationFrame(loop);
+    };
+    draw();
+    if (!still) raf = requestAnimationFrame(loop);
+    return { el: cv, stop: () => { cancelAnimationFrame(raf); cv.remove(); } };
+  }
+
+  // ----- the intro, four seconds on one timeline (labels in ms) ------------------------
+  //   FLY      0-1300  the word "Wrapped" leaves the tab and swoops to the centre on a curve
+  //                    (a quadratic Bezier bowed to one side), growing to the screen's width
+  //   STRETCH  1300-2000  it stretches up and down until it fills the whole screen
+  //   DISSOLVE 2000-2700  the word blurs away; the lights come up behind it
+  //   MORPH    2600-4000  the card comes into focus (blur to sharp) in front of the lights
+  //   CHROME   3600-4000  Share, X and the arrows fade in
+  // Transforms, opacity and filter only. Resolves when the card is fully shown.
+  const INTRO = { fly: 0, stretch: 1300, dissolve: 2000, morph: 2600, chrome: 3600, end: 4000 };
   function flyIn(btn) {
     const { root, stage } = state;
     const pending = stage.querySelector('.gw-pending');
     const T = INTRO;
-    const HUES = themeHues();
     root.classList.add('is-flying');
-    const b = (btn.querySelector('.gccx-wrapped-label') || btn).getBoundingClientRect();
-    const c = stage.getBoundingClientRect();
+    const label = btn.querySelector('.gccx-wrapped-label') || btn;
+    const b = label.getBoundingClientRect();
     const vw = innerWidth; const vh = innerHeight;
-    const fw = b.width; const fh = b.height;
-    const made = [];
-    const add = (cls, html = '', before = false) => {
-      const el = document.createElement('div');
-      el.className = cls; el.setAttribute('aria-hidden', 'true'); el.innerHTML = html;
-      if (before) root.insertBefore(el, root.firstChild); else root.appendChild(el);
-      made.push(el);
-      return el;
-    };
-
-    // FLY: the word, on a curve to the centre of the screen.
-    const word = add('gw-flyer', '<span class="gccx-wrapped-label">Wrapped</span>');
+    const word = document.createElement('div');
+    word.className = 'gw-flyer'; word.setAttribute('aria-hidden', 'true');
+    word.innerHTML = '<span class="gccx-wrapped-label">Wrapped</span>';
+    root.appendChild(word);
+    // the flying copy's own text box: its width is what has to match the screen's
+    const own = word.firstChild.getBoundingClientRect();
+    const fw = own.width; const fh = own.height;
     word.style.width = `${fw}px`; word.style.height = `${fh}px`;
+
+    // FLY: on a curve to the centre, growing until it is as wide as the screen.
     const p0 = [b.left + fw / 2, b.top + fh / 2]; const p2 = [vw / 2, vh / 2];
     const dx = p2[0] - p0[0]; const dy = p2[1] - p0[1]; const dist = Math.hypot(dx, dy) || 1;
     const side = p0[0] <= p2[0] ? 1 : -1;
@@ -559,62 +634,37 @@
     const p1 = [clampX(p0[0] + dx / 2 - side * (dy / dist) * bow), clampY(p0[1] + dy / 2 + side * (dx / dist) * bow)];
     const at = (t) => [0, 1].map((k) => (1 - t) * (1 - t) * p0[k] + 2 * (1 - t) * t * p1[k] + t * t * p2[k]);
     const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2); // cubic in-out
-    const BIG = Math.min(5, (vw * 0.4) / fw);
+    const SX = vw / fw;          // as wide as the screen
+    const SY = (vh / fh) * 1.25; // the letters (not their line box) as tall as the screen
     const frames = [];
+    const flyShare = (T.stretch - T.fly) / (T.dissolve - T.fly);
     for (let i = 0; i <= 40; i++) {
       const t = ease(i / 40);
       const [x, y] = at(t);
       const tilt = Math.sin(Math.PI * t) * -10 * side;
-      frames.push({ transform: `translate(${(x - fw / 2).toFixed(1)}px, ${(y - fh / 2).toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) scale(${(1 + (BIG - 1) * t).toFixed(3)})`, offset: i / 40 });
+      const sc = 1 + (SX - 1) * t * t; // slow at first, then fills the width as it arrives
+      frames.push({ transform: `translate(${(x - fw / 2).toFixed(1)}px, ${(y - fh / 2).toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) scale(${sc.toFixed(3)}, ${sc.toFixed(3)})`, offset: (i / 40) * flyShare });
     }
-    const centre = `translate(${(p2[0] - fw / 2).toFixed(1)}px, ${(p2[1] - fh / 2).toFixed(1)}px)`;
-    word.animate(frames, { duration: T.fill + 150, fill: 'forwards' });
-    word.animate([{ opacity: 1, filter: 'blur(0px)', transform: `${centre} scale(${BIG})` }, { opacity: 0, filter: 'blur(14px)', transform: `${centre} scale(${BIG * 1.35})` }],
-      { delay: T.fill + 150, duration: 450, easing: 'ease-in', fill: 'forwards' }); // 'forwards', not 'both': it must not hold the flight still
+    const centre = `translate(${(p2[0] - fw / 2).toFixed(1)}px, ${(p2[1] - fh / 2).toFixed(1)}px) rotate(0deg)`;
+    frames.push({ transform: `${centre} scale(${SX.toFixed(3)}, ${SY.toFixed(3)})`, offset: 1, easing: 'linear' });
+    frames[40].easing = 'cubic-bezier(0.65, 0, 0.35, 1)'; // the stretch: ease in and out
+    word.animate(frames, { duration: T.dissolve - T.fly, fill: 'forwards' });
+    // DISSOLVE: the word blurs away into the lights.
+    word.animate([{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(40px)' }],
+      { delay: T.dissolve, duration: T.morph + 100 - T.dissolve, easing: 'ease-in', fill: 'forwards' }); // 'forwards', not 'both': it must not hide the word early
+    if (state.lights) state.lights.el.animate([{ opacity: 0 }, { opacity: 1 }], { delay: T.dissolve - 200, duration: 1000, easing: 'ease-out', fill: 'backwards' });
 
-    // FILL: the colour field, from the word's size to past the edges of the screen.
-    // Drawn at a quarter of the screen and scaled up 4x: the blur looks the same and costs far less.
-    const field = add('gw-field', HUES.map(() => '<i></i>').join(''), true);
-    const Q = 4;
-    const s0 = (fw * BIG * Q) / vw;
-    const toCard = `translate(${(c.left + c.width / 2 - vw / 2).toFixed(1)}px, ${(c.top + c.height / 2 - vh / 2).toFixed(1)}px) scale(${((c.width * Q) / vw).toFixed(3)}, ${((c.height * Q) / vh).toFixed(3)})`;
-    field.animate([
-      { opacity: 0, transform: `scale(${s0.toFixed(3)})`, filter: 'blur(10px) saturate(1.4)', offset: 0 },
-      { opacity: 1, transform: `scale(${1.15 * Q})`, filter: 'blur(10px) saturate(1.4)', offset: (T.morph - T.fill) / (T.end - T.fill) },
-      { opacity: 0, transform: toCard, filter: 'blur(18px) saturate(1.4)', offset: 1 },
-    ], { delay: T.fill, duration: T.end - T.fill, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'both' });
-    [...field.children].forEach((el, k) => { // each shape drifts and changes shape on its own path
-      const a = (k / HUES.length) * Math.PI * 2;
-      el.style.background = HUES[k];
-      el.style.left = `${50 + Math.cos(a) * 26 - 22}%`; el.style.top = `${50 + Math.sin(a) * 24 - 20}%`;
-      el.animate([
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', borderRadius: '50%' },
-        { transform: `translate(${(Math.cos(a + 1.6) * 30).toFixed(1)}%, ${(Math.sin(a + 1.6) * 30).toFixed(1)}%) scale(1.3, 0.8) rotate(40deg)`, borderRadius: '62% 38% 55% 45%' },
-        { transform: `translate(${(Math.cos(a + 3) * 22).toFixed(1)}%, ${(Math.sin(a + 3) * 22).toFixed(1)}%) scale(0.9, 1.3) rotate(90deg)`, borderRadius: '40% 60% 38% 62%' },
-      ], { delay: T.fill, duration: T.end - T.fill, easing: 'ease-in-out', fill: 'both' });
-    });
-
-    // Glitter over the field: small points of colour that flash on and off.
-    let sparks = '';
-    for (let k = 0; k < 120; k++) sparks += `<i style="left:${(Math.random() * 100).toFixed(1)}%;top:${(Math.random() * 100).toFixed(1)}%;--c:${esc(HUES[k % HUES.length])};--s:${(3 + Math.random() * 5).toFixed(1)}px"></i>`;
-    const glitter = add('gw-glitter', sparks);
-    [...glitter.children].forEach((el) => {
-      const d = T.fill + Math.random() * (T.morph - T.fill);
-      el.animate([{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1.6)' }, { opacity: 0, transform: 'scale(0)' }],
-        { delay: d, duration: 260 + Math.random() * 260, easing: 'ease-in-out', fill: 'both' });
-    });
-
-    // MORPH: the card comes into focus out of the field.
+    // MORPH: the card comes into focus.
     const morph = stage.animate([
       { opacity: 0, filter: 'blur(24px)', transform: 'scale(1.08)' },
       { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
     ], { delay: T.morph, duration: T.end - T.morph, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
     [...root.querySelectorAll('.gw-tools, .gw-nav')].forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { delay: T.chrome, duration: T.end - T.chrome, easing: 'ease-out', fill: 'backwards' }));
-    const lines = setTimeout(() => pending && pending.classList.add('is-active'), T.morph + 100);
+    const lines = setTimeout(() => pending && pending.classList.add('is-active'), T.morph + 200);
     return morph.finished.catch(() => null).then(() => {
       clearTimeout(lines);
       if (pending) pending.classList.add('is-active');
-      made.forEach((el) => el.remove());
+      word.remove();
       root.classList.remove('is-flying');
     });
   }
@@ -680,6 +730,7 @@
     if (!state) return;
     const { root, opener, onKey: k } = state;
     document.removeEventListener('keydown', k);
+    if (state.lights) state.lights.stop();
     document.documentElement.classList.remove('gw-lock');
     root.remove();
     state = null;

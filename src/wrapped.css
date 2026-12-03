@@ -341,15 +341,11 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-overlay.is-flying .gw-stage { animation: none; }
 .gw-overlay.is-flying .gccx-wrapped-label { animation: gccx-wrapped-shimmer 1.2s linear infinite; }
 .gw-flyer {
-  position: fixed; left: 0; top: 0; z-index: 9; display: grid; place-items: center; pointer-events: none;
-  font: 650 15px/1 var(--x-sans); white-space: nowrap; will-change: transform, opacity, filter;
+  position: fixed; left: 0; top: 0; z-index: 9; display: grid; place-items: center; pointer-events: none; line-height: 1;
+  font: 650 15px/1 var(--x-sans); white-space: nowrap; /* no will-change: it would keep the text at its small raster size */
 }
-/* the colour field and glitter of the intro (wrapped.js flyIn) */
-.gw-field { position: fixed; left: 37.5vw; top: 37.5vh; width: 25vw; height: 25vh; pointer-events: none; will-change: transform, opacity, filter; }
-.gw-field i { position: absolute; width: 44%; height: 40%; border-radius: 50%; opacity: .92; }
-.gw-glitter { position: fixed; inset: 0; pointer-events: none; }
-.gw-glitter i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; opacity: 0;
-  background: radial-gradient(circle, #fff 0 30%, var(--c) 60%); box-shadow: 0 0 8px 2px color-mix(in srgb, var(--c) 70%, #fff); }
+/* the lights behind the cards (wrapped.js startLights): a small canvas scaled up and softened */
+.gw-lights { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; filter: blur(26px) saturate(1.15); opacity: .9; transform: scale(1.05); }
 /* the finished cover replaces the pending one without replaying its entrance */
 .gw-stage.gw-instant .gw-slide, .gw-stage.gw-instant .gw-slide * { animation: none !important; transition: none !important; }
 
