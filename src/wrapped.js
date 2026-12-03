@@ -146,7 +146,7 @@
           <div><dt>Teaching days</dt><dd>${pending ? '<span class="gw-wait" aria-label="Loading"></span>' : esc(days)}</dd></div>
         </dl>`, 4)}
         ${pending
-    ? '<button class="ux-btn is-primary gw-cta is-loading" type="button" disabled aria-busy="true"><span class="gw-spin" aria-hidden="true"></span><span class="gw-cta__l">Compiling record</span></button>'
+    ? '<button class="ux-btn is-primary gw-cta is-loading" type="button" disabled aria-busy="true">Loading…</button>'
     : '<button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>'}
       </div>`;
   // Term name from the calendar, for the cover before the schedule is read.
@@ -466,7 +466,7 @@
             <button class="gw-tool gw-tool--close" data-act="close" type="button" aria-label="Close Wrapped">${ICON_CLOSE}</button>
           </div>
         <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
-          <section class="gw-pending gw-slide gw-slide--surface" data-name="cover">${coverHTML({ first: (opts.raw && opts.raw.student && opts.raw.student.first) || currentUser().first || 'Student', termTitle: guessTerm(), pending: true })}</section>
+          <div class="gw-slides"><section class="gw-pending gw-slide gw-slide--surface" data-name="cover">${coverHTML({ first: (opts.raw && opts.raw.student && opts.raw.student.first) || currentUser().first || 'Student', termTitle: guessTerm(), pending: true })}</section></div>
         </div>
         </div>
         <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
@@ -674,13 +674,20 @@
 
   // Draws every card and progress segment once. A card whose when() says no stays in the
   // page, skipped, so a card can be turned on or off without redrawing the others.
+  const slideHTML = (sl, vm) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}"${sl.tier && sl.tier(vm) ? ` data-tier="${esc(sl.tier(vm))}"` : ''} aria-hidden="true">${sl.render(vm)}</section>`;
   function renderSlides() {
     const { stage, vm } = state;
-    stage.insertAdjacentHTML('beforeend', `
-      <div class="gw-progress" aria-hidden="true">${SLIDES.map((sl) => `<span data-name="${sl.name}"><i></i></span>`).join('')}</div>
-      <div class="gw-slides">
-        ${SLIDES.map((sl) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}"${sl.tier && sl.tier(vm) ? ` data-tier="${esc(sl.tier(vm))}"` : ''} aria-hidden="true">${sl.render(vm)}</section>`).join('')}
-      </div>`);
+    const progress = `<div class="gw-progress" aria-hidden="true">${SLIDES.map((sl) => `<span data-name="${sl.name}"><i></i></span>`).join('')}</div>`;
+    const pending = stage.querySelector('.gw-slides > .gw-pending');
+    if (pending && SLIDES[0].name === 'cover') {
+      // The loading cover stays on screen and becomes the real one: the other cards go in
+      // after it, and only its unknown values and its button change (fillCover).
+      pending.parentNode.insertAdjacentHTML('beforebegin', progress);
+      pending.insertAdjacentHTML('afterend', SLIDES.slice(1).map((sl) => slideHTML(sl, vm)).join(''));
+      fillCover(pending, vm);
+    } else {
+      stage.insertAdjacentHTML('beforeend', `${progress}<div class="gw-slides">${SLIDES.map((sl) => slideHTML(sl, vm)).join('')}</div>`);
+    }
     applyVisibility();
     state.idx = -1;
     go(0);
@@ -693,15 +700,34 @@
     state.slides.forEach((sl, i) => stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`).setAttribute('aria-label', `Card ${i + 1} of ${state.slides.length}`));
   }
 
+  // Loading cover -> finished cover, in place: no re-render, so nothing on it moves. Values
+  // the compile changed are swapped in (from the cover's own escaped render), and the
+  // greyed Loading button turns into Open the record.
+  function fillCover(el, vm) {
+    const done = document.createElement('div');
+    done.innerHTML = SLIDES[0].render(vm);
+    const title = el.querySelector('.gw-title'); const doneTitle = done.querySelector('.gw-title');
+    if (title && doneTitle && title.textContent !== doneTitle.textContent) title.innerHTML = doneTitle.innerHTML;
+    const dds = el.querySelectorAll('.gw-rows dd'); const doneDds = done.querySelectorAll('.gw-rows dd');
+    dds.forEach((dd, i) => {
+      if (!doneDds[i] || dd.innerHTML === doneDds[i].innerHTML) return;
+      const was = dd.querySelector('.gw-wait');
+      dd.innerHTML = doneDds[i].innerHTML;
+      if (was) dd.classList.add('gw-filled');
+    });
+    const btn = el.querySelector('.gw-cta'); const doneBtn = done.querySelector('.gw-cta');
+    if (btn && doneBtn) {
+      btn.classList.remove('is-loading'); btn.disabled = false; btn.removeAttribute('aria-busy');
+      btn.dataset.act = doneBtn.dataset.act; btn.innerHTML = doneBtn.innerHTML;
+    }
+    el.classList.remove('gw-pending');
+  }
+
   function showStory(vm) {
     const stage = state.stage;
     state.vm = vm;
     if (!stage.querySelector('.gw-live')) stage.insertAdjacentHTML('beforeend', '<p class="gw-live" aria-live="polite"></p>');
-    const pending = stage.querySelector('.gw-pending');
-    stage.classList.add('gw-instant'); // the finished cover takes the pending one's place, no motion
     renderSlides();
-    if (pending) pending.remove();
-    requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('gw-instant')));
     state.root.querySelector('.gw-share').hidden = false;
     log('ready', { slides: state.slides.length });
   }

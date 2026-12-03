@@ -348,15 +348,11 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 }
 /* the lights behind the cards (wrapped.js startLights): a small canvas scaled up and softened */
 .gw-lights { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; filter: blur(26px) saturate(1.15); opacity: .9; transform: scale(1.05); }
-/* the finished cover replaces the pending one without replaying its entrance */
-.gw-stage.gw-instant .gw-slide, .gw-stage.gw-instant .gw-slide * { animation: none !important; transition: none !important; }
-
-/* cover while the record compiles: a value not known yet, and a greyed button with a spinner */
+/* cover while the record compiles: a pulsing placeholder for the one value not known yet,
+   and a greyed Loading button; both are filled in place when it is done (fillCover) */
 .gw-wait { display: inline-block; width: 9cqw; height: 3.3cqw; vertical-align: middle; border-radius: 6px;
-  background: linear-gradient(90deg, var(--x-rule) 0%, var(--x-ground-muted) 50%, var(--x-rule) 100%); background-size: 200% 100%;
-  animation: gw-wait 1.2s linear infinite; }
-@keyframes gw-wait { to { background-position: -200% 0; } }
-#gccx-wrapped .gw-cta.is-loading { display: inline-flex; align-items: center; justify-content: center; gap: 2.4cqw;
-  background: var(--x-ground-muted) !important; color: var(--x-muted) !important; border-color: transparent !important; cursor: progress; opacity: 1; }
-.gw-spin { width: 3.6cqw; height: 3.6cqw; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--x-muted) 30%, transparent); border-top-color: var(--x-muted); animation: gw-spin .7s linear infinite; }
-@keyframes gw-spin { to { transform: rotate(360deg); } }
+  background: color-mix(in srgb, var(--x-ink) 12%, transparent); animation: gw-pulse 1.1s ease-in-out infinite alternate; }
+@keyframes gw-pulse { from { opacity: .45; } to { opacity: 1; } }
+.gw-filled { animation: gw-fade .35s ease both; }
+#gccx-wrapped .gw-cta { transition: background-color .35s ease, color .35s ease, border-color .35s ease; }
+#gccx-wrapped .gw-cta.is-loading { background: var(--x-ground-muted) !important; color: var(--x-muted) !important; border-color: transparent !important; cursor: progress; opacity: 1; }
