@@ -558,8 +558,14 @@
     // A light is a soft bubble: x, y, radius, speed, plus a dent (depth -1..1, its spring
     // speed, and the direction it faces) and how long ago it last split.
     const bubble = (x, y, r, vx, vy, p) => ({ x, y, r, vx, vy, p, dent: 0, dv: 0, nx: 1, ny: 0, born: -9 });
-    const COUNT = 7; const MAX_COUNT = 16; const MIN_R = 0.07 * m;
-    const blobs = Array.from({ length: COUNT }, () => bubble(rnd(0.15, 0.85) * W, rnd(0.15, 0.85) * H, rnd(0.16, 0.26) * m, rnd(-1, 1) * m * 0.035, rnd(-1, 1) * m * 0.035, rnd(0, 6.3)));
+    const COUNT = 7; const MAX_COUNT = 16; const MIN_R = 0.07 * m; const MAX_R = 0.29 * m;
+    const blobs = [];
+    for (let k = 0; k < COUNT; k++) { // spread out, so none start already touching
+      let b; let tries = 0;
+      do { b = bubble(rnd(0.12, 0.88) * W, rnd(0.12, 0.88) * H, rnd(0.16, 0.26) * m, rnd(-1, 1) * m * 0.035, rnd(-1, 1) * m * 0.035, rnd(0, 6.3)); }
+      while (++tries < 40 && blobs.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < (o.r + b.r) * 1.15));
+      blobs.push(b);
+    }
     const edge = (b) => b.r * 1.3; // where a bubble's light visibly ends
     let phase = Math.random(); let last = performance.now(); let raf = 0; let acc = 0; let time = 0;
     // The pointer is a finger on bubbles floating on water, in canvas cells (the canvas is
@@ -568,8 +574,8 @@
     //           springs back past round and wobbles still (with a small nudge away)
     //   slice   a finger moving through a bubble's middle cuts it in two; the halves part
     //           sideways out of the finger's way
-    //   heal    halves that drift back into each other merge again once six seconds
-    //           have passed, so the screen settles back to its seven lights
+    //   fuse    any two lights that drift close pull together and become one again
+    //           (see the gravity in step); split ones stay split until that happens
     const finger = { x: 0, y: 0, px: null, py: null, vx: 0, vy: 0, on: 0, seen: false };
     const onMove = (e) => {
       finger.x = (((e.clientX - innerWidth / 2) / 1.05 + innerWidth / 2) / innerWidth) * W;
@@ -638,16 +644,30 @@
       for (let i = 0; i < blobs.length; i++) {
         for (let j = i + 1; j < blobs.length; j++) {
           const b = blobs[i]; const o = blobs[j];
-          const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1; const min = (b.r + o.r) * 0.75;
-          if (d >= min) continue;
-          // Heal: two lights touch, there are more than seven, and neither split just now.
-          if (blobs.length > COUNT && time - b.born > 6 && time - o.born > 6) {
-            const A = b.r * b.r; const B = o.r * o.r; const T = A + B;
-            Object.assign(b, { x: (b.x * A + o.x * B) / T, y: (b.y * A + o.y * B) / T, r: Math.sqrt(T), vx: (b.vx * A + o.vx * B) / T, vy: (b.vy * A + o.vy * B) / T, dent: 0, dv: -0.8 });
-            blobs.splice(j, 1); j--; cv.dataset.gccxState = `${blobs.length} lights`; continue; // dv: a merge wobbles once
+          const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1; const sum = b.r + o.r;
+          const nx = dx / d; const ny = dy / d;
+          const A = b.r * b.r; const B = o.r * o.r; const T = A + B;
+          // Gravity: two lights that drift close pull together, match speed (so they meet
+          // rather than orbit), neck into one shape, and fuse (mitosis run backwards). Not
+          // a pair that would make an oversized light (they bump instead), and not halves
+          // that were cut a moment ago.
+          if (Math.sqrt(T) <= MAX_R && time - b.born > 4 && time - o.born > 4 && d < sum * 0.9) {
+            const near = 1 - d / (sum * 0.9); // 0 at the edge of its reach, 1 together
+            const g = m * 0.5 * (0.25 + near) * dt; // heavier lights move less
+            b.vx += nx * g * (B / T) * 2; b.vy += ny * g * (B / T) * 2; o.vx -= nx * g * (A / T) * 2; o.vy -= ny * g * (A / T) * 2;
+            const k = Math.min(1, dt * 3 * near); const cvx = (b.vx * A + o.vx * B) / T; const cvy = (b.vy * A + o.vy * B) / T;
+            b.vx += ((cvx + nx * m * 0.08) - b.vx) * k; b.vy += ((cvy + ny * m * 0.08) - b.vy) * k;
+            o.vx += ((cvx - nx * m * 0.08) - o.vx) * k; o.vy += ((cvy - ny * m * 0.08) - o.vy) * k;
+            if (d < sum * 0.35) { // one light now: same area, same momentum, stretched along the old axis, then rounding off
+              Object.assign(b, { x: (b.x * A + o.x * B) / T, y: (b.y * A + o.y * B) / T, r: Math.sqrt(T), vx: cvx, vy: cvy, dent: -0.35, dv: 0, nx, ny, born: Math.min(b.born, o.born) });
+              blobs.splice(j, 1); j--; cv.dataset.gccxState = `${blobs.length} lights`;
+            }
+            continue;
           }
+          const min = sum * 0.75;
+          if (d >= min) continue;
           // Bump: swap the speed along the line between them.
-          const nx = dx / d; const ny = dy / d; const rel = (b.vx - o.vx) * nx + (b.vy - o.vy) * ny;
+          const rel = (b.vx - o.vx) * nx + (b.vy - o.vy) * ny;
           if (rel > 0) { b.vx -= rel * nx; b.vy -= rel * ny; o.vx += rel * nx; o.vy += rel * ny; }
           const push = (min - d) * 0.05; b.x -= nx * push; b.y -= ny * push; o.x += nx * push; o.y += ny * push;
         }
