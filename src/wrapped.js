@@ -557,11 +557,41 @@
     const m = Math.min(W, H);
     const blobs = Array.from({ length: 7 }, () => ({ x: rnd(0.15, 0.85) * W, y: rnd(0.15, 0.85) * H, r: rnd(0.16, 0.26) * m, vx: rnd(-1, 1) * m * 0.035, vy: rnd(-1, 1) * m * 0.035, p: rnd(0, 6.3) }));
     let phase = Math.random(); let last = performance.now(); let raf = 0; let acc = 0; let time = 0;
+    // The pointer is a finger in water: it pushes the lights out of its way, drags them a
+    // little along its path, and leaves a soft dent in the light where it rests. Pushed
+    // lights glide and slow back to their drift. In canvas cells (the canvas is scaled
+    // 1.05 about the centre, so undo that).
+    const FR = m * 0.07; // the finger's size
+    const finger = { x: 0, y: 0, px: null, py: null, vx: 0, vy: 0, on: 0, seen: false };
+    const onMove = (e) => {
+      finger.x = (((e.clientX - innerWidth / 2) / 1.05 + innerWidth / 2) / innerWidth) * W;
+      finger.y = (((e.clientY - innerHeight / 2) / 1.05 + innerHeight / 2) / innerHeight) * H;
+      finger.seen = true;
+    };
+    const onOut = (e) => { if (!e.relatedTarget) { finger.seen = false; finger.px = null; } };
     const step = (dt) => {
       time += dt; phase = (phase + dt * 0.025) % 1; // a full loop of colours in about 40 s
+      if (finger.seen && finger.px != null) { // the finger's speed, smoothed
+        const k = Math.min(1, dt * 10);
+        finger.vx += ((finger.x - finger.px) / dt - finger.vx) * k; finger.vy += ((finger.y - finger.py) / dt - finger.vy) * k;
+      } else { finger.vx = 0; finger.vy = 0; }
+      if (finger.seen) { finger.px = finger.x; finger.py = finger.y; }
+      finger.on += ((finger.seen ? 1 : 0) - finger.on) * Math.min(1, dt * 4);
       blobs.forEach((b, i) => {
         b.vy += Math.sin(time * 0.35 + b.p) * m * 0.004 * dt; // rise and sink, like wax in a lamp
-        const sp = Math.hypot(b.vx, b.vy); const max = m * 0.06; if (sp > max) { b.vx *= max / sp; b.vy *= max / sp; }
+        if (finger.on > 0.01) {
+          const dx = b.x - finger.x; const dy = b.y - finger.y; const d = Math.hypot(dx, dy) || 1;
+          const reach = b.r * 0.8 + FR * 2;
+          if (d < reach) {
+            const w = (1 - d / reach) ** 2 * finger.on;
+            b.vx += (dx / d) * w * m * 3 * dt; b.vy += (dy / d) * w * m * 3 * dt; // out of the way
+            const drag = Math.min(1, w * dt * 4); // and carried along a little
+            b.vx += (finger.vx - b.vx) * drag; b.vy += (finger.vy - b.vy) * drag;
+          }
+        }
+        // Above drift speed a light glides and slows (water), instead of stopping dead.
+        const sp = Math.hypot(b.vx, b.vy); const max = m * 0.06;
+        if (sp > max) { const c = Math.min(Math.max(max / sp, Math.exp(-dt * 1.4)), (m * 0.9) / sp); b.vx *= c; b.vy *= c; } // never past 0.9 m/s
         b.x += b.vx * dt; b.y += b.vy * dt;
         if (b.x < b.r * 0.3 && b.vx < 0) b.vx *= -1; if (b.x > W - b.r * 0.3 && b.vx > 0) b.vx *= -1;
         if (b.y < b.r * 0.3 && b.vy < 0) b.vy *= -1; if (b.y > H - b.r * 0.3 && b.vy > 0) b.vy *= -1;
@@ -581,6 +611,7 @@
         for (let x = 0; x < W; x++) {
           let v = 0;
           for (let i = 0; i < blobs.length; i++) { const b = blobs[i]; const dx = x - b.x; const dy = y - b.y; v += (b.r * b.r) / (dx * dx + dy * dy + 1); }
+          if (finger.on > 0.01) { const dx = x - finger.x; const dy = y - finger.y; v *= 1 - 0.7 * finger.on * Math.exp(-(dx * dx + dy * dy) / (FR * FR)); } // the dent
           const t = 1 - Math.exp(-v * 0.55); // brightness 0..1
           const li = (Math.floor(((t * 0.55 + phase) % 1) * 512)) * 3; // about half the ramp from dark to bright
           const glow = t > 0.8 ? ((t - 0.8) / 0.2) * 0.3 : 0; // bright cores lean toward white
@@ -598,8 +629,16 @@
       raf = requestAnimationFrame(loop);
     };
     draw();
-    if (!still) raf = requestAnimationFrame(loop);
-    return { el: cv, stop: () => { cancelAnimationFrame(raf); cv.remove(); } };
+    if (!still) {
+      raf = requestAnimationFrame(loop);
+      addEventListener('pointermove', onMove, { passive: true });
+      addEventListener('pointerdown', onMove, { passive: true });
+      addEventListener('pointerout', onOut, { passive: true });
+    }
+    return { el: cv, stop: () => {
+      cancelAnimationFrame(raf); cv.remove();
+      removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onMove); removeEventListener('pointerout', onOut);
+    } };
   }
 
   // ----- the intro, four seconds on one timeline (labels in ms) ------------------------
