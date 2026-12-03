@@ -203,9 +203,11 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-bar__pct { font: 600 3.3cqw/1 var(--x-sans); text-align: right; color: var(--x-muted); }
 /* professor names: a wider name column, cut with an ellipsis */
 /* professor rows: name and hours on one line, a full-width bar under them. Every row the
-   same height and every track the same width; a name too long for its line is cut, never wrapped */
-.gw-bars--names { gap: 1.9cqw; }
-.gw-bars--names .gw-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name hrs" "bar bar"; row-gap: .9cqw; column-gap: 3cqw; align-items: baseline; }
+   same height and every track the same width; a name too long for its line is cut, never wrapped.
+   Spaced by eye: the bar sits just under its own name (clear of g and y) and well away from
+   the next name, so each name and bar read as one row */
+.gw-bars--names { gap: 2.5cqw; }
+.gw-bars--names .gw-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name hrs" "bar bar"; row-gap: .4cqw; column-gap: 3cqw; align-items: baseline; }
 .gw-bars--names .gw-bar__code { grid-area: name; font-size: 3.4cqw; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gw-bars--names .gw-bar__pct { grid-area: hrs; }
 .gw-bars--names .gw-bar__track { grid-area: bar; height: 1.5cqw; }
