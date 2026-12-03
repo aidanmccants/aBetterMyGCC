@@ -441,44 +441,54 @@
     return new Date(y, month - 1, day);
   }
   // A term the table does not list, so nobody has to update anything each year. Grove
-  // City's calendar keeps one shape (every term in the table fits it), counted from the
-  // Monday classes start:
-  //   last day of classes     107 days later (a Wednesday); the study day and finals follow
+  // City's calendar keeps one shape, worked out from the year alone (every term in the
+  // table fits it; tests/wrapped.test.js checks each one):
+  //   fall classes begin      the 4th Monday of August
+  //   spring classes begin    the 2nd Monday of January
+  //   last day of classes     107 days after the first Monday (a Wednesday)
+  //   finals                  study day the next day, exams Thursday to Tuesday
   //   Labor Day               the first Monday of September
   //   fall break              Thursday to Sunday of week 8
   //   Thanksgiving recess     the Saturday before Thanksgiving to the Sunday after
-  //   spring break            a full week, about week 8 (it has moved between weeks 7 and
-  //                           8; either way it removes one of each weekday, so every count
-  //                           comes out the same)
+  //   winter break            the day after fall finals to the day before spring classes
+  //   spring break            Saturday to Sunday around week 8 (it has moved between weeks
+  //                           7 and 8; a full week removes one of each weekday either way,
+  //                           so every count comes out the same)
   //   Easter recess           Thursday before Easter to Easter Monday (day classes)
-  // Returns { start, end, breaks }: `end` is the last day of classes, or the course end
-  // date if that is earlier.
+  //   summer                  the day after spring finals to the day before fall classes
   const CLASS_SPAN_DAYS = 107;
+  const nthMonday = (y, month, n) => { const d1 = new Date(y, month, 1); return addDays(d1, ((8 - d1.getDay()) % 7) + (n - 1) * 7); };
+  const termStart = (season, y) => (season === 'FALL' ? nthMonday(y, 7, 4) : nthMonday(y, 0, 2));
+  function gccTerm(season, y) {
+    const mon = termStart(season, y);
+    const last = addDays(mon, CLASS_SPAN_DAYS);
+    const finals = [addDays(last, 1), addDays(last, 6)]; // study day Thursday, exams to Tuesday
+    const named = [];
+    const add = (name, a, b) => named.push({ name, from: iso(a), to: iso(b), inTerm: iso(b) >= iso(mon) && iso(a) <= iso(last) });
+    if (season === 'FALL') {
+      const labor = nthMonday(y, 8, 1); add('Labor Day', labor, labor);
+      add('Fall break', addDays(mon, 52), addDays(mon, 55));
+      const nov1 = new Date(y, 10, 1); const thanks = addDays(nov1, ((4 - nov1.getDay() + 7) % 7) + 21);
+      add('Thanksgiving recess', addDays(thanks, -5), addDays(thanks, 3));
+      add('Winter break', addDays(finals[1], 1), addDays(termStart('SPRING', y + 1), -1));
+    } else {
+      add('Spring break', addDays(mon, 47), addDays(mon, 55));
+      const e = easter(y); add('Easter recess', addDays(e, -3), addDays(e, 1));
+      add('Summer', addDays(finals[1], 1), addDays(termStart('FALL', y), -1));
+    }
+    named.sort((a, b) => (a.from < b.from ? -1 : 1));
+    return { start: iso(mon), lastClass: iso(last), finals: finals.map(iso), named,
+      off: named.filter((r) => r.inTerm).map((r) => [r.from, r.to]) };
+  }
+  // The term for a set of course dates with no term name: the term whose first week holds
+  // the first course date, cut short at the last course date if that is earlier.
   function calendarRules(start, end) {
     const s0 = parseDate(start);
-    const mon = addDays(s0, -((s0.getDay() + 6) % 7)); // the Monday of the first week
-    const last = iso(addDays(mon, CLASS_SPAN_DAYS));
-    const stop = end && end < last ? end : last;
-    const fall = s0.getMonth() >= 6;
-    const out = [];
-    const add = (a, b) => { const r = [iso(a), iso(b)]; if (r[1] >= start && r[0] <= stop) out.push(r); };
-    for (let y = Number(start.slice(0, 4)); y <= Number(stop.slice(0, 4)); y++) {
-      if (fall) {
-        const sep1 = new Date(y, 8, 1);
-        const labor = addDays(sep1, (8 - sep1.getDay()) % 7);
-        add(labor, labor);
-        const nov1 = new Date(y, 10, 1);
-        const thanks = addDays(nov1, ((4 - nov1.getDay() + 7) % 7) + 21);
-        add(addDays(thanks, -5), addDays(thanks, 3));
-      } else {
-        const e = easter(y);
-        add(addDays(e, -3), addDays(e, 1));
-      }
-    }
-    if (fall) add(addDays(mon, 52), addDays(mon, 55)); // Thursday to Sunday of week 8
-    else add(addDays(mon, 47), addDays(mon, 55)); // Saturday to Sunday around week 8
-    out.sort((a, b) => (a[0] < b[0] ? -1 : 1));
-    return { start, end: stop, breaks: out };
+    const season = s0.getMonth() >= 6 ? 'FALL' : 'SPRING';
+    const t = gccTerm(season, s0.getFullYear());
+    const stop = end && end < t.lastClass ? end : t.lastClass;
+    const from = start > t.start ? start : t.start;
+    return { start: from, end: stop, breaks: t.off.filter((r) => r[1] >= from && r[0] <= stop), named: t.named };
   }
   function fromCache(c, opts) {
     const o = opts || {};
@@ -497,11 +507,15 @@
     const cal = GCC_CALENDAR[label];
     // The registrar's calendar when the term is listed (first day of classes to the last,
     // finals left out); otherwise the course dates myGCC shows and the fixed-rule breaks.
+    // Order of trust: the registrar's table, then the calendar's usual shape for the term
+    // name (FALL '31), then the same shape fitted to the course dates.
+    const lm = /^(FALL|SPRING) '(\d\d)$/.exec(label);
+    const shape = !cal && lm ? gccTerm(lm[1], 2000 + Number(lm[2])) : null;
     const courseStart = starts[0] || iso(new Date(today.getFullYear(), today.getMonth() - 3, today.getDate()));
-    const rules = cal ? null : calendarRules(courseStart, ends[ends.length - 1] || null);
-    const start = cal ? cal.start : courseStart;
-    const end = cal ? cal.lastClass : rules.end;
-    const breaks = cal ? cal.off.map((r) => r.slice()) : rules.breaks;
+    const rules = cal || shape ? null : calendarRules(courseStart, ends[ends.length - 1] || null);
+    const pick = cal ? { start: cal.start, end: cal.lastClass, breaks: cal.off.map((r) => r.slice()) }
+      : shape ? { start: shape.start, end: shape.lastClass, breaks: shape.off } : rules;
+    const { start, end, breaks } = pick;
 
     const ch = (c && c.chapel) || null;
     let chapel = null;
@@ -527,7 +541,7 @@
     const required = Number(sg.totalCredits) || (needed <= 0 ? 128 : needed >= earned ? needed : earned + needed);
     return {
       student: { first: String(o.first || 'Student') },
-      term: { label, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : 'rules' },
+      term: { label, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : shape ? 'usual shape' : 'usual shape, from course dates' },
       classes,
       courses: courses.map((x) => ({ code: x.code, credits: Number(x.credits) || 0, online: !(x.meetings || []).length })),
       classLevel: (c && c.standing && c.standing.classLevel) || null,
@@ -548,7 +562,7 @@
     });
   }
 
-  const api = { GCC_CALENDAR, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { GCC_CALENDAR, gccTerm, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

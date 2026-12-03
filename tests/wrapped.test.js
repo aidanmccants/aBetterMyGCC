@@ -169,24 +169,39 @@ test('fromCache reads the dashboard records (lib.js parseSchedule / parseChapel 
   assert.equal(s.buildings.top, 'HAL');
 });
 
-test('a term not in the calendar table gets rule-based dates and breaks', () => {
+test('a term not in the calendar table gets the usual shape from its name alone', () => {
   const raw = W.fromCache({ schedule: { term: 'Fall 2031 Semester', courses: [
-    { code: 'ECON 201 A', credits: 3, start: '2031-08-25T04:00:00.000Z', end: '2031-12-16T05:00:00.000Z', meetings: [{ days: [1], start: 480, end: 530, room: 'HAL 103' }] },
+    { code: 'ECON 201 A', credits: 3, meetings: [{ days: [1], start: 480, end: 530, room: 'HAL 103' }] }, // no course dates at all
   ] } }, { today: '2031-12-02T12:00:00' });
-  assert.equal(raw.term.calendar, 'rules');
-  assert.equal(raw.term.end, '2031-12-10');  // Monday Aug 25 + 107 days, finals left out
-  // Labor Day Mon Sept 1; fall break Thu Oct 16 to Sun Oct 19; Thanksgiving Sat Nov 22 to Sun Nov 30.
+  assert.equal(raw.term.calendar, 'usual shape');
+  assert.equal(raw.term.start, '2031-08-25');  // 4th Monday of August
+  assert.equal(raw.term.end, '2031-12-10');    // + 107 days, finals left out
   assert.deepEqual(raw.term.breaks, [['2031-09-01', '2031-09-01'], ['2031-10-16', '2031-10-19'], ['2031-11-22', '2031-11-30']]);
+  const t = W.gccTerm('FALL', 2031);
+  assert.deepEqual(t.finals, ['2031-12-11', '2031-12-16']);
+  assert.deepEqual(t.named.find((r) => r.name === 'Winter break'), { name: 'Winter break', from: '2031-12-17', to: '2032-01-11', inTerm: false });
+  // no term name: fitted to the course dates instead
+  const fit = W.fromCache({ schedule: { term: '', courses: [
+    { code: 'X 1', credits: 3, start: '2031-08-25T04:00:00.000Z', end: '2031-12-16T05:00:00.000Z', meetings: [{ days: [1], start: 480, end: 530, room: 'HAL 103' }] },
+  ] } }, { today: '2031-12-02T12:00:00' });
+  assert.equal(fit.term.calendar, 'usual shape, from course dates');
+  assert.equal(fit.term.end, '2031-12-10');
 });
 
-test('the rules give every listed term the same class days, weekday by weekday', () => {
+test('the usual shape matches every term the registrar published', () => {
   const perWeekday = (t) => { const n = [0, 0, 0, 0, 0, 0, 0]; W.teachingDays(t).forEach((d) => n[d.getDay()]++); return n.join(' '); };
   for (const [label, cal] of Object.entries(W.GCC_CALENDAR)) {
-    const rules = W.calendarRules(cal.start, null);
-    assert.equal(rules.end, cal.lastClass, `${label} last day of classes`);
-    assert.equal(perWeekday({ start: cal.start, end: rules.end, breaks: rules.breaks }),
-      perWeekday({ start: cal.start, end: cal.lastClass, breaks: cal.off }), label);
+    const [, season, yy] = /^(FALL|SPRING) '(\d\d)$/.exec(label);
+    const t = W.gccTerm(season, 2000 + Number(yy));
+    assert.equal(t.start, cal.start, `${label} first day`);
+    assert.equal(t.lastClass, cal.lastClass, `${label} last day of classes`);
+    // exact dates for every break, except Spring '27 whose spring break came a week early
+    if (label !== "SPRING '27") assert.deepEqual(t.off, cal.off, `${label} breaks`);
+    assert.equal(perWeekday({ start: t.start, end: t.lastClass, breaks: t.off }),
+      perWeekday({ start: cal.start, end: cal.lastClass, breaks: cal.off }), `${label} class days per weekday`);
   }
+  // winter break runs from the day after fall finals to the day before spring classes
+  assert.deepEqual(W.gccTerm('FALL', 2026).named.find((r) => r.name === 'Winter break'), { name: 'Winter break', from: '2026-12-16', to: '2027-01-10', inTerm: false });
   assert.equal(W.teachingDays({ start: '2026-08-24', end: '2026-12-09', breaks: W.GCC_CALENDAR["FALL '26"].off }).length, 70); // counted separately
 });
 
