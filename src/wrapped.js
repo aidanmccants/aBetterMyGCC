@@ -164,6 +164,8 @@
     const [dep, n] = c.split(' '); const prev = i ? codes[i - 1].split(' ')[0] : '';
     return out + (i ? ', ' : '') + (dep === prev && n ? n : c);
   }, '');
+  // For a tile note: the whole list if it fits ('ECON 201, 302'), else the first and a count ('MUSI 210 +3').
+  const courseShort = (codes) => { const all = courseList(codes); return all.length <= 13 || codes.length < 2 ? all : `${codes[0]} +${codes.length - 1}`; };
   // Term name from the calendar, for the cover before the schedule is read.
   const guessTerm = (d = new Date()) => `${d.getMonth() >= 6 ? 'Fall' : 'Spring'} '${String(d.getFullYear() - (d.getMonth() === 0 ? 1 : 0)).slice(2)}`;
 
@@ -185,14 +187,14 @@
         body: [
           tileRow([tile('8:00 AM meetings', num(h.eightAMs)), tile('Friday afternoons', num(h.fridayPMs))]),
           tileRow([
-            h.busiestDay ? tile('Busiest day', `${num(h.busiestDay.classes)} classes`, `${cap(h.busiestDay.weekday)} · ${num(h.busiestDay.hours, 1)} hrs`) : tile('Busiest day', '—'),
+            h.busiestDay ? tile('Busiest day', `${num(h.busiestDay.classes)} ${h.busiestDay.classes === 1 ? 'class' : 'classes'}`, `${cap(h.busiestDay.weekday)} · ${num(h.busiestDay.hours, 1)} hrs`) : tile('Busiest day', '—'),
             tile('Weekly load', `${num(h.weekly, 1)} hrs`, `${num(h.meetings)} meetings`),
           ]),
         ],
       });
     },
     share: (vm) => { const h = vm.s.hours; return { label: 'In class', value: num(h.total), unit: 'hrs', sub: `Roughly ${num(h.straightDays, 1)} uninterrupted days.`,
-      rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Busiest day', h.busiestDay ? `${num(h.busiestDay.classes)} classes, ${cap(h.busiestDay.weekday)}` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
+      rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Busiest day', h.busiestDay ? `${num(h.busiestDay.classes)} ${h.busiestDay.classes === 1 ? 'class' : 'classes'}, ${cap(h.busiestDay.weekday)}` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
 
     { theme: 'surface', name: 'building', render: (vm) => {
       const b = vm.s.buildings;
@@ -223,6 +225,7 @@
     // schedule lists no instructors.
     { theme: 'ink', name: 'faculty', when: (vm) => !vm.s.faculty.missing, render: (vm) => {
       const f = vm.s.faculty; const p = f.top;
+      if (!p) return ''; // off (no instructors on file); every card is drawn, skipped ones too
       const shown = f.list.slice(0, FACULTY_ROWS);
       const rows = shown.map((x, k) => `
         <div class="gw-bar${x.top ? ' is-top' : ''}">
@@ -233,7 +236,7 @@
       const head = ['Class time by professor', f.list.length > shown.length ? `Top ${num(shown.length)} of ${num(f.list.length)}` : `${num(f.list.length)} ${f.list.length === 1 ? 'professor' : 'professors'}`];
       const tiles = f.tie
         ? [tile('Professors', num(f.list.length), 'this term'), tile('Tied', num(f.tied), 'at the top'), tile('Share each', `${num(f.tieShare)}%`, 'of class time')]
-        : [tile('Share', `${num(p.pct)}%`, 'of class time'), tile(p.courses.length === 1 ? 'Course' : 'Courses', num(p.courses.length), esc(courseList(p.courses))), tile('Per week', num(p.perWeek), p.online ? 'periods, estimated' : p.perWeek === 1 ? 'meeting' : 'meetings')];
+        : [tile('Share', `${num(p.pct)}%`, 'of class time'), tile(p.courses.length === 1 ? 'Course' : 'Courses', num(p.courses.length), esc(courseShort(p.courses))), tile('Per week', num(p.perWeek), p.online ? 'periods, estimated' : p.perWeek === 1 ? 'meeting' : 'meetings')];
       return card({
         label: f.tie ? 'Most-seen professors' : 'Most-seen professor',
         hero: heroWord(f.tie ? tieWord(f.tied) : p.name),
@@ -243,7 +246,7 @@
         body: [panel(head, `<div class="gw-bars gw-bars--names">${rows}</div>`), tileRow(tiles)],
       });
     },
-    share: (vm) => { const f = vm.s.faculty; const p = f.top; return {
+    share: (vm) => { const f = vm.s.faculty; const p = f.top; if (!p) return null; return {
       label: f.tie ? 'Most-seen professors' : 'Most-seen professor', value: f.tie ? tieWord(f.tied) : p.name, small: true,
       sub: f.tie ? `${num(p.hours)} hours with each. ${facultyLine(f)}` : `${num(p.hours)} hours together this term. ${facultyLine(f)}`,
       rows: f.list.slice(0, FACULTY_ROWS).map((x) => [x.name, `${num(x.hours)} hrs`, x.top]) }; } },
@@ -317,7 +320,7 @@
       return card({
         label: 'Time at Grove City',
         hero: heroNum(t.percent, '%', decimals(t.percent)),
-        sub: `Of school complete after this term.<br><em>${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.</em>`,
+        sub: `Of school complete after this term.<br><em>${t.left ? `${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.` : 'This is the last one.'}</em>`,
         body: [
           panel(['Four-year plan', `Semester ${num(t.semester)} of 8`], `
             <span class="gw-sems" role="img" aria-label="${num(t.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < t.semester - 1 ? 'is-done' : k === t.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
@@ -328,7 +331,7 @@
       });
     },
     share: (vm) => { const t = vm.s.build.time; return { label: 'Time at Grove City', value: num(t.percent, decimals(t.percent)), unit: '%',
-      sub: `Of school complete after this term. ${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.`,
+      sub: `Of school complete after this term. ${t.left ? `${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.` : 'This is the last one.'}`,
       rows: [['Semester', `${num(t.semester)} of 8`], ['Year', t.name], ['Final term', t.finalTerm || '—']] }; } },
 
     { theme: 'ink', name: 'pain', render: (vm) => {
@@ -385,7 +388,7 @@
     const season = (s.term.label.split(/\s+/)[0] || 'TERM').replace(/[^A-Z]/gi, '').toUpperCase();
     return {
       s,
-      termTitle: s.term.label.replace(/^(\w)(\w*)/, (x, a, b) => a + b.toLowerCase()), // FALL '26 -> Fall '26
+      termTitle: s.term.label.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()), // FALL '26 -> Fall '26, THIS TERM -> This term
       fileId: `${season}-${year}`.toLowerCase(),
       walkLine: s.marathon.home ? `Includes walks to and from ${s.marathon.homeName}.`
         : s.marathon.feet ? 'Back-to-back classes only. Dorm walks not counted.' : 'No back-to-back classes required a walk.',
@@ -438,7 +441,8 @@
       return c.standing && c.standing.earned != null ? `${num(c.standing.earned)} earned` : 'partial';
     });
     const raw = window.GCCXWrappedStats.fromCache(c, { first: user.first || 'Student' });
-    if (!raw.classes.length) throw new Error('No scheduled class meetings on file.');
+    // Every course online (or no times posted): nothing to count hours, buildings or walks from.
+    if (!raw.classes.length) throw new Error(raw.courses.length ? 'Every course this term is online or has no meeting times, so there are no class hours to count.' : 'No scheduled class meetings on file.');
     return raw;
   }
 

@@ -118,11 +118,13 @@
     const words = (rest || '').split(' ').filter(Boolean);
     const title = words.length && TITLES.test(words[0]) ? words.shift() : '';
     if (!last) return null;
-    const pretty = (x) => (x === x.toUpperCase() || x === x.toLowerCase() ? x.toLowerCase().replace(/(^|[\s'-])(\S)/g, (m, a, b) => a + b.toUpperCase()) : x);
+    // ALL CAPS or all lower: title case, with McAllister and O'Neill.
+    const pretty = (x) => (x === x.toUpperCase() || x === x.toLowerCase()
+      ? x.toLowerCase().replace(/(^|[\s'-])(\S)/g, (m, a, b) => a + b.toUpperCase()).replace(/\bMc(\w)/g, (m, a) => `Mc${a.toUpperCase()}`) : x);
     last = pretty(last);
     const first = words.map(pretty).join(' ');
     const head = /^dr/i.test(title) ? 'Dr.' : /^(mr|mrs|ms|miss)/i.test(title) ? `${pretty(title.replace(/\.$/, ''))}.` : /^(rev|pastor)/i.test(title) ? 'Rev.' : /^coach/i.test(title) ? 'Coach' : 'Prof.';
-    return { key: `${last}|${first}`.toLowerCase(), short: `${head} ${last}`, full: first ? `${first} ${last}` : last };
+    return { key: `${last}|${first}`.toLowerCase(), last, short: `${head} ${last}`, full: first ? `${first} ${last}` : last };
   }
   const instructors = (raw) => {
     const seen = new Set();
@@ -200,8 +202,10 @@
     const weeklyHours = Object.values(byWeekday).reduce((s, w) => s + w.mins, 0) / 60;
 
     // Buildings: share of class time, largest first; shares are whole numbers that sum to 100.
-    const bTotal = Object.values(bldgMins).reduce((s, n) => s + n, 0) || 1;
-    const buildings = Object.entries(bldgMins).sort((a, b) => b[1] - a[1])
+    // A room myGCC leaves blank or TBA is not a building: left out of the shares.
+    const placed = Object.entries(bldgMins).filter(([code]) => !/^(TBA|ONL|ONLINE|ARR)$/.test(code));
+    const bTotal = placed.reduce((s, [, n]) => s + n, 0) || 1;
+    const buildings = placed.sort((a, b) => b[1] - a[1])
       .map(([code, m]) => ({ code, name: buildingName(code), hours: round1(m / 60), raw: (m / bTotal) * 100 }));
     wholePercents(buildings);
     const top = buildings[0] || { code: 'TBA', name: 'Somewhere', pct: 0 };
@@ -241,9 +245,9 @@
     // credits meet 150 minutes a week whether MWF or TR, so ties are common). Ties are listed
     // A to Z: nobody wins one by a minute or by the alphabet.
     const facultyList = Object.entries(facMins)
-      .map(([key, m]) => ({ name: facInfo[key].short, full: facInfo[key].full, hours: Math.round(m / 60), raw: (m / fTotal) * 100,
+      .map(([key, m]) => ({ name: facInfo[key].short, full: facInfo[key].full, last: facInfo[key].last, hours: Math.round(m / 60), raw: (m / fTotal) * 100,
         courses: [...facInfo[key].courses].sort(), perWeek: facInfo[key].perWeek, online: !!facInfo[key].online }))
-      .sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name));
+      .sort((a, b) => b.hours - a.hours || a.last.localeCompare(b.last, 'en', { sensitivity: 'base' }));
     wholePercents(facultyList);
     const prof = facultyList[0] || null;
     const tied = prof ? facultyList.filter((x) => x.hours === prof.hours).length : 0;
@@ -258,6 +262,11 @@
     const chapel = chapelStats(input.chapel || {}, term);
     const build = buildStats(classes, input.credits || {}, input.courses);
     build.time = timeStats(build.semesterEstimate, input.semester, term.label, input.classLevel);
+    // Credits done after this term (an early graduate): this is the last semester, whatever
+    // the class level says. A year the student picked is kept.
+    if (build.creditsLeft <= 0 && build.time.source !== 'picked') {
+      Object.assign(build.time, { left: 0, percent: 100, finalTerm: termTitleOf(term.label) || build.time.finalTerm, graduating: true });
+    }
     // The pain index reads one typical week, so terms of different lengths compare fairly.
     const week = Object.values(byWeekday);
     // Busiest day by number of classes (a 75-minute Tue/Thu class is still one class).
@@ -457,7 +466,7 @@
     { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
       raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits (part-time)` : `${round1(p.credits)} credits`) },
     { key: 'busiestDay', label: 'Busiest day', cap: 10, pts: (p) => Math.max(0, p.busiestClasses - 2) * 2.5,
-      raw: (p) => `${p.busiestClasses} classes (${p.busiestDay})` },
+      raw: (p) => `${p.busiestClasses} ${p.busiestClasses === 1 ? 'class' : 'classes'} (${p.busiestDay})` },
   ];
   const PAIN_BANDS = [[80, 'Punitive'], [60, 'Severe'], [40, 'Demanding'], [20, 'Moderate'], [0, 'Light']];
   const painBand = (score) => PAIN_BANDS.find(([min]) => score >= min)[1];
@@ -474,6 +483,8 @@
   // schedule: lib.js parseSchedule() { term, courses: [{ code, title, credits, meetings: [{ days: [1,3,5], start, end, room }], start, end }] }
   // chapel:   lib.js parseChapel()   { required, attended, special, rollover, remaining }
   // standing: content.js loadStanding { earned, needed, inProgress, totalCredits }
+  // FALL '26 -> Fall '26
+  const termTitleOf = (label) => String(label || '').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
   function termLabel(t) {
     const m = /(fall|spring|winter|summer|may)\D*(\d{4})/i.exec(String(t || ''));
     return m ? `${m[1].toUpperCase()} '${m[2].slice(2)}` : 'THIS TERM';
@@ -610,7 +621,8 @@
     const required = Number(sg.totalCredits) || (needed <= 0 ? 128 : needed >= earned ? needed : earned + needed);
     return {
       student: { first: String(o.first || 'Student') },
-      term: { label, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : shape ? 'usual shape' : 'usual shape, from course dates' },
+      // No term name on the schedule: name it from the first day of classes (Aug -> FALL).
+      term: { label: label !== 'THIS TERM' ? label : `${Number(start.slice(5, 7)) >= 6 ? 'FALL' : 'SPRING'} '${start.slice(2, 4)}`, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : shape ? 'usual shape' : 'usual shape, from course dates' },
       classes,
       courses: courses.map((x) => ({ code: x.code, credits: Number(x.credits) || 0, online: !(x.meetings || []).length, instructor: x.instructor || '' })),
       classLevel: (c && c.standing && c.standing.classLevel) || null,

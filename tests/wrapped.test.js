@@ -310,3 +310,23 @@ test('an online course counts for its professor: 50 minutes a week per credit', 
   // online time is for the professor card only: not in class hours or buildings
   assert.equal(s.hours.total, 35);
 });
+
+test('edge cases from made-up students', () => {
+  // TBA rooms are not a building: shares are of the placed rooms and still sum to 100
+  const tba = W.compute({ ...base, classes: [{ ...base.classes[0], room: 'TBA' }, base.classes[1], { ...base.classes[2], room: '' }] });
+  assert.ok(tba.buildings.list.every((b) => b.code !== 'TBA'));
+  assert.equal(tba.buildings.list.reduce((n, b) => n + b.pct, 0), 100);
+  // professor ties sort by surname, not title; all-caps names keep Mc
+  const f = W.compute({ ...base, classes: [
+    { ...base.classes[0], instructor: 'Zane, Dr. Al' }, { ...base.classes[1], instructor: 'MCALLISTER, JAMES' },
+  ] }).faculty;
+  assert.deepEqual(f.list.map((x) => x.name), ['Prof. McAllister', 'Dr. Zane']);
+  // credits done after this term: no semesters left, even for a Senior listed as semester 7
+  const grad = W.compute({ ...base, credits: { earned: 125, inProgress: 9, required: 128 }, classLevel: 'Senior' });
+  assert.equal(grad.build.time.left, 0);
+  assert.equal(grad.build.time.percent, 100);
+  // no term name on the schedule: named from the course dates
+  const raw = W.fromCache({ schedule: { term: '', courses: [{ code: 'MUSI 100 A', credits: 1, start: '2026-08-24T04:00:00.000Z', end: '2026-12-09T05:00:00.000Z',
+    meetings: [{ days: [3], start: 1140, end: 1230, room: 'PFAC 120' }] }] } }, { today: '2026-12-03T12:00:00' });
+  assert.equal(raw.term.label, "FALL '26");
+});
