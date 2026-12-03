@@ -44,8 +44,8 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 .gw-stage {
   position: relative; overflow: hidden; outline: none;
-  width: min(400px, calc(100vw - 32px), calc((100vh - 110px) * 0.625)); /* room for the buttons above */
-  aspect-ratio: 5 / 8;
+  width: min(400px, calc(100vw - 32px), calc((100vh - 110px) * 0.5625)); /* room for the buttons above */
+  aspect-ratio: 9 / 16;
   container-type: size;
   /* the card template: every story card uses these three measures */
   --gw-pad: 6cqw;   /* card edge to content */
@@ -163,9 +163,9 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 .gw-hero .gw-r__in { display: flex; align-items: baseline; gap: 2cqw; }
 .gw-hero .gw-r { padding-bottom: .22em; margin-bottom: -.22em; } /* room for g, p, y below the baseline */
-.gw-hero { min-height: 21cqw; display: flex; align-items: flex-end; }
-.gw-hero .gw-count, .gw-word { font: 600 21cqw/.9 var(--x-display); letter-spacing: -0.04em; }
-.gw-word { font-size: var(--fs, 21cqw); white-space: nowrap; }
+.gw-hero { min-height: 24cqw; display: flex; align-items: flex-end; }
+.gw-hero .gw-count, .gw-word { font: 600 24cqw/.9 var(--x-display); letter-spacing: -0.04em; }
+.gw-word { font-size: var(--fs, 24cqw); white-space: nowrap; }
 .gw-unit { font: 600 7cqw/1 var(--x-display); color: var(--x-accent); letter-spacing: -0.02em; }
 .gw-slide--ink .gw-unit, .gw-slide--crimson .gw-unit { color: inherit; opacity: .85; }
 
