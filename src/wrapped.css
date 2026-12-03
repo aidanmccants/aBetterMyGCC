@@ -340,7 +340,8 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 /* ---------- intro: the tab flies in and becomes the card (wrapped.js flyIn) ---------- */
 .gw-overlay.is-flying { animation-duration: .6s; }
-.gw-overlay.is-flying .gw-stage { animation: none; }
+/* the intro brings the card in itself: its own rise must not replay when the intro ends */
+.gw-overlay:is(.is-flying, .is-flown) .gw-stage { animation: none; }
 .gw-overlay.is-flying .gccx-wrapped-label { animation: gccx-wrapped-shimmer 1.2s linear infinite; }
 .gw-flyer {
   position: fixed; left: 0; top: 0; z-index: 9; display: grid; place-items: center; pointer-events: none; line-height: 1;

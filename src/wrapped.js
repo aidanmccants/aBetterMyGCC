@@ -787,6 +787,7 @@
       clearTimeout(lines);
       if (pending) pending.classList.add('is-active');
       word.remove();
+      root.classList.add('is-flown');
       root.classList.remove('is-flying');
     });
   }
