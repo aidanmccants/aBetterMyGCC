@@ -475,6 +475,7 @@
     state.onKey = onKey;
     root.addEventListener('click', onTap); // a click on the backdrop does nothing: only the X closes
     root.addEventListener('change', (e) => {
+      state.shareJob = null; // a picker changes the card, so an image already rendered is stale
       if (e.target.matches('[data-pick="home"]')) setPick('home', e.target.value || null);
       else if (e.target.matches('[data-pick="semester"]')) setPick('semester', Number(e.target.value) || null);
     });
@@ -842,7 +843,7 @@
     const btn = state.root.querySelector('[data-act="share"]');
     menu.hidden = !menu.hidden;
     btn.setAttribute('aria-expanded', String(!menu.hidden));
-    if (!menu.hidden) menu.querySelector('button').focus();
+    if (!menu.hidden) { menu.querySelector('button').focus(); shareJob(); } // render while they choose
   }
   function closeMenu() {
     if (!state) return;
@@ -852,18 +853,35 @@
     state.root.querySelector('[data-act="share"]').setAttribute('aria-expanded', 'false');
   }
 
-  async function shareImage(how, btn) {
-    const text = btn.textContent;
-    const sl = state.slides[state.idx];
-    btn.disabled = true; btn.textContent = 'Preparing…';
-    try {
+  // The current card's PNG, started when the share menu opens so Copy and Download find it
+  // ready (or nearly). Kept while the same card is showing; a picker change drops it.
+  function shareJob() {
+    const idx = state.idx;
+    if (state.shareJob && state.shareJob.idx === idx) return state.shareJob.blob;
+    const sl = state.slides[idx];
+    const t0 = performance.now();
+    const blob = (async () => {
       // The card exactly as it is on screen; the hand-drawn layout only if that fails.
       let canvas;
       try { canvas = await snapshotCard(sl); } catch (err) {
         log('snapshot failed, using the drawn layout', { message: err && err.message });
         canvas = sl.name === 'summary' ? await renderStory(state.vm) : await drawCard(state.vm, sl.share(state.vm));
       }
-      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      const png = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      log('share image ready', { card: sl.name, ms: Math.round(performance.now() - t0) });
+      return png;
+    })();
+    blob.catch(() => { if (state && state.shareJob && state.shareJob.blob === blob) state.shareJob = null; });
+    state.shareJob = { idx, blob };
+    return blob;
+  }
+
+  async function shareImage(how, btn) {
+    const text = btn.textContent;
+    const sl = state.slides[state.idx];
+    btn.disabled = true; btn.textContent = 'Preparing…';
+    try {
+      const blob = await shareJob();
       if (how === 'copy') {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         btn.textContent = 'Copied';
@@ -953,6 +971,11 @@
   async function snapshotCard(sl) {
     const stage = state.stage;
     const slide = stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`);
+    // The menu can open while the card is still revealing: let that finish first, so the
+    // image is not caught mid-move (looping animations never finish, so they are skipped).
+    await Promise.all(slide.getAnimations({ subtree: true })
+      .filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity)
+      .map((a) => a.finished.catch(() => null)));
     // The card is 9:16, so the image is the card itself, edge to edge, at 1080x1920.
     const r = stage.getBoundingClientRect();
     const w = Math.round(r.width); const h = Math.round(r.height);
