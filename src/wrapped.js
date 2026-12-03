@@ -60,22 +60,8 @@
   const R = (html, d = 0, cls = '') => `<span class="gw-r ${cls}"><span class="gw-r__in" style="--d:${d * 70}ms">${html}</span></span>`;
   const label = (text, d = 0) => `<div class="gw-label">${R(text, d)}</div>`;
   const tile = (name, value, note = '') => `<div class="gw-tile"><span class="gw-tile__k">${name}</span><b class="gw-tile__v${String(value).replace(/<[^>]*>/g, '').length > 8 ? ' gw-tile__v--long' : ''}">${value}</b>${note ? `<span class="gw-tile__n">${note}</span>` : ''}</div>`;
-  const tiles = (items, d, cols = 2) => R(`<div class="gw-tiles" style="--cols:${cols}">${items.join('')}</div>`, d, 'gw-r--block');
 
   // ===== 3. inline SVG art ==============================================================
-  const TIERS = ['UNRANKED', 'BRONZE', 'SILVER', 'GOLD', 'DIAMOND', 'GRANDMASTER'];
-  function emblemSVG(tier) {
-    const lvl = Math.max(0, TIERS.indexOf(tier));
-    let pips = '';
-    for (let i = 0; i < 5; i++) pips += `<circle cx="${60 + i * 20}" cy="182" r="4" class="${i < lvl ? 'gw-em-on' : 'gw-em-off'}"/>`;
-    return `<svg class="gw-emblem" viewBox="0 0 200 196" role="img" aria-label="${esc(cap(tier))} rank">
-      <path d="M100 14 L166 50 L166 118 L100 158 L34 118 L34 50 Z" class="gw-em-ring"/>
-      <path d="M100 34 L148 60 L148 108 L100 138 L52 108 L52 60 Z" class="gw-em-in"/>
-      <path d="M100 56 L122 86 L100 116 L78 86 Z" class="gw-em-gem"/>
-      ${pips}
-    </svg>`;
-  }
-
   // Campus map (src/campus-map.js, from OpenStreetMap) with the day's walking route drawn
   // along the real paths, cropped to the route.
   function routeLegs(codes) {
@@ -128,10 +114,28 @@
     </svg>`;
   }
 
+  // One template for every story card (all but the summary):
+  //   head  label, hero, one sub line, pinned to the same spot at the top of every card
+  //   body  panels and tiles, stacked from the bottom edge with the same gaps
+  // so labels, heroes and bottom edges line up from card to card. Stagger: 0 label,
+  // 1 hero, 2 sub, 3+ body blocks.
+  const heroNum = (value, unit, dec = 0) => `<span class="gw-count" data-count="${value}"${dec ? ` data-dec="${dec}"` : ''}>${num(value, dec)}</span>${unit ? `<span class="gw-unit">${unit}</span>` : ''}`;
+  const heroWord = (text) => `<span class="gw-word" style="--fs:${Math.min(22, 150 / Math.max(3, String(text).length)).toFixed(1)}cqw">${esc(text)}</span>`;
+  const block = (html, d) => R(html, d, 'gw-r--block');
+  const card = ({ label: l, hero, sub, body = [] }) => `
+      <div class="gw-top">
+        ${label(l)}
+        <div class="gw-hero">${R(hero, 1)}</div>
+        ${sub ? `<p class="gw-sub">${R(sub, 2)}</p>` : ''}
+      </div>
+      <div class="gw-body">${body.map((b, k) => block(b, 3 + k)).join('')}</div>`;
+  const panel = (head, inner, cls = '') => `<div class="gw-panel ${cls}">${head ? `<div class="gw-panel__head"><span>${head[0]}</span><span>${head[1] || ''}</span></div>` : ''}${inner}</div>`;
+  const tileRow = (items, cols = items.length) => `<div class="gw-tiles" style="--cols:${cols}">${items.join('')}</div>`;
+
   // ===== 4. slides ======================================================================
   // Each slide: { theme, name, when?(vm), render(vm), share(vm) }. Themes: surface (the
   // portal card), ink and crimson (full-bleed pacing slides), summary. share() describes the
-  // card's image for the Share menu (see drawCard); the summary draws its own.
+  // card's image for the fallback renderer (see drawCard); the summary draws its own.
   // Copy: deadpan registrar. No exclamation marks, no emoji, captions of ten words or fewer.
   const SLIDES = [
     { theme: 'surface', name: 'cover', render: (vm) => `
@@ -139,28 +143,30 @@
         <div class="gw-title gw-title--cover" role="heading" aria-level="1">${R(`${esc(vm.termTitle)},`, 1)}${R('<em>unofficial transcript.</em>', 2)}</div>
         <p class="gw-sub">${R('Compiled from your myGCC records.', 3)}</p>
       </div>
-      ${R(`<dl class="gw-rows">
-        <div><dt>Student</dt><dd>${esc(vm.s.student.first)}</dd></div>
-        <div><dt>Term</dt><dd>${esc(vm.termTitle)}</dd></div>
-        <div><dt>Teaching days</dt><dd>${num(vm.s.term.teachingDays)}</dd></div>
-      </dl>`, 4, 'gw-r--block')}
-      <button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>`,
+      <div class="gw-body">
+        ${block(`<dl class="gw-rows">
+          <div><dt>Student</dt><dd>${esc(vm.s.student.first)}</dd></div>
+          <div><dt>Term</dt><dd>${esc(vm.termTitle)}</dd></div>
+          <div><dt>Teaching days</dt><dd>${num(vm.s.term.teachingDays)}</dd></div>
+        </dl>`, 4)}
+        <button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>
+      </div>`,
       share: (vm) => ({ title: [`${vm.termTitle},`, 'unofficial transcript.'], rows: [['Student', vm.s.student.first], ['Term', vm.termTitle], ['Teaching days', num(vm.s.term.teachingDays)]] }) },
 
     { theme: 'ink', name: 'hours', render: (vm) => {
       const h = vm.s.hours;
-      return `
-      <div class="gw-top">
-        ${label('In class')}
-        <div class="gw-hero">${R(`<span class="gw-count" data-count="${h.total}">${num(h.total)}</span><span class="gw-unit">hrs</span>`, 1)}</div>
-        <p class="gw-sub">${R(`Roughly <em>${num(h.straightDays, 1)} uninterrupted days.</em>`, 2)}</p>
-      </div>
-      ${tiles([
-        tile('8:00 AM meetings', num(h.eightAMs)),
-        tile('Friday afternoons', num(h.fridayPMs)),
-        h.busiestDay ? tile('Busiest day', `${num(h.busiestDay.classes)} classes`, `${cap(h.busiestDay.weekday)} · ${num(h.busiestDay.hours, 1)} hrs`) : tile('Busiest day', '—'),
-        tile('Weekly load', `${num(h.weekly, 1)} hrs`, `${num(h.meetings)} meetings`),
-      ], 3)}`;
+      return card({
+        label: 'In class',
+        hero: heroNum(h.total, 'hrs'),
+        sub: `Roughly <em>${num(h.straightDays, 1)} uninterrupted days.</em>`,
+        body: [
+          tileRow([tile('8:00 AM meetings', num(h.eightAMs)), tile('Friday afternoons', num(h.fridayPMs))]),
+          tileRow([
+            h.busiestDay ? tile('Busiest day', `${num(h.busiestDay.classes)} classes`, `${cap(h.busiestDay.weekday)} · ${num(h.busiestDay.hours, 1)} hrs`) : tile('Busiest day', '—'),
+            tile('Weekly load', `${num(h.weekly, 1)} hrs`, `${num(h.meetings)} meetings`),
+          ]),
+        ],
+      });
     },
     share: (vm) => { const h = vm.s.hours; return { label: 'In class', value: num(h.total), unit: 'hrs', sub: `Roughly ${num(h.straightDays, 1)} uninterrupted days.`,
       rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Busiest day', h.busiestDay ? `${num(h.busiestDay.classes)} classes, ${cap(h.busiestDay.weekday)}` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
@@ -173,13 +179,16 @@
           <span class="gw-bar__track"><span class="gw-bar__fill" style="--w:${x.pct}%;--d:${450 + k * 120}ms"></span></span>
           <span class="gw-bar__pct">${num(x.pct)}%</span>
         </div>`).join('');
-      return `
-      <div class="gw-top">
-        ${label('Primary building')}
-        <div class="gw-hero gw-hero--word" style="--fs:${Math.min(30, 96 / Math.max(3, b.top.length)).toFixed(1)}cqw">${R(esc(b.top), 1)}</div>
-        <p class="gw-sub">${R(`<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`, 2)}</p>
-      </div>
-      ${R(`<div class="gw-panel"><div class="gw-bars">${rows}</div><p class="gw-note">${b.tie ? `Most frequented rooms (tie, ${num(b.topRoomVisits)} visits per week):` : `Most frequented room (${num(b.topRoomVisits)} visits per week):`} ${b.topRooms.map((r) => `<b>${esc(r.room)}</b>${r.classes.length ? ` · ${r.classes.map(esc).join(', ')}` : ''}`).join('; ')}</p></div>`, 3, 'gw-r--block')}`;
+      const rooms = b.topRooms.map((r) => `<div class="gw-room"><b>${esc(r.room)}</b><span>${r.classes.map(esc).join(', ')}</span></div>`).join('');
+      return card({
+        label: 'Primary building',
+        hero: heroWord(b.top),
+        sub: `<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`,
+        body: [
+          panel(['Class time by building', `${num(b.list.length)} ${b.list.length === 1 ? 'building' : 'buildings'}`], `<div class="gw-bars">${rows}</div>`),
+          panel([b.tie ? 'Most frequented rooms (tie)' : 'Most frequented room', `${num(b.topRoomVisits)} visits per week`], rooms || '<p class="gw-note">No rooms on file.</p>'),
+        ],
+      });
     },
     share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
       rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ...(b.topRooms.length ? [[b.tie ? 'Top rooms (tie)' : 'Top room', b.topRooms.slice(0, 3).map((r) => r.room).join(', ')]] : [])] }; } },
@@ -193,14 +202,15 @@
             <option value=""${m.home ? '' : ' selected'}>Not counted</option>
             ${halls.map((h) => `<option value="${esc(h.code)}"${h.code === m.home ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}
           </select></label>` : '';
-      return `
-      <div class="gw-top">
-        ${label('Walking distance this semester')}
-        <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${m.miles}" data-dec="${decimals(m.miles)}">${num(m.miles, decimals(m.miles))}</span><span class="gw-unit">mi</span>`, 1)}</div>
-        <p class="gw-sub">${R(esc(vm.walkLine), 2)}</p>
-      </div>
-      ${R(`<div class="gw-panel gw-panel--map"><div class="gw-panel__head"><span>Busiest walking day, ${esc(cap(m.routeDay || ''))}</span><span>${num(Math.max(0, m.route.length - 1))} legs</span></div>${mapSVG(m.route.map((r) => r.code), 320, 176)}${picker}</div>`, 3, 'gw-r--block')}
-      ${tiles([tile('Feet', num(m.feet)), tile('Per week', `${num(m.weekMiles, 1)} mi`), tile('Equivalent', m.equiv ? num(m.equiv.n, decimals(m.equiv.n)) : '—', m.equiv ? esc(m.equiv.what) : '')], 4, 3)}`;
+      return card({
+        label: 'Walking distance this semester',
+        hero: heroNum(m.miles, 'mi', decimals(m.miles)),
+        sub: esc(vm.walkLine),
+        body: [
+          panel([`Busiest walking day, ${esc(cap(m.routeDay || ''))}`, `${num(Math.max(0, m.route.length - 1))} legs`], `${mapSVG(m.route.map((r) => r.code), 320, 150)}${picker}`),
+          tileRow([tile('Feet', num(m.feet)), tile('Per week', `${num(m.weekMiles, 1)} mi`), tile('Equivalent', m.equiv ? num(m.equiv.n, decimals(m.equiv.n)) : '—', m.equiv ? esc(m.equiv.what) : '')]),
+        ],
+      });
     },
     share: (vm) => { const m = vm.s.marathon; return { label: 'Walking distance this semester', value: num(m.miles, decimals(m.miles)), unit: 'mi',
       sub: vm.walkLine, map: m.route.map((r) => r.code),
@@ -211,17 +221,12 @@
       const tier = c.missing ? 'UNRANKED' : c.tier;
       const ladder = window.GCCXWrappedStats.CHAPEL_TIERS.map((t) => `
         <div class="gw-ladder__row${t.tier === tier ? ' is-you' : ''}"><b>${esc(cap(t.tier))}</b><span>${esc(t.rule)}</span></div>`).join('');
-      return `
-      <div class="gw-top">
-        ${label(`Chapel standing · ${c.missing ? 'no record' : `${num(c.attended)} of ${num(c.required)}`}`)}
-      </div>
-      <div class="gw-rank">
-        ${R(emblemSVG(tier), 1)}
-        <div class="gw-title gw-rank__tier">${R(esc(cap(tier)), 2)}</div>
-        ${R(`<span class="gw-chip gw-chip--light">${esc(c.missing ? 'No record on file' : cap(c.archetype))}</span>`, 3)}
-        <p class="gw-sub gw-rank__line">${R(esc(c.missing ? 'Chapel data was not available to the extension.' : c.line), 4)}</p>
-      </div>
-      ${R(`<div class="gw-ladder" aria-label="All chapel ranks">${ladder}</div>`, 5, 'gw-r--block')}`;
+      return card({
+        label: `Chapel standing · ${c.missing ? 'no record' : `${num(c.attended)} of ${num(c.required)}`}`,
+        hero: heroWord(cap(tier)),
+        sub: c.missing ? 'Chapel data was not available to the extension.' : `<em>${esc(cap(c.archetype))}.</em><br>${esc(c.line)}`,
+        body: [panel(['All ranks', ''], `<div class="gw-ladder" aria-label="All chapel ranks">${ladder}</div>`)],
+      });
     },
     share: (vm) => { const c = vm.s.chapel; return { label: 'Chapel standing', value: c.missing ? 'Unranked' : cap(c.tier), small: true,
       sub: c.missing ? 'No record on file.' : `${cap(c.archetype)}. ${c.line} ${num(c.attended)} of ${num(c.required)}.`,
@@ -233,21 +238,18 @@
       const termW = Math.min(100 - earnedW, (b.inProgress / b.required) * 100);
       const segs = b.mix.map((x, k) => `<span class="gw-mix__seg gw-mix__seg--${k % 4}" style="flex:${x.pct}" title="${esc(x.label)} ${num(x.pct)}%"></span>`).join('');
       const list = b.mix.map((x, k) => `<span class="gw-key"><i class="gw-mix__seg--${k % 4}"></i>${esc(x.label)} <b>${num(x.pct)}%</b></span>`).join('');
-      return `
-      <div class="gw-top">
-        ${label('Degree progress')}
-        <div class="gw-hero">${R(`<span class="gw-count" data-count="${b.percentDone}">${num(b.percentDone)}</span><span class="gw-unit">%</span>`, 1)}</div>
-        <p class="gw-sub">${R(`Complete. <em>${num(b.creditsLeft)} credits outstanding.</em>`, 2)}</p>
-      </div>
-      ${R(`<div class="gw-panel">
-        <div class="gw-panel__head"><span>Credits</span><span>${num(b.earned + b.inProgress)} of ${num(b.required)}</span></div>
-        <span class="gw-meter" role="img" aria-label="${num(b.percentDone)} percent of credits"><span class="gw-meter__a" style="width:${earnedW}%"></span><span class="gw-meter__b" style="width:${termW}%"></span></span>
-        <div class="gw-keys"><span class="gw-key"><i class="gw-k-a"></i>Earned <b>${num(b.earned)}</b></span><span class="gw-key"><i class="gw-k-b"></i>This term <b>${num(b.inProgress)}</b></span><span class="gw-key"><i class="gw-k-c"></i>Remaining <b>${num(b.creditsLeft)}</b></span></div>
-      </div>`, 3, 'gw-r--block')}
-      ${R(`<div class="gw-panel">
-        <div class="gw-panel__head"><span>Credits by department, this term</span><span>${num(b.mix.length)} ${b.mix.length === 1 ? 'department' : 'departments'}</span></div>
-        ${b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'}
-      </div>`, 4, 'gw-r--block')}`;
+      return card({
+        label: 'Degree progress',
+        hero: heroNum(b.percentDone, '%'),
+        sub: `Complete. <em>${num(b.creditsLeft)} credits outstanding.</em>`,
+        body: [
+          panel(['Credits', `${num(b.earned + b.inProgress)} of ${num(b.required)}`], `
+            <span class="gw-meter" role="img" aria-label="${num(b.percentDone)} percent of credits"><span class="gw-meter__a" style="width:${earnedW}%"></span><span class="gw-meter__b" style="width:${termW}%"></span></span>
+            <div class="gw-keys"><span class="gw-key"><i class="gw-k-a"></i>Earned <b>${num(b.earned)}</b></span><span class="gw-key"><i class="gw-k-b"></i>This term <b>${num(b.inProgress)}</b></span><span class="gw-key"><i class="gw-k-c"></i>Remaining <b>${num(b.creditsLeft)}</b></span></div>`),
+          panel(['Credits by department, this term', `${num(b.mix.length)} ${b.mix.length === 1 ? 'department' : 'departments'}`],
+            b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'),
+        ],
+      });
     },
     share: (vm) => { const b = vm.s.build; return { label: 'Degree progress', value: num(b.percentDone), unit: '%', sub: `Complete. ${num(b.creditsLeft)} credits outstanding.`,
       rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
@@ -255,19 +257,18 @@
     { theme: 'surface', name: 'time', render: (vm) => {
       const t = vm.s.build.time;
       const opts = t.options.map((n) => `<option value="${n}"${n === t.semester ? ' selected' : ''}>${esc(['Freshman', 'Sophomore', 'Junior', 'Senior'][Math.ceil(n / 2) - 1])}</option>`).join('');
-      return `
-      <div class="gw-top">
-        ${label('Time at Grove City')}
-        <div class="gw-hero">${R(`<span class="gw-count" data-count="${t.percent}" data-dec="${decimals(t.percent)}">${num(t.percent, decimals(t.percent))}</span><span class="gw-unit">%</span>`, 1)}</div>
-        <p class="gw-sub">${R('Of school complete after this term.', 2)}${R(`<em>${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.</em>`, 3)}</p>
-      </div>
-      ${R(`<div class="gw-panel">
-        <div class="gw-panel__head"><span>Four-year plan</span><span>Semester ${num(t.semester)} of 8</span></div>
-        <span class="gw-sems" role="img" aria-label="${num(t.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < t.semester - 1 ? 'is-done' : k === t.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
-        <label class="gw-pick"><span>Your year</span><select class="gw-pick__select" data-pick="semester" aria-label="Your year">${opts}</select></label>
-        <p class="gw-note">${t.source === 'myGCC' ? 'Year from your myGCC record.' : t.source === 'picked' ? 'Year set by you.' : 'Estimated from credits. Change your year if it is off.'}</p>
-      </div>`, 3, 'gw-r--block')}
-      ${tiles([tile('Semesters left', num(t.left)), tile('Final term', t.finalTerm ? esc(t.finalTerm) : '—', t.left ? 'Expected' : 'This one')], 4, 2)}`;
+      return card({
+        label: 'Time at Grove City',
+        hero: heroNum(t.percent, '%', decimals(t.percent)),
+        sub: `Of school complete after this term.<br><em>${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.</em>`,
+        body: [
+          panel(['Four-year plan', `Semester ${num(t.semester)} of 8`], `
+            <span class="gw-sems" role="img" aria-label="${num(t.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < t.semester - 1 ? 'is-done' : k === t.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
+            <label class="gw-pick"><span>Your year</span><select class="gw-pick__select" data-pick="semester" aria-label="Your year">${opts}</select></label>
+            <p class="gw-note">${t.source === 'myGCC' ? 'Year from your myGCC record.' : t.source === 'picked' ? 'Year set by you.' : 'Estimated from credits. Change your year if it is off.'}</p>`),
+          tileRow([tile('Semesters left', num(t.left)), tile('Final term', t.finalTerm ? esc(t.finalTerm) : '—', t.left ? 'Expected' : 'This one')]),
+        ],
+      });
     },
     share: (vm) => { const t = vm.s.build.time; return { label: 'Time at Grove City', value: num(t.percent, decimals(t.percent)), unit: '%',
       sub: `Of school complete after this term. ${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.`,
@@ -283,17 +284,15 @@
           <span class="gw-pp__v">${num(x.points)}<small> / ${num(x.cap)}</small></span>
           <span class="gw-pp__track"><span class="gw-pp__you" style="--w:${(x.points / x.cap) * 100}%;--d:${400 + k * 90}ms"></span></span>
         </div>`).join('');
-      return `
-      <div class="gw-top">
-        ${label('Schedule pain index')}
-        <div class="gw-hero gw-hero--sm">${R(`<span class="gw-count" data-count="${p.score}">${num(p.score)}</span><span class="gw-unit">/100</span>`, 1)}</div>
-        <p class="gw-sub">${R(`<em>${esc(p.band)}.</em>`, 2)}</p>
-      </div>
-      ${R(`<div class="gw-panel gw-panel--pp">${rows}</div>`, 3, 'gw-r--block')}`;
+      return card({
+        label: 'Schedule pain index',
+        hero: heroNum(p.score, '/100'),
+        sub: `<em>${esc(p.band)}.</em>`,
+        body: [panel(null, rows, 'gw-panel--pp')],
+      });
     },
     share: (vm) => { const p = vm.s.pain; return { label: 'Schedule pain index', value: num(p.score), unit: '/100', sub: `${p.band}.`,
       rows: [...p.parts].sort((a, b) => b.points / b.cap - a.points / a.cap).map((x) => [x.label, `${num(x.points)} / ${num(x.cap)}`]) }; } },
-
     { theme: 'summary', name: 'summary', render: (vm) => {
       const s = vm.s;
       return `
