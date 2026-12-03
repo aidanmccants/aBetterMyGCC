@@ -234,12 +234,12 @@
       return card({
         label: `Chapel standing · ${c.missing ? 'no record' : `${num(c.attended)} of ${num(c.required)}`}`,
         hero: heroWord(cap(tier)),
-        sub: c.missing ? 'Chapel data was not available to the extension.' : `<em>${esc(cap(c.archetype))}.</em><br>${esc(c.line)}`,
+        sub: c.missing ? 'Chapel data was not available to the extension.' : `<em>${esc(c.archetype)}.</em><br>${esc(c.line)}`,
         body: [panel(['All ranks', ''], `<div class="gw-ladder" aria-label="All chapel ranks">${ladder}</div>`)],
       });
     },
     share: (vm) => { const c = vm.s.chapel; return { label: 'Chapel standing', value: c.missing ? 'Unranked' : cap(c.tier), small: true,
-      sub: c.missing ? 'No record on file.' : `${cap(c.archetype)}. ${c.line} ${num(c.attended)} of ${num(c.required)}.`,
+      sub: c.missing ? 'No record on file.' : `${c.archetype}. ${c.line}`,
       rows: window.GCCXWrappedStats.CHAPEL_TIERS.map((t) => [cap(t.tier), t.rule, !c.missing && t.tier === c.tier]) }; } },
 
     { theme: 'surface', name: 'progress', render: (vm) => {

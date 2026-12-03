@@ -289,24 +289,25 @@
     const done = attended >= required;
     const margin = attended - required;
     let archetype; let line; let tier;
+    // Copy: the fact, then stop (no nicknames). Approved wording.
     if (margin >= 4) {
-      archetype = 'THE SPEEDRUNNER'; tier = 'GRANDMASTER';
-      line = `Requirement exceeded by ${margin}.`;
+      archetype = 'Well ahead'; tier = 'GRANDMASTER';
+      line = `${margin} more than required.`;
     } else if (margin >= 1) {
-      archetype = 'STEADY EDDIE'; tier = 'DIAMOND';
-      line = `Requirement exceeded by ${margin}.`;
+      archetype = 'Ahead'; tier = 'DIAMOND';
+      line = `${margin} more than required.`;
     } else if (margin === 0) {
-      archetype = 'STEADY EDDIE'; tier = 'GOLD';
-      line = 'Status: Mathematically eligible. Margin of error: 0.';
+      archetype = 'Exactly enough'; tier = 'GOLD';
+      line = `${attended} of ${required}. No spare.`;
     } else if (attended >= Math.floor(required * now)) {
-      archetype = 'STEADY EDDIE'; tier = 'SILVER';
-      line = `On schedule. ${-margin} remaining.`;
+      archetype = 'On pace'; tier = 'SILVER';
+      line = `${-margin} remaining.`;
     } else if (now > 0.75) {
-      archetype = 'LIVING ON A PRAYER'; tier = 'BRONZE';
-      line = `${-margin} remaining. Calendar availability: limited.`;
+      archetype = 'Behind'; tier = 'BRONZE';
+      line = `${-margin} remaining, few dates left.`;
     } else {
-      archetype = 'BEHIND SCHEDULE'; tier = 'BRONZE';
-      line = `${-margin} remaining. Recovery remains possible.`;
+      archetype = 'Behind schedule'; tier = 'BRONZE';
+      line = `${-margin} remaining. Still possible.`;
     }
     return { attended, required, done, archetype, tier, line, missing: !!ch.missing, termProgress: round1(now * 100) };
   }

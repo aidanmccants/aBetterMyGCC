@@ -94,11 +94,13 @@ test('time through school: estimate from credits, or the year the student picks'
 test('chapel rank comes from the count alone (myGCC has no completion dates)', () => {
   const at = (attended, asOf = term.asOf) => W.compute({ ...base, term: { ...term, asOf }, chapel: { attended, required: 16 } }).chapel;
   assert.equal(at(20).tier, 'GRANDMASTER');
-  assert.equal(at(20).archetype, 'THE SPEEDRUNNER');
+  assert.equal(at(20).archetype, 'Well ahead');
+  assert.equal(at(20).line, '4 more than required.');
   assert.equal(at(17).tier, 'DIAMOND');
-  assert.equal(at(16).line, 'Status: Mathematically eligible. Margin of error: 0.');
-  assert.equal(at(4).archetype, 'LIVING ON A PRAYER');           // last day of term, 12 short
-  assert.equal(at(4, '2026-09-02').archetype, 'STEADY EDDIE');   // same count, early in term: on pace
+  assert.equal(at(16).line, '16 of 16. No spare.');
+  assert.equal(at(4).archetype, 'Behind');                        // last day of term, 12 short
+  assert.equal(at(4).line, '12 remaining, few dates left.');
+  assert.equal(at(4, '2026-09-02').archetype, 'On pace');        // same count, early in term: on pace
   assert.equal(at(4).done, false);
 });
 
