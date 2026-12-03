@@ -203,7 +203,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-bar__pct { font: 600 3.3cqw/1 var(--x-sans); text-align: right; color: var(--x-muted); }
 /* professor names: a wider name column, cut with an ellipsis */
 .gw-bars--names .gw-bar { grid-template-columns: 31cqw 1fr 11cqw; }
-.gw-bars--names .gw-bar__code { font-size: 3.4cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+.gw-bars--names .gw-bar__code { font-size: 3.4cqw; line-height: 1.15; overflow-wrap: anywhere; } /* long names wrap onto a second line */
 /* bars on the dark card, as the pain index draws them: white on a faint track, the top (or tied top) crimson */
 .gw-slide--ink .gw-bar__track { background: rgba(255, 255, 255, .2); }
 .gw-slide--ink .gw-bar__fill { background: #ffffff; }
