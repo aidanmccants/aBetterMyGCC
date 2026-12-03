@@ -16,8 +16,8 @@
   const MOCK_STUDENT = {
     student: { first: 'Jordan' },
     term: {
-      label: "FALL '26", start: '2026-08-26', end: '2026-12-11', asOf: '2026-12-02',
-      breaks: [['2026-10-16', '2026-10-19'], ['2026-11-25', '2026-11-29']],
+      label: "FALL '26", start: '2026-08-24', end: '2026-12-09', asOf: '2026-12-02', // the registrar's Fall '26
+      breaks: [['2026-09-07', '2026-09-07'], ['2026-10-15', '2026-10-18'], ['2026-11-21', '2026-11-29']],
     },
     classes: [
       { code: 'ECON 201 A', title: 'Principles of Macroeconomics', credits: 3, days: 'MWF', start: '08:00', end: '08:50', room: 'HAL 103' },

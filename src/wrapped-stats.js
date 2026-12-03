@@ -6,7 +6,7 @@
 // Input shape (see MOCK_STUDENT in wrapped.js for a full example):
 //   {
 //     student:  { first: 'Jordan', classYear: 2028 },
-//     term:     { label: "FALL '26", start: '2026-08-26', end: '2026-12-11',
+//     term:     { label: "FALL '26", start: '2026-08-24', end: '2026-12-09',
 //                 breaks: [['2026-10-16', '2026-10-19'], ...], asOf: '2026-12-02' },
 //     classes:  [{ code: 'ECON 201 A', title: '...', credits: 3, days: 'MWF',
 //                  start: '08:00', end: '08:50', room: 'HAL 103' }, ...],
@@ -47,6 +47,8 @@
   const BACK_TO_BACK_MIN = 20;          // a gap this short means walking straight there
   const HOME_GAP_MIN = 90;              // with a home hall picked: a gap this long means going home
   const AWKWARD_GAP = [50, 180];        // too long to rush, too short to go home
+  // With a home hall picked, a gap of HOME_GAP_MIN or more is a trip home, not an awkward gap.
+  const awkwardMax = (home) => (home ? HOME_GAP_MIN - 1 : AWKWARD_GAP[1]);
   const FEET_PER_MILE = 5280;
   const UNKNOWN_WALK_FT = 1000;
   const MARATHON = 26.2;
@@ -136,7 +138,7 @@
           const gap = list[i].start - list[i - 1].end;
           if (home && gap >= HOME_GAP_MIN) { feet += distance(list[i - 1].bldg, home) + distance(home, list[i].bldg); stop(home); }
           else if (home ? gap >= 0 : gap >= 0 && gap <= BACK_TO_BACK_MIN) feet += distance(list[i - 1].bldg, list[i].bldg);
-          if (gap >= AWKWARD_GAP[0] && gap <= AWKWARD_GAP[1]) awkward++;
+          if (gap >= AWKWARD_GAP[0] && gap <= awkwardMax(home)) awkward++;
         }
         stop(list[i].bldg);
       }
@@ -200,6 +202,7 @@
       eightAMs: week.reduce((n, w) => n + w.list.filter((c) => c.start < 8 * 60 + 30).length, 0),
       fridayPMs: byWeekday[5].list.filter((c) => c.start >= 12 * 60).length,
       awkwardGaps: week.reduce((n, w) => n + w.awkward, 0),
+      awkwardRange: `${AWKWARD_GAP[0]} to ${awkwardMax(home)} min`,
       walkMiles: week.reduce((n, w) => n + w.feet, 0) / FEET_PER_MILE,
       credits: build.inProgress, // this term's courses, online ones included
       busiestClasses: busiest ? busiest[1].list.length : 0,
@@ -209,7 +212,7 @@
     // How the numbers were reached, for the live log (Settings > Help > Open live log).
     const hhmm = (m) => `${Math.floor(m / 60)}:${pad(m % 60)}`;
     const trace = {
-      teachingDays: days.length, breaks: term.breaks || [],
+      teachingDays: days.length, termDates: `${term.start} to ${term.end}`, breaks: term.breaks || [], calendar: term.calendar || 'given',
       walkRule: home ? `home ${home}: hall -> first class, last class -> hall, home for gaps >= ${HOME_GAP_MIN} min, other gaps walked directly`
         : `back-to-back only: gaps <= ${BACK_TO_BACK_MIN} min between different buildings`,
       week: Object.entries(byWeekday).filter(([, w]) => w.list.length).map(([wd, w]) => ({
@@ -373,14 +376,14 @@
   //   part          points                                        cap
   //   eightAMs      6 per class starting before 8:30               30
   //   fridayPMs     5 per Friday class from noon                   10
-  //   awkwardGaps   3 per 50-180 minute gap                        15
+  //   awkwardGaps   3 per 50-180 minute gap (50-89 with a home hall) 15
   //   walking       5 per mile walked between classes              15
   //   load          credit hours: 12 = 1 point up to 18 = 20; under 12 (part-time) = 0   20
   //   busiestDay    2.5 per class past two on the busiest day; six classes = 10   10
   const PAIN_PARTS = [
     { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} per week` },
     { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} per week` },
-    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} per week (50 to 180 min)` },
+    { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} per week (${p.awkwardRange || '50 to 180 min'})` },
     { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi / week` },
     { key: 'load', label: 'Credit load', cap: 20, pts: (p) => (p.credits < 12 ? 0 : 1 + ((Math.min(p.credits, 18) - 12) * 19) / 6),
       raw: (p) => (p.credits < 12 ? `${round1(p.credits)} credits (part-time)` : `${round1(p.credits)} credits`) },
@@ -406,11 +409,56 @@
     const m = /(fall|spring|winter|summer|may)\D*(\d{4})/i.exec(String(t || ''));
     return m ? `${m[1].toUpperCase()} '${m[2].slice(2)}` : 'THIS TERM';
   }
-  // Thanksgiving break, Wednesday to Sunday of the fourth Thursday of November.
-  function thanksgiving(year) {
-    const nov1 = new Date(year, 10, 1);
-    const thu = 1 + ((4 - nov1.getDay() + 7) % 7) + 21;
-    return [iso(new Date(year, 10, thu - 1)), iso(new Date(year, 10, thu + 3))];
+  // ---- Grove City's academic calendar ---------------------------------------------------
+  // myGCC does not publish the calendar, so it is written out here from the registrar's
+  // calendars (gcc.edu/Portals/0/2025-2026-Calendar.pdf, 2026-2027, 2027-2028). Add each
+  // new year when it is published. `off`: days with no day classes, both ends included.
+  // `lastClass`: the last day of classes; the study day and final exams after it are not
+  // class days. Terms not listed fall back to calendarRules().
+  const GCC_CALENDAR = {
+    "FALL '25": { start: '2025-08-25', lastClass: '2025-12-10',
+      off: [['2025-09-01', '2025-09-01'], ['2025-10-16', '2025-10-19'], ['2025-11-22', '2025-11-30']] },
+    "SPRING '26": { start: '2026-01-12', lastClass: '2026-04-29',
+      off: [['2026-02-28', '2026-03-08'], ['2026-04-02', '2026-04-06']] },
+    "FALL '26": { start: '2026-08-24', lastClass: '2026-12-09',
+      off: [['2026-09-07', '2026-09-07'], ['2026-10-15', '2026-10-18'], ['2026-11-21', '2026-11-29']] },
+    "SPRING '27": { start: '2027-01-11', lastClass: '2027-04-28',
+      off: [['2027-02-20', '2027-02-28'], ['2027-03-25', '2027-03-29']] },
+    "FALL '27": { start: '2027-08-23', lastClass: '2027-12-08',
+      off: [['2027-09-06', '2027-09-06'], ['2027-10-14', '2027-10-17'], ['2027-11-20', '2027-11-28']] },
+    "SPRING '28": { start: '2028-01-10', lastClass: '2028-04-26',
+      off: [['2028-02-26', '2028-03-05'], ['2028-04-13', '2028-04-17']] },
+  };
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  // Easter Sunday (Gregorian, anonymous algorithm).
+  function easter(y) {
+    const a = y % 19; const b = Math.floor(y / 100); const c = y % 100;
+    const d = Math.floor(b / 4); const e = b % 4; const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3); const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4); const k = c % 4; const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31); const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(y, month - 1, day);
+  }
+  // A term the table does not list: the breaks that follow a fixed rule. Fall and spring
+  // break move from year to year, so they cannot be worked out and are left in.
+  //   Labor Day                  the first Monday of September
+  //   Thanksgiving recess        the Saturday before Thanksgiving to the Sunday after
+  //   Easter recess              Thursday before Easter to Easter Monday (day classes)
+  function calendarRules(start, end) {
+    const out = [];
+    const add = (a, b) => { const r = [iso(a), iso(b)]; if (r[1] >= start && r[0] <= end) out.push(r); };
+    for (let y = Number(start.slice(0, 4)); y <= Number(end.slice(0, 4)); y++) {
+      const sep1 = new Date(y, 8, 1);
+      const labor = addDays(sep1, (8 - sep1.getDay()) % 7);
+      add(labor, labor);
+      const nov1 = new Date(y, 10, 1);
+      const thanks = addDays(nov1, ((4 - nov1.getDay() + 7) % 7) + 21);
+      add(addDays(thanks, -5), addDays(thanks, 3));
+      const e = easter(y);
+      add(addDays(e, -3), addDays(e, 1));
+    }
+    return out;
   }
   function fromCache(c, opts) {
     const o = opts || {};
@@ -425,20 +473,24 @@
     const starts = courses.map((x) => day(x.start)).filter(Boolean).sort();
     const ends = courses.map((x) => day(x.end)).filter(Boolean).sort();
     const today = o.today ? new Date(o.today) : new Date();
-    const start = starts[0] || iso(new Date(today.getFullYear(), today.getMonth() - 3, today.getDate()));
-    const end = ends[ends.length - 1] || iso(today);
-    const breaks = [];
-    const y = Number(start.slice(0, 4));
-    const tg = thanksgiving(y);
-    if (tg[0] >= start && tg[0] <= end) breaks.push(tg);
+    const label = termLabel(sched.term);
+    const cal = GCC_CALENDAR[label];
+    // The registrar's calendar when the term is listed (first day of classes to the last,
+    // finals left out); otherwise the course dates myGCC shows and the fixed-rule breaks.
+    const start = cal ? cal.start : starts[0] || iso(new Date(today.getFullYear(), today.getMonth() - 3, today.getDate()));
+    const end = cal ? cal.lastClass : ends[ends.length - 1] || iso(today);
+    const breaks = cal ? cal.off.map((r) => r.slice()) : calendarRules(start, end);
 
     const ch = (c && c.chapel) || null;
     let chapel = null;
     if (ch && ch.required != null) {
       const required = Number(ch.required) || 0;
-      const attended = ch.remaining != null ? required - Number(ch.remaining)
-        : (Number(ch.attended) || 0) + (Number(ch.special) || 0) + (Number(ch.rollover) || 0);
-      chapel = { required, attended: Math.max(0, Math.max(attended, Number(ch.attended) || 0)) };
+      // Count the parts myGCC lists. "Remaining" stops at 0 once the requirement is met, so
+      // it only gives a count while it is above 0; at 0 it means "at least the requirement".
+      const parts = (Number(ch.attended) || 0) + (Number(ch.special) || 0) + (Number(ch.rollover) || 0);
+      const left = ch.remaining == null || Number.isNaN(Number(ch.remaining)) ? null : Number(ch.remaining);
+      const fromLeft = left == null ? 0 : left > 0 ? required - left : required;
+      chapel = { required, attended: Math.max(0, parts, fromLeft) };
     }
     const sg = (c && c.standing) || {};
     const termCredits = courses.reduce((n, x) => n + (Number(x.credits) || 0), 0); // online courses included
@@ -451,7 +503,7 @@
     const required = needed >= earned + inProgress ? needed : needed > 0 ? earned + inProgress + needed : 128;
     return {
       student: { first: String(o.first || 'Student') },
-      term: { label: termLabel(sched.term), start, end, breaks, asOf: iso(today) },
+      term: { label, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : 'rules' },
       classes,
       courses: courses.map((x) => ({ code: x.code, credits: Number(x.credits) || 0, online: !(x.meetings || []).length })),
       classLevel: (c && c.standing && c.standing.classLevel) || null,
@@ -472,7 +524,7 @@
     });
   }
 
-  const api = { semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { GCC_CALENDAR, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

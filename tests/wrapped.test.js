@@ -158,10 +158,54 @@ test('fromCache reads the dashboard records (lib.js parseSchedule / parseChapel 
   assert.deepEqual(raw.chapel, { required: 16, attended: 11 });
   assert.equal(raw.credits.required, 128);
   assert.equal(raw.credits.inProgress, 3);            // this term's schedule (one 3-credit course), not the degree page's 35
-  assert.deepEqual(raw.term.breaks, [['2026-11-25', '2026-11-29']]); // Thanksgiving
+  // Fall '26 is in the registrar's calendar: classes Aug 24 to Dec 9 (finals left out),
+  // Labor Day, fall break, and the whole Thanksgiving week off.
+  assert.equal(raw.term.calendar, 'registrar');
+  assert.equal(raw.term.start, '2026-08-24');
+  assert.equal(raw.term.end, '2026-12-09');
+  assert.deepEqual(raw.term.breaks, [['2026-09-07', '2026-09-07'], ['2026-10-15', '2026-10-18'], ['2026-11-21', '2026-11-29']]);
   const s = W.compute(raw);
   assert.ok(s.hours.total > 0);
   assert.equal(s.buildings.top, 'HAL');
+});
+
+test('a term not in the calendar table gets the fixed-rule breaks', () => {
+  const raw = W.fromCache({ schedule: { term: 'Fall 2031 Semester', courses: [
+    { code: 'ECON 201 A', credits: 3, start: '2031-08-25T04:00:00.000Z', end: '2031-12-12T05:00:00.000Z', meetings: [{ days: [1], start: 480, end: 530, room: 'HAL 103' }] },
+  ] } }, { today: '2031-12-02T12:00:00' });
+  assert.equal(raw.term.calendar, 'rules');
+  // Labor Day Mon Sept 1; Thanksgiving is Thu Nov 27, so Sat Nov 22 to Sun Nov 30.
+  assert.deepEqual(raw.term.breaks, [['2031-09-01', '2031-09-01'], ['2031-11-22', '2031-11-30']]);
+  // Easter: the table's springs match the rule (Thursday before to Easter Monday).
+  for (const [label, cal] of Object.entries(W.GCC_CALENDAR)) {
+    if (!/SPRING/.test(label)) continue;
+    const rule = W.calendarRules(cal.start, cal.lastClass);
+    assert.ok(cal.off.some((r) => r[0] === rule[0][0] && r[1] === rule[0][1]), label);
+  }
+  assert.equal(W.teachingDays({ start: '2026-08-24', end: '2026-12-09', breaks: W.GCC_CALENDAR["FALL '26"].off }).length, 70); // counted separately
+});
+
+test('chapel count: remaining stops at 0, so it only counts while above 0', () => {
+  const ch = (chapel) => W.fromCache({ schedule: { term: 'Fall 2026', courses: [] }, chapel }).chapel;
+  assert.equal(ch({ required: 16, attended: 18, special: 2, rollover: 0, remaining: 0 }).attended, 20); // over: the parts
+  assert.equal(ch({ required: 16, attended: null, special: null, rollover: null, remaining: 0 }).attended, 16); // at least met
+  assert.equal(ch({ required: 16, attended: 9, special: 0, rollover: 0, remaining: 7 }).attended, 9); // short
+  assert.equal(ch({ required: 16, attended: 9, special: 1, rollover: 1, remaining: 5 }).attended, 11);
+  assert.equal(ch({ required: 16, attended: 9, special: 1, rollover: null, remaining: null }).attended, 10); // no remaining column
+});
+
+test('with a home hall, a gap long enough to go home is not an awkward gap', () => {
+  const day = { term, classes: [
+    { code: 'A 1', credits: 3, days: 'M', start: '08:00', end: '08:50', room: 'HAL 103' },
+    { code: 'B 1', credits: 3, days: 'M', start: '09:50', end: '10:40', room: 'STEM 120' },  // 60 min gap
+    { code: 'C 1', credits: 3, days: 'M', start: '12:40', end: '13:30', room: 'HOYT 120' },  // 120 min gap
+  ] };
+  const plain = W.compute(day).pain;
+  const home = W.compute({ ...day, home: 'HICKS' }).pain;
+  assert.equal(plain.week.awkwardGaps, 2);
+  assert.equal(home.week.awkwardGaps, 1); // the 120 minute gap is a trip home
+  assert.match(plain.parts.find((p) => p.key === 'awkwardGaps').raw, /50 to 180 min/);
+  assert.match(home.parts.find((p) => p.key === 'awkwardGaps').raw, /50 to 89 min/);
 });
 
 test('times and days parse in the formats myGCC uses', () => {
