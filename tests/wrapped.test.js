@@ -246,3 +246,33 @@ test('times and days parse in the formats myGCC uses', () => {
   assert.equal(W.building('MAIN STEM 376'), 'MAIN'); // prettyRoom already strips MAIN in practice
   assert.equal(W.building('RH 211'), 'ROCK');
 });
+
+test('most-seen professor: class time per instructor, names as myGCC lists them', () => {
+  const withProfs = { ...base, classes: [
+    { ...base.classes[0], instructor: 'Halvorsen, Dr. Mark' },                  // MWF 50 min
+    { ...base.classes[1], instructor: 'PENWRIGHT, TOMAS' },                     // MWF 50 min, caps, no title
+    { ...base.classes[2], instructor: 'Halvorsen, Dr. Mark; Underhill, Dr. Rosa' }, // TR 75 min, co-taught
+    { ...base.classes[3], instructor: 'Staff' },                                // placeholder: not counted
+  ] };
+  const f = W.compute(withProfs).faculty;
+  assert.equal(f.missing, false);
+  assert.deepEqual(f.list.map((x) => x.name), ['Dr. Halvorsen', 'Dr. Underhill', 'Prof. Penwright']);
+  assert.equal(f.top.full, 'Mark Halvorsen');
+  assert.equal(f.list[2].full, 'Tomas Penwright');
+  // 5 MWF days x 50 min + 4 TR days x 75 min = 550 min
+  assert.equal(f.top.hours, Math.round(550 / 60));
+  assert.deepEqual(f.top.courses, ['ECON 201', 'HUMA 202']);
+  assert.equal(f.top.perWeek, 3 + 2);
+  assert.equal(f.list.reduce((n, x) => n + x.pct, 0), 100);
+  assert.equal(f.tie, false);
+  // no instructors on file: the card stays off
+  assert.equal(W.compute(base).faculty.missing, true);
+});
+
+test('fromCache carries instructors through to the faculty count', () => {
+  const raw = W.fromCache({ schedule: { term: 'Fall 2026', courses: [
+    { code: 'COMP 205 A', credits: 3, instructor: 'Penwright, Dr. Tomas', meetings: [{ days: [1, 3, 5], start: 540, end: 590, room: 'STEM 214' }] },
+  ] } }, { today: '2026-12-02T12:00:00' });
+  assert.equal(raw.classes[0].instructor, 'Penwright, Dr. Tomas');
+  assert.equal(W.compute(raw).faculty.top.name, 'Dr. Penwright');
+});

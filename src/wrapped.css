@@ -201,6 +201,14 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-bar__fill { position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: 9999px; background: var(--x-accent); transform: scaleX(0); transform-origin: left center; }
 .is-active .gw-bar__fill { transform: none; transition: transform 1s var(--gw-ease) var(--d); will-change: transform; }
 .gw-bar__pct { font: 600 3.3cqw/1 var(--x-sans); text-align: right; color: var(--x-muted); }
+/* professor names: a wider name column, cut with an ellipsis */
+.gw-bars--names .gw-bar { grid-template-columns: 31cqw 1fr 11cqw; }
+.gw-bars--names .gw-bar__code { font-size: 3.4cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+/* bars on the dark card, as the pain index draws them: white on a faint track, the top one crimson */
+.gw-slide--ink .gw-bar__track { background: rgba(255, 255, 255, .2); }
+.gw-slide--ink .gw-bar__fill { background: #ffffff; }
+.gw-slide--ink .gw-bar:first-child .gw-bar__fill { background: var(--x-accent); }
+.gw-slide--ink .gw-bar__pct { color: inherit; opacity: .78; }
 
 /* most frequented room(s) */
 .gw-room { display: flex; justify-content: space-between; align-items: baseline; gap: 3cqw; font: 500 3cqw/1.25 var(--x-sans); color: var(--x-muted); }

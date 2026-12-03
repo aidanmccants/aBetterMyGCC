@@ -20,12 +20,12 @@
       breaks: [['2026-09-07', '2026-09-07'], ['2026-10-15', '2026-10-18'], ['2026-11-21', '2026-11-29']],
     },
     classes: [
-      { code: 'ECON 201 A', title: 'Principles of Macroeconomics', credits: 3, days: 'MWF', start: '08:00', end: '08:50', room: 'HAL 103' },
-      { code: 'SPAN 201 B', title: 'Intermediate Spanish I', credits: 3, days: 'MWF', start: '09:00', end: '09:50', room: 'HAL 306' },
-      { code: 'COMP 141 A', title: 'Computer Programming I', credits: 3, days: 'MWF', start: '10:00', end: '10:50', room: 'STEM 120' },
-      { code: 'HUMA 202 C', title: 'Civilization and the Speculative Mind', credits: 3, days: 'MWF', start: '11:00', end: '11:50', room: 'HOYT 120' },
-      { code: 'ECON 302 A', title: 'Intermediate Microeconomics', credits: 3, days: 'TR', start: '09:30', end: '10:45', room: 'HAL 103' },
-      { code: 'ECON 290 L', title: 'Econometrics Lab', credits: 0, days: 'F', start: '13:00', end: '15:50', room: 'HAL 214' },
+      { code: 'ECON 201 A', title: 'Principles of Macroeconomics', credits: 3, days: 'MWF', start: '08:00', end: '08:50', room: 'HAL 103', instructor: 'Halvorsen, Dr. Mark' },
+      { code: 'SPAN 201 B', title: 'Intermediate Spanish I', credits: 3, days: 'MWF', start: '09:00', end: '09:50', room: 'HAL 306', instructor: 'Ortega, Prof. Lucia' },
+      { code: 'COMP 141 A', title: 'Computer Programming I', credits: 3, days: 'MWF', start: '10:00', end: '10:50', room: 'STEM 120', instructor: 'Penwright, Dr. Tomas' },
+      { code: 'HUMA 202 C', title: 'Civilization and the Speculative Mind', credits: 3, days: 'MWF', start: '11:00', end: '11:50', room: 'HOYT 120', instructor: 'Underhill, Dr. Rosa' },
+      { code: 'ECON 302 A', title: 'Intermediate Microeconomics', credits: 3, days: 'TR', start: '09:30', end: '10:45', room: 'HAL 103', instructor: 'Halvorsen, Dr. Mark' },
+      { code: 'ECON 290 L', title: 'Econometrics Lab', credits: 0, days: 'F', start: '13:00', end: '15:50', room: 'HAL 214', instructor: 'Brandt, Dr. Kelsey' },
     ],
     chapel: { attended: 20, required: 16 },
     credits: { earned: 61, inProgress: 15, required: 128 },
@@ -149,6 +149,18 @@
     ? '<button class="ux-btn is-primary gw-cta is-loading" type="button" disabled aria-busy="true">Loading…</button>'
     : '<button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>'}
       </div>`;
+  // The professor card's second line: what the hours amount to, deadpan.
+  const facultyLine = (f) => {
+    const p = f.top; const next = f.list[1];
+    if (!next) return 'The only instructor on file.';
+    if (f.tie) return `Level with ${next.name}.`;
+    return p.pct >= 50 ? `${p.pct}% of all class time.` : `${p.hours - next.hours} more than ${next.name}.`;
+  };
+  // Course numbers with the department said once: ['ECON 201', 'ECON 302'] -> 'ECON 201, 302'.
+  const courseList = (codes) => codes.reduce((out, c, i) => {
+    const [dep, n] = c.split(' '); const prev = i ? codes[i - 1].split(' ')[0] : '';
+    return out + (i ? ', ' : '') + (dep === prev && n ? n : c);
+  }, '');
   // Term name from the calendar, for the cover before the schedule is read.
   const guessTerm = (d = new Date()) => `${d.getMonth() >= 6 ? 'Fall' : 'Spring'} '${String(d.getFullYear() - (d.getMonth() === 0 ? 1 : 0)).slice(2)}`;
 
@@ -200,6 +212,30 @@
     },
     share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
       rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ...(b.topRooms.length ? [[b.tie ? 'Top rooms (tie)' : 'Top room', b.topRooms.slice(0, 3).map((r) => r.room).join(', ')]] : [])] }; } },
+
+    // Most-seen professor: class time with each instructor this term. Off when the schedule
+    // lists no instructors.
+    { theme: 'ink', name: 'faculty', when: (vm) => !vm.s.faculty.missing, render: (vm) => {
+      const f = vm.s.faculty; const p = f.top;
+      const rows = f.list.slice(0, 4).map((x, k) => `
+        <div class="gw-bar">
+          <span class="gw-bar__code" title="${esc(x.full)}">${esc(x.name)}</span>
+          <span class="gw-bar__track"><span class="gw-bar__fill" style="--w:${x.pct}%;--d:${450 + k * 120}ms"></span></span>
+          <span class="gw-bar__pct">${num(x.hours)} hrs</span>
+        </div>`).join('');
+      return card({
+        label: f.tie ? 'Most-seen professor (tie)' : 'Most-seen professor',
+        hero: heroWord(p.name),
+        sub: `<span class="gw-count" data-count="${p.hours}">${num(p.hours)}</span> hours together this term.<br><em>${esc(facultyLine(f))}</em>`,
+        body: [
+          panel(['Class time by professor', `${num(f.list.length)} ${f.list.length === 1 ? 'professor' : 'professors'}`], `<div class="gw-bars gw-bars--names">${rows}</div>`),
+          tileRow([tile('Share', `${num(p.pct)}%`, 'of class time'), tile(p.courses.length === 1 ? 'Course' : 'Courses', num(p.courses.length), esc(courseList(p.courses))), tile('Per week', num(p.perWeek), p.perWeek === 1 ? 'meeting' : 'meetings')]),
+        ],
+      });
+    },
+    share: (vm) => { const f = vm.s.faculty; const p = f.top; return { label: f.tie ? 'Most-seen professor (tie)' : 'Most-seen professor', value: p.name, small: true,
+      sub: `${num(p.hours)} hours together this term. ${facultyLine(f)}`,
+      rows: [...f.list.slice(0, 3).map((x) => [x.name, `${num(x.hours)} hrs`, x === p]), [p.courses.length === 1 ? 'Course' : 'Courses', courseList(p.courses)]] }; } },
 
     { theme: 'surface', name: 'walking', render: (vm) => {
       const m = vm.s.marathon;
@@ -421,6 +457,7 @@
     if (state) state.raw = input;
     let vm;
     await step('Counting meetings', async () => { vm = viewModel(input); return num(vm.s.hours.meetings); });
+    await step('Counting faculty', async () => (vm.s.faculty.top ? `${vm.s.faculty.top.name}, ${num(vm.s.faculty.top.hours)} hrs` : 'none listed'));
     await step('Locating buildings', async () => vm.s.buildings.list.slice(0, 3).map((b) => b.code).join(', ') || 'none');
     await step('Measuring walks', async () => `${num(vm.s.marathon.miles, 1)} mi`);
     await step('Scoring schedule', async () => `${num(vm.s.pain.score)}/100`);
@@ -429,7 +466,7 @@
     log('compiled', {
       input: { term: input.term, classes: (input.classes || []).length, courses: input.courses, chapel: input.chapel, credits: input.credits,
         classLevel: input.classLevel || null, home: input.home || null, semesterPicked: input.semester || null },
-      inClass: S.hours, buildings: S.buildings, walking: { ...S.marathon, route: S.marathon.route.map((r) => r.code) },
+      inClass: S.hours, buildings: S.buildings, faculty: S.faculty, walking: { ...S.marathon, route: S.marathon.route.map((r) => r.code) },
       chapel: S.chapel, degree: S.build, painIndex: S.pain, trace: S.trace, steps,
     });
     return vm;

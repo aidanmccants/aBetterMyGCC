@@ -9,7 +9,8 @@
 //     term:     { label: "FALL '26", start: '2026-08-24', end: '2026-12-09',
 //                 breaks: [['2026-10-16', '2026-10-19'], ...], asOf: '2026-12-02' },
 //     classes:  [{ code: 'ECON 201 A', title: '...', credits: 3, days: 'MWF',
-//                  start: '08:00', end: '08:50', room: 'HAL 103' }, ...],
+//                  start: '08:00', end: '08:50', room: 'HAL 103',
+//                  instructor: 'Penwright, Dr. Tomas' }, ...],   (several joined with '; ')
 //     chapel:   { attended: 20, required: 16 },
 //     credits:  { earned: 61, inProgress: 15, required: 128 },
 //   }
@@ -97,8 +98,35 @@
       code: String(c.code || ''), title: String(c.title || ''), credits: Math.max(0, Number(c.credits) || 0),
       days: daysOf(c.days), start, end, mins: Math.max(0, end - start),
       room: String(c.room || 'TBA'), bldg: building(c.room), prefix,
+      faculty: instructors(c.instructor),
     };
   }
+
+  // myGCC lists instructors as "Last, Title First" ("Penwright, Dr. Tomas"), several to a
+  // course separated by '; ' or new lines. Each becomes { key, short, full }:
+  //   "Penwright, Dr. Tomas" -> short "Dr. Penwright", full "Tomas Penwright"
+  //   "Penwright, Tomas" or "Tomas Penwright" -> short "Prof. Penwright"
+  // Placeholders (Staff, TBA) are dropped.
+  const TITLES = /^(dr|prof|professor|mr|mrs|ms|miss|rev|pastor|coach)\.?$/i;
+  function instructor(raw) {
+    const t = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!t || /^(staff|tba|tbd|to be announced|faculty|instructor)\b/i.test(t)) return null;
+    let last; let rest;
+    if (t.includes(',')) { [last, rest] = t.split(/,(.*)/s).map((x) => x.trim()); }
+    else { const w = t.split(' '); last = w.pop(); rest = w.join(' '); }
+    const words = (rest || '').split(' ').filter(Boolean);
+    const title = words.length && TITLES.test(words[0]) ? words.shift() : '';
+    if (!last) return null;
+    const pretty = (x) => (x === x.toUpperCase() || x === x.toLowerCase() ? x.toLowerCase().replace(/(^|[\s'-])(\S)/g, (m, a, b) => a + b.toUpperCase()) : x);
+    last = pretty(last);
+    const first = words.map(pretty).join(' ');
+    const head = /^dr/i.test(title) ? 'Dr.' : /^(mr|mrs|ms|miss)/i.test(title) ? `${pretty(title.replace(/\.$/, ''))}.` : /^(rev|pastor)/i.test(title) ? 'Rev.' : /^coach/i.test(title) ? 'Coach' : 'Prof.';
+    return { key: `${last}|${first}`.toLowerCase(), short: `${head} ${last}`, full: first ? `${first} ${last}` : last };
+  }
+  const instructors = (raw) => {
+    const seen = new Set();
+    return String(raw || '').split(/;|\n/).map(instructor).filter((x) => x && !seen.has(x.key) && seen.add(x.key));
+  };
 
   function inBreak(date, breaks) {
     const t = iso(date);
@@ -150,7 +178,7 @@
 
     let totalMins = 0; let eightAMs = 0; let fridayPMs = 0; let feet = 0; let awkwardGaps = 0;
     let meetings = 0;
-    const bldgMins = {}; const roomMins = {};
+    const bldgMins = {}; const roomMins = {}; const facMins = {};
     for (const d of days) {
       const w = byWeekday[d.getDay()];
       if (!w || !w.list.length) continue;
@@ -162,6 +190,7 @@
         if (c.start < 8 * 60 + 30) eightAMs++;
         bldgMins[c.bldg] = (bldgMins[c.bldg] || 0) + c.mins;
         roomMins[c.room] = (roomMins[c.room] || 0) + c.mins;
+        c.faculty.forEach((f) => { facMins[f.key] = (facMins[f.key] || 0) + c.mins; }); // co-taught: both were in the room
       }
     }
 
@@ -184,6 +213,21 @@
     const courseNo = (c) => c.code.trim().split(/\s+/).slice(0, 2).join(' '); // "ECON 201 A" -> "ECON 201"
     const roomList = topRooms.map((room) => ({ room, classes: [...new Set(classes.filter((c) => c.room === room).map(courseNo))] }));
     const topRoom = topRooms[0] || top.code;
+
+    // Faculty: class time with each instructor this term, most first. Courses and meetings
+    // per week come from one typical week. Shares are of all class time with a known
+    // instructor, whole numbers that sum to 100 (as with buildings).
+    const facInfo = {};
+    Object.values(byWeekday).forEach((w) => w.list.forEach((c) => c.faculty.forEach((f) => {
+      const x = facInfo[f.key] || (facInfo[f.key] = { ...f, courses: new Set(), perWeek: 0 });
+      x.courses.add(courseNo(c)); x.perWeek++;
+    })));
+    const fTotal = Object.values(facMins).reduce((n, m) => n + m, 0) || 1;
+    const facultyList = Object.entries(facMins).sort((a, b) => b[1] - a[1] || facInfo[a[0]].short.localeCompare(facInfo[b[0]].short))
+      .map(([key, m]) => ({ name: facInfo[key].short, full: facInfo[key].full, hours: Math.round(m / 60), raw: (m / fTotal) * 100,
+        courses: [...facInfo[key].courses].sort(), perWeek: facInfo[key].perWeek }));
+    wholePercents(facultyList);
+    const prof = facultyList[0] || null;
 
     // Marathon: busiest walking weekday gives the route drawn on the slide.
     const miles = feet / FEET_PER_MILE;
@@ -222,6 +266,7 @@
       })),
       roomVisitsPerWeek: roomVisits,
       buildingMinutesThisTerm: bldgMins,
+      facultyMinutesThisTerm: facMins,
       onlineCourses: (input.courses || []).filter((c) => c.online).map((c) => c.code),
     };
     return {
@@ -237,6 +282,8 @@
       buildings: { list: buildings, top: top.code, topName: top.name, topPct: top.pct || 0, topRoom,
         topRooms: roomList, tie: roomList.length > 1, topRoomVisits: roomTop,
         topRoomClasses: roomList.length ? roomList[0].classes : [] },
+      faculty: { list: facultyList, top: prof, missing: !prof,
+        tie: facultyList.length > 1 && facultyList[1].hours === facultyList[0].hours },
       marathon: {
         miles: round1(miles), feet: Math.round(feet), route,
         routeDay: walkDay ? weekdayName(Number(walkDay[0])) : '',
@@ -497,7 +544,7 @@
     const classes = [];
     courses.forEach((x) => (x.meetings || []).forEach((m, k) => classes.push({
       code: x.code, title: x.title, credits: k === 0 ? x.credits : 0,
-      days: m.days, start: m.start, end: m.end, room: m.room || x.room,
+      days: m.days, start: m.start, end: m.end, room: m.room || x.room, instructor: x.instructor || '',
     })));
     const day = (v) => (v ? iso(new Date(v)) : null);
     const starts = courses.map((x) => day(x.start)).filter(Boolean).sort();
