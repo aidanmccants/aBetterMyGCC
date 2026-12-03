@@ -208,6 +208,15 @@ test('with a home hall, a gap long enough to go home is not an awkward gap', () 
   assert.match(home.parts.find((p) => p.key === 'awkwardGaps').raw, /50 to 89 min/);
 });
 
+test('program total: the degree page total, never what is left mistaken for it', () => {
+  const req = (standing) => W.fromCache({ schedule: { term: 'Fall 2026', courses: [] }, standing }).credits.required;
+  assert.equal(req({ earned: 15, needed: 128, inProgress: 15, totalCredits: 128 }), 128);
+  assert.equal(req({ earned: 15, needed: 128, inProgress: 15 }), 128);      // older cache: Hours Needed is the total
+  assert.equal(req({ earned: 15, needed: 113, inProgress: 15, totalCredits: 128 }), 128); // the label wins
+  assert.equal(req({ earned: 120, needed: 8, inProgress: 8 }), 128);        // below earned: what is left
+  assert.equal(req({}), 128);
+});
+
 test('times and days parse in the formats myGCC uses', () => {
   assert.equal(W.minutes('08:00'), 480);
   assert.equal(W.minutes('1:30 PM'), 810);

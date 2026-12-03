@@ -251,7 +251,7 @@
       return card({
         label: 'Degree progress',
         hero: heroNum(b.percentDone, '%'),
-        sub: `Complete. <em>${num(b.creditsLeft)} credits outstanding.</em>`,
+        sub: `Complete after this term. <em>${num(b.creditsLeft)} credits outstanding.</em>`,
         body: [
           panel(['Credits', `${num(b.earned + b.inProgress)} of ${num(b.required)}`], `
             <span class="gw-meter" role="img" aria-label="${num(b.percentDone)} percent of credits"><span class="gw-meter__a" style="width:${earnedW}%"></span><span class="gw-meter__b" style="width:${termW}%"></span></span>
@@ -261,7 +261,7 @@
         ],
       });
     },
-    share: (vm) => { const b = vm.s.build; return { label: 'Degree progress', value: num(b.percentDone), unit: '%', sub: `Complete. ${num(b.creditsLeft)} credits outstanding.`,
+    share: (vm) => { const b = vm.s.build; return { label: 'Degree progress', value: num(b.percentDone), unit: '%', sub: `Complete after this term. ${num(b.creditsLeft)} credits outstanding.`,
       rows: [['Earned', num(b.earned)], ['This term', num(b.inProgress)], ['Remaining', num(b.creditsLeft)], ...b.mix.slice(0, 3).map((x) => [x.label, `${num(x.pct)}%`])] }; } },
 
     { theme: 'surface', name: 'time', render: (vm) => {

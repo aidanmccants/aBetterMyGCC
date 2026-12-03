@@ -189,7 +189,7 @@
     const grab = (re) => num((re.exec(text) || [])[1]);
     const gpa = grab(/Overall GPA:\s*([\d.]+)/i);
     const earned = grab(/Credits Earned:\s*([\d.]+)/i);
-    let needed = null, inProgress = null;
+    let needed = null, inProgress = null, totalCredits = null;
     const tbl = doc.querySelector('[id$="dgRequirementSummary"]');
     const rows = tbl ? [...tbl.querySelectorAll('tr')] : [];
     const total = rows.filter((r) => /^Total Credits/i.test(X.clean(r.cells[0]?.textContent))).pop();
@@ -198,6 +198,8 @@
       const H = hdr ? [...hdr.cells].map((c) => X.clean(c.textContent)) : [];
       const col = (re, dflt) => { const i = H.findIndex((h) => re.test(h)); return i >= 0 ? i : dflt; };
       needed = num(X.clean(total.cells[col(/hours needed/i, 3)]?.textContent));
+      // The row says the program total itself: "Total Credits = 128".
+      totalCredits = num((/=\s*([\d.]+)/.exec(X.clean(total.cells[0]?.textContent)) || [])[1]);
       inProgress = num(X.clean(total.cells[col(/in progress/i, 5)]?.textContent));
     }
     // Class level, when the page labels it ("Classification: Junior", "Class Level: Junior").
@@ -205,7 +207,7 @@
     const lvl = /Class(?:ification)?(?:\s+Level)?:\s*(Freshman|Sophomore|Junior|Senior)\b/i.exec(text);
     const classLevel = lvl ? lvl[1][0].toUpperCase() + lvl[1].slice(1).toLowerCase() : null;
     if (gpa == null && earned == null && needed == null) return null;
-    return { gpa, earned, needed, inProgress, classLevel };
+    return { gpa, earned, needed, inProgress, classLevel, totalCredits };
   }, f);
   // GCC Wrapped (wrapped.js) uses the same loaders, so it gets the right term and a fresh
   // GPA even when the dashboard has not run. Each returns the data or null; same cache.

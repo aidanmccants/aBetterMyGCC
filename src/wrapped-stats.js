@@ -404,7 +404,7 @@
   // ---- dashboard cache -> input ---------------------------------------------------------
   // schedule: lib.js parseSchedule() { term, courses: [{ code, title, credits, meetings: [{ days: [1,3,5], start, end, room }], start, end }] }
   // chapel:   lib.js parseChapel()   { required, attended, special, rollover, remaining }
-  // standing: content.js loadStanding { earned, needed, inProgress }
+  // standing: content.js loadStanding { earned, needed, inProgress, totalCredits }
   function termLabel(t) {
     const m = /(fall|spring|winter|summer|may)\D*(\d{4})/i.exec(String(t || ''));
     return m ? `${m[1].toUpperCase()} '${m[2].slice(2)}` : 'THIS TERM';
@@ -498,9 +498,11 @@
     // also counts courses already registered for next term, so it is only a fallback.
     const inProgress = termCredits > 0 ? termCredits : Number(sg.inProgress) || 0;
     const earned = Number(sg.earned) || 0;
-    // "Hours needed" is either the program total or what is left; read it as whichever fits.
+    // Program total: the degree page's "Total Credits = 128" row, whose Hours Needed column
+    // holds the same total (the requirement, not what is left). Only a figure smaller than
+    // the credits already earned cannot be a total; that one is read as what is left.
     const needed = Number(sg.needed) || 0;
-    const required = needed >= earned + inProgress ? needed : needed > 0 ? earned + inProgress + needed : 128;
+    const required = Number(sg.totalCredits) || (needed <= 0 ? 128 : needed >= earned ? needed : earned + needed);
     return {
       student: { first: String(o.first || 'Student') },
       term: { label, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : 'rules' },
