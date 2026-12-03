@@ -162,7 +162,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-slide--crimson .gw-sub em { color: inherit; }
 
 .gw-hero .gw-r__in { display: flex; align-items: baseline; gap: 2cqw; }
-.gw-hero .gw-r { padding-bottom: .22em; margin-bottom: -.22em; } /* room for g, p, y below the baseline */
+.gw-hero .gw-r { padding-bottom: 8cqw; margin-bottom: -8cqw; } /* room for g, p, y below the baseline: in cqw, as the hero type is (em here is the small text around it) */
 .gw-hero { min-height: 24cqw; display: flex; align-items: flex-end; }
 .gw-hero .gw-count, .gw-word { font: 600 24cqw/.9 var(--x-display); letter-spacing: -0.04em; }
 .gw-word { font-size: var(--fs, 24cqw); white-space: nowrap; }
