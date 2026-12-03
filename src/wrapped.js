@@ -539,7 +539,7 @@
   // up and softened by CSS. About 30 frames a second; stops when Wrapped closes.
   function startLights(root) {
     const cv = document.createElement('canvas');
-    cv.className = 'gw-lights'; cv.setAttribute('aria-hidden', 'true');
+    cv.className = 'gw-lights'; cv.setAttribute('aria-hidden', 'true'); cv.dataset.gccxState = '7 lights';
     root.insertBefore(cv, root.firstChild);
     const ctx = cv.getContext('2d');
     const W = Math.max(48, Math.ceil(innerWidth / 10)); const H = Math.max(32, Math.ceil(innerHeight / 10));
@@ -555,13 +555,21 @@
     }
     const rnd = (a, b) => a + Math.random() * (b - a);
     const m = Math.min(W, H);
-    const blobs = Array.from({ length: 7 }, () => ({ x: rnd(0.15, 0.85) * W, y: rnd(0.15, 0.85) * H, r: rnd(0.16, 0.26) * m, vx: rnd(-1, 1) * m * 0.035, vy: rnd(-1, 1) * m * 0.035, p: rnd(0, 6.3) }));
+    // A light is a soft bubble: x, y, radius, speed, plus a dent (depth -1..1, its spring
+    // speed, and the direction it faces) and how long ago it last split.
+    const bubble = (x, y, r, vx, vy, p) => ({ x, y, r, vx, vy, p, dent: 0, dv: 0, nx: 1, ny: 0, born: -9 });
+    const COUNT = 7; const MAX_COUNT = 16; const MIN_R = 0.07 * m;
+    const blobs = Array.from({ length: COUNT }, () => bubble(rnd(0.15, 0.85) * W, rnd(0.15, 0.85) * H, rnd(0.16, 0.26) * m, rnd(-1, 1) * m * 0.035, rnd(-1, 1) * m * 0.035, rnd(0, 6.3)));
+    const edge = (b) => b.r * 1.3; // where a bubble's light visibly ends
     let phase = Math.random(); let last = performance.now(); let raf = 0; let acc = 0; let time = 0;
-    // The pointer is a finger in water: it pushes the lights out of its way, drags them a
-    // little along its path, and leaves a soft dent in the light where it rests. Pushed
-    // lights glide and slow back to their drift. In canvas cells (the canvas is scaled
-    // 1.05 about the centre, so undo that).
-    const FR = m * 0.07; // the finger's size
+    // The pointer is a finger on bubbles floating on water, in canvas cells (the canvas is
+    // scaled 1.05 about the centre, so undo that).
+    //   press   a bubble bends inward where the finger pushes, on a spring: let go and it
+    //           springs back past round and wobbles still (with a small nudge away)
+    //   slice   a finger moving through a bubble's middle cuts it in two; the halves part
+    //           sideways out of the finger's way
+    //   heal    halves that drift back into each other merge again once six seconds
+    //           have passed, so the screen settles back to its seven lights
     const finger = { x: 0, y: 0, px: null, py: null, vx: 0, vy: 0, on: 0, seen: false };
     const onMove = (e) => {
       finger.x = (((e.clientX - innerWidth / 2) / 1.05 + innerWidth / 2) / innerWidth) * W;
@@ -569,49 +577,101 @@
       finger.seen = true;
     };
     const onOut = (e) => { if (!e.relatedTarget) { finger.seen = false; finger.px = null; } };
+    const SPRING = 140; const DAMP = 5; // a bubble's skin: about 1.9 wobbles a second, settling in about 1.5 s
+    const split = (b, i, ux, uy) => {
+      // Cut across the finger's path (ux, uy), or across the dent if it pressed straight in.
+      const us = Math.hypot(ux, uy);
+      const cx = us > 1e-6 ? -uy / us : -b.ny; const cy = us > 1e-6 ? ux / us : b.nx;
+      const r = b.r / Math.SQRT2; const off = b.r * 0.55; const kick = m * 0.35;
+      const a = bubble(b.x + cx * off, b.y + cy * off, r, b.vx + cx * kick, b.vy + cy * kick, b.p);
+      const c = bubble(b.x - cx * off, b.y - cy * off, r, b.vx - cx * kick, b.vy - cy * kick, b.p + 1.7);
+      a.born = c.born = time;
+      a.dent = c.dent = 0.35; a.nx = -cx; a.ny = -cy; c.nx = cx; c.ny = cy; // the cut faces bend in, then round out
+      blobs.splice(i, 1, a, c);
+      cv.dataset.gccxState = `${blobs.length} lights`;
+    };
     const step = (dt) => {
       time += dt; phase = (phase + dt * 0.025) % 1; // a full loop of colours in about 40 s
       if (finger.seen && finger.px != null) { // the finger's speed, smoothed
         const k = Math.min(1, dt * 10);
         finger.vx += ((finger.x - finger.px) / dt - finger.vx) * k; finger.vy += ((finger.y - finger.py) / dt - finger.vy) * k;
       } else { finger.vx = 0; finger.vy = 0; }
+      const fpx = finger.px; const fpy = finger.py;
       if (finger.seen) { finger.px = finger.x; finger.py = finger.y; }
       finger.on += ((finger.seen ? 1 : 0) - finger.on) * Math.min(1, dt * 4);
-      blobs.forEach((b, i) => {
+      const fs = Math.hypot(finger.vx, finger.vy);
+      for (let i = blobs.length - 1; i >= 0; i--) {
+        const b = blobs[i];
         b.vy += Math.sin(time * 0.35 + b.p) * m * 0.004 * dt; // rise and sink, like wax in a lamp
+        let target = 0;
         if (finger.on > 0.01) {
-          const dx = b.x - finger.x; const dy = b.y - finger.y; const d = Math.hypot(dx, dy) || 1;
-          const reach = b.r * 0.8 + FR * 2;
-          if (d < reach) {
-            const w = (1 - d / reach) ** 2 * finger.on;
-            b.vx += (dx / d) * w * m * 3 * dt; b.vy += (dy / d) * w * m * 3 * dt; // out of the way
-            const drag = Math.min(1, w * dt * 4); // and carried along a little
-            b.vx += (finger.vx - b.vx) * drag; b.vy += (finger.vy - b.vy) * drag;
+          const dx = finger.x - b.x; const dy = finger.y - b.y; const d = Math.hypot(dx, dy) || 1e-3;
+          const R = edge(b);
+          // A slice: the finger's whole path since the last step (a quick cut can cross a
+          // bubble in one step) passed near the middle, moving; or it pressed right in.
+          let near = d; let seg = 0;
+          if (fpx != null) {
+            const sx = finger.x - fpx; const sy = finger.y - fpy; const L = sx * sx + sy * sy; seg = Math.sqrt(L) / dt;
+            const t = L ? Math.max(0, Math.min(1, ((b.x - fpx) * sx + (b.y - fpy) * sy) / L)) : 0;
+            near = Math.hypot(fpx + sx * t - b.x, fpy + sy * t - b.y);
+          }
+          const canSplit = blobs.length < MAX_COUNT && b.r / Math.SQRT2 >= MIN_R && time - b.born > 0.6;
+          const pressedIn = d < R ? ((R - d) / R) * finger.on : 0;
+          if (canSplit && near < b.r * 0.3 && (Math.max(seg, fs) > m * 0.25 || pressedIn > 0.85)) { split(b, i, fpx != null ? finger.x - fpx : finger.vx, fpx != null ? finger.y - fpy : finger.vy); continue; }
+          if (d < R) {
+            target = pressedIn; // how far in the finger is, 0 at the skin
+            b.nx = dx / d; b.ny = dy / d;
+            // Pressing moves the bubble only a little; mostly it gives way by bending.
+            b.vx -= b.nx * target * m * 0.25 * dt; b.vy -= b.ny * target * m * 0.25 * dt;
           }
         }
+        // The dent is a damped spring toward how far the finger is in.
+        b.dv += (SPRING * (target - b.dent) - DAMP * b.dv) * dt; b.dent += b.dv * dt;
+        b.dent = Math.max(-0.4, Math.min(0.95, b.dent));
         // Above drift speed a light glides and slows (water), instead of stopping dead.
         const sp = Math.hypot(b.vx, b.vy); const max = m * 0.06;
         if (sp > max) { const c = Math.min(Math.max(max / sp, Math.exp(-dt * 1.4)), (m * 0.9) / sp); b.vx *= c; b.vy *= c; } // never past 0.9 m/s
         b.x += b.vx * dt; b.y += b.vy * dt;
         if (b.x < b.r * 0.3 && b.vx < 0) b.vx *= -1; if (b.x > W - b.r * 0.3 && b.vx > 0) b.vx *= -1;
         if (b.y < b.r * 0.3 && b.vy < 0) b.vy *= -1; if (b.y > H - b.r * 0.3 && b.vy > 0) b.vy *= -1;
-        for (let j = i + 1; j < blobs.length; j++) { // bump: swap the speed along the line between them
-          const o = blobs[j]; const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1; const min = (b.r + o.r) * 0.75;
-          if (d < min) {
-            const nx = dx / d; const ny = dy / d; const rel = (b.vx - o.vx) * nx + (b.vy - o.vy) * ny;
-            if (rel > 0) { b.vx -= rel * nx; b.vy -= rel * ny; o.vx += rel * nx; o.vy += rel * ny; }
-            const push = (min - d) * 0.05; b.x -= nx * push; b.y -= ny * push; o.x += nx * push; o.y += ny * push;
+      }
+      for (let i = 0; i < blobs.length; i++) {
+        for (let j = i + 1; j < blobs.length; j++) {
+          const b = blobs[i]; const o = blobs[j];
+          const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1; const min = (b.r + o.r) * 0.75;
+          if (d >= min) continue;
+          // Heal: two lights touch, there are more than seven, and neither split just now.
+          if (blobs.length > COUNT && time - b.born > 6 && time - o.born > 6) {
+            const A = b.r * b.r; const B = o.r * o.r; const T = A + B;
+            Object.assign(b, { x: (b.x * A + o.x * B) / T, y: (b.y * A + o.y * B) / T, r: Math.sqrt(T), vx: (b.vx * A + o.vx * B) / T, vy: (b.vy * A + o.vy * B) / T, dent: 0, dv: -0.8 });
+            blobs.splice(j, 1); j--; cv.dataset.gccxState = `${blobs.length} lights`; continue; // dv: a merge wobbles once
           }
+          // Bump: swap the speed along the line between them.
+          const nx = dx / d; const ny = dy / d; const rel = (b.vx - o.vx) * nx + (b.vy - o.vy) * ny;
+          if (rel > 0) { b.vx -= rel * nx; b.vy -= rel * ny; o.vx += rel * nx; o.vy += rel * ny; }
+          const push = (min - d) * 0.05; b.x -= nx * push; b.y -= ny * push; o.x += nx * push; o.y += ny * push;
         }
-      });
+      }
     };
     const draw = () => {
       const px = img.data; let n = 0;
+      const nb = blobs.length;
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
           let v = 0;
-          for (let i = 0; i < blobs.length; i++) { const b = blobs[i]; const dx = x - b.x; const dy = y - b.y; v += (b.r * b.r) / (dx * dx + dy * dy + 1); }
-          if (finger.on > 0.01) { const dx = x - finger.x; const dy = y - finger.y; v *= 1 - 0.7 * finger.on * Math.exp(-(dx * dx + dy * dy) / (FR * FR)); } // the dent
+          for (let i = 0; i < nb; i++) {
+            const b = blobs[i]; const dx = x - b.x; const dy = y - b.y;
+            let f = (b.r * b.r) / (dx * dx + dy * dy + 1);
+            if (b.dent > 0.01 || b.dent < -0.01) {
+              // The dent: a soft hollow on the skin facing the finger, moving in with depth
+              // (or, past round on the rebound, a bulge out).
+              const R = edge(b); const cx = b.x + b.nx * R * (1 - b.dent); const cy = b.y + b.ny * R * (1 - b.dent);
+              const ex = x - cx; const ey = y - cy; const s = b.r * 0.55;
+              const g = Math.exp(-(ex * ex + ey * ey) / (s * s));
+              f *= b.dent > 0 ? 1 - Math.min(1, b.dent * 1.6) * g : 1 - b.dent * 0.9 * g;
+            }
+            v += f;
+          }
           const t = 1 - Math.exp(-v * 0.55); // brightness 0..1
           const li = (Math.floor(((t * 0.55 + phase) % 1) * 512)) * 3; // about half the ramp from dark to bright
           const glow = t > 0.8 ? ((t - 0.8) / 0.2) * 0.3 : 0; // bright cores lean toward white
