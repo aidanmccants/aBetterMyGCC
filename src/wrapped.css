@@ -204,10 +204,10 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 /* professor names: a wider name column, cut with an ellipsis */
 .gw-bars--names .gw-bar { grid-template-columns: 31cqw 1fr 11cqw; }
 .gw-bars--names .gw-bar__code { font-size: 3.4cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
-/* bars on the dark card, as the pain index draws them: white on a faint track, the top one crimson */
+/* bars on the dark card, as the pain index draws them: white on a faint track, the top (or tied top) crimson */
 .gw-slide--ink .gw-bar__track { background: rgba(255, 255, 255, .2); }
 .gw-slide--ink .gw-bar__fill { background: #ffffff; }
-.gw-slide--ink .gw-bar:first-child .gw-bar__fill { background: var(--x-accent); }
+.gw-slide--ink .gw-bar.is-top .gw-bar__fill { background: var(--x-accent); }
 .gw-slide--ink .gw-bar__pct { color: inherit; opacity: .78; }
 
 /* most frequented room(s) */

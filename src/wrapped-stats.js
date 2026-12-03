@@ -47,7 +47,8 @@
 
   const BACK_TO_BACK_MIN = 20;          // a gap this short means walking straight there
   const HOME_GAP_MIN = 90;              // with a home hall picked: a gap this long means going home
-  const AWKWARD_GAP = [50, 180];        // too long to rush, too short to go home
+  const AWKWARD_GAP = [50, 180];
+  const ONLINE_MIN_PER_CREDIT = 50;     // an online course: one 50-minute period a week per credit        // too long to rush, too short to go home
   // With a home hall picked, a gap of HOME_GAP_MIN or more is a trip home, not an awkward gap.
   const awkwardMax = (home) => (home ? HOME_GAP_MIN - 1 : AWKWARD_GAP[1]);
   const FEET_PER_MILE = 5280;
@@ -222,12 +223,31 @@
       const x = facInfo[f.key] || (facInfo[f.key] = { ...f, courses: new Set(), perWeek: 0 });
       x.courses.add(courseNo(c)); x.perWeek++;
     })));
+    // Online courses have no meeting times: estimated from credits, one 50-minute period a
+    // week per credit, for every teaching week of the term (teaching days / 5).
+    const onlineFac = [];
+    (input.courses || []).filter((c) => c.online).forEach((c) => {
+      const mins = Math.max(0, Number(c.credits) || 0) * ONLINE_MIN_PER_CREDIT * (days.length / 5);
+      instructors(c.instructor).forEach((f) => {
+        facMins[f.key] = (facMins[f.key] || 0) + mins;
+        const x = facInfo[f.key] || (facInfo[f.key] = { ...f, courses: new Set(), perWeek: 0 });
+        x.courses.add(String(c.code || '').trim().split(/\s+/).slice(0, 2).join(' '));
+        x.perWeek += Math.max(0, Number(c.credits) || 0); x.online = true;
+        onlineFac.push(`${c.code} · ${f.short} · ${c.credits} cr x ${ONLINE_MIN_PER_CREDIT} min x ${round1(days.length / 5)} wk`);
+      });
+    });
     const fTotal = Object.values(facMins).reduce((n, m) => n + m, 0) || 1;
-    const facultyList = Object.entries(facMins).sort((a, b) => b[1] - a[1] || facInfo[a[0]].short.localeCompare(facInfo[b[0]].short))
+    // Ranked by the hours shown, so two professors at the same whole hour are a tie (three
+    // credits meet 150 minutes a week whether MWF or TR, so ties are common). Ties are listed
+    // A to Z: nobody wins one by a minute or by the alphabet.
+    const facultyList = Object.entries(facMins)
       .map(([key, m]) => ({ name: facInfo[key].short, full: facInfo[key].full, hours: Math.round(m / 60), raw: (m / fTotal) * 100,
-        courses: [...facInfo[key].courses].sort(), perWeek: facInfo[key].perWeek }));
+        courses: [...facInfo[key].courses].sort(), perWeek: facInfo[key].perWeek, online: !!facInfo[key].online }))
+      .sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name));
     wholePercents(facultyList);
     const prof = facultyList[0] || null;
+    const tied = prof ? facultyList.filter((x) => x.hours === prof.hours).length : 0;
+    facultyList.forEach((x, i) => { x.top = i < tied; });
 
     // Marathon: busiest walking weekday gives the route drawn on the slide.
     const miles = feet / FEET_PER_MILE;
@@ -267,6 +287,7 @@
       roomVisitsPerWeek: roomVisits,
       buildingMinutesThisTerm: bldgMins,
       facultyMinutesThisTerm: facMins,
+      onlineFacultyEstimate: onlineFac,
       onlineCourses: (input.courses || []).filter((c) => c.online).map((c) => c.code),
     };
     return {
@@ -282,8 +303,9 @@
       buildings: { list: buildings, top: top.code, topName: top.name, topPct: top.pct || 0, topRoom,
         topRooms: roomList, tie: roomList.length > 1, topRoomVisits: roomTop,
         topRoomClasses: roomList.length ? roomList[0].classes : [] },
-      faculty: { list: facultyList, top: prof, missing: !prof,
-        tie: facultyList.length > 1 && facultyList[1].hours === facultyList[0].hours },
+      faculty: { list: facultyList, top: prof, missing: !prof, tied, tie: tied > 1,
+        // with a tie, each tied professor's share of class time, the same for all of them
+        tieShare: tied > 1 ? Math.round((prof.hours * 100) / Math.max(1, facultyList.reduce((n, x) => n + x.hours, 0))) : null },
       marathon: {
         miles: round1(miles), feet: Math.round(feet), route,
         routeDay: walkDay ? weekdayName(Number(walkDay[0])) : '',
@@ -590,7 +612,7 @@
       student: { first: String(o.first || 'Student') },
       term: { label, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : shape ? 'usual shape' : 'usual shape, from course dates' },
       classes,
-      courses: courses.map((x) => ({ code: x.code, credits: Number(x.credits) || 0, online: !(x.meetings || []).length })),
+      courses: courses.map((x) => ({ code: x.code, credits: Number(x.credits) || 0, online: !(x.meetings || []).length, instructor: x.instructor || '' })),
       classLevel: (c && c.standing && c.standing.classLevel) || null,
       chapel: chapel || { attended: 0, required: 16, missing: true },
       credits: { earned, inProgress, required },

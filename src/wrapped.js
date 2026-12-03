@@ -149,11 +149,14 @@
     ? '<button class="ux-btn is-primary gw-cta is-loading" type="button" disabled aria-busy="true">Loading…</button>'
     : '<button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>'}
       </div>`;
-  // The professor card's second line: what the hours amount to, deadpan.
+  // The professor card. Up to five rows; a tie is named by its size ("Four-way tie").
+  const FACULTY_ROWS = 5;
+  const tieWord = (n) => `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][n] || num(n)}-way tie`;
+  // Its second line: what the hours amount to, deadpan.
   const facultyLine = (f) => {
-    const p = f.top; const next = f.list[1];
+    const p = f.top; const next = f.list[f.tied];
+    if (f.tie) return f.tied === f.list.length ? 'No favorites on record.' : `${p.hours - next.hours} more than ${next.name}.`;
     if (!next) return 'The only instructor on file.';
-    if (f.tie) return `Level with ${next.name}.`;
     return p.pct >= 50 ? `${p.pct}% of all class time.` : `${p.hours - next.hours} more than ${next.name}.`;
   };
   // Course numbers with the department said once: ['ECON 201', 'ECON 302'] -> 'ECON 201, 302'.
@@ -213,29 +216,37 @@
     share: (vm) => { const b = vm.s.buildings; return { label: 'Primary building', value: b.top, sub: `${num(b.topPct)}% of your semester occurred inside ${b.topName}.`,
       rows: [...b.list.slice(0, 3).map((x) => [x.name, `${num(x.pct)}%`]), ...(b.topRooms.length ? [[b.tie ? 'Top rooms (tie)' : 'Top room', b.topRooms.slice(0, 3).map((r) => r.room).join(', ')]] : [])] }; } },
 
-    // Most-seen professor: class time with each instructor this term. Off when the schedule
-    // lists no instructors.
+    // Most-seen professor: class time with each instructor this term (online courses
+    // estimated from credits, wrapped-stats.js). A tie is the story
+    // when there is one: three-credit courses all meet 150 minutes a week, so several
+    // professors often end level. Up to five are listed, tied ones in crimson. Off when the
+    // schedule lists no instructors.
     { theme: 'ink', name: 'faculty', when: (vm) => !vm.s.faculty.missing, render: (vm) => {
       const f = vm.s.faculty; const p = f.top;
-      const rows = f.list.slice(0, 4).map((x, k) => `
-        <div class="gw-bar">
-          <span class="gw-bar__code" title="${esc(x.full)}">${esc(x.name)}</span>
-          <span class="gw-bar__track"><span class="gw-bar__fill" style="--w:${x.pct}%;--d:${450 + k * 120}ms"></span></span>
+      const shown = f.list.slice(0, FACULTY_ROWS);
+      const rows = shown.map((x, k) => `
+        <div class="gw-bar${x.top ? ' is-top' : ''}">
+          <span class="gw-bar__code" title="${esc(x.full)}${x.online ? ' (online course, time estimated from credits)' : ''}">${esc(x.name)}</span>
+          <span class="gw-bar__track"><span class="gw-bar__fill" style="--w:${(x.hours / Math.max(1, p.hours)) * 100}%;--d:${450 + k * 120}ms"></span></span>
           <span class="gw-bar__pct">${num(x.hours)} hrs</span>
         </div>`).join('');
+      const head = ['Class time by professor', f.list.length > shown.length ? `Top ${num(shown.length)} of ${num(f.list.length)}` : `${num(f.list.length)} ${f.list.length === 1 ? 'professor' : 'professors'}`];
+      const tiles = f.tie
+        ? [tile('Professors', num(f.list.length), 'this term'), tile('Tied', num(f.tied), 'at the top'), tile('Share each', `${num(f.tieShare)}%`, 'of class time')]
+        : [tile('Share', `${num(p.pct)}%`, 'of class time'), tile(p.courses.length === 1 ? 'Course' : 'Courses', num(p.courses.length), esc(courseList(p.courses))), tile('Per week', num(p.perWeek), p.online ? 'periods, estimated' : p.perWeek === 1 ? 'meeting' : 'meetings')];
       return card({
-        label: f.tie ? 'Most-seen professor (tie)' : 'Most-seen professor',
-        hero: heroWord(p.name),
-        sub: `<span class="gw-count" data-count="${p.hours}">${num(p.hours)}</span> hours together this term.<br><em>${esc(facultyLine(f))}</em>`,
-        body: [
-          panel(['Class time by professor', `${num(f.list.length)} ${f.list.length === 1 ? 'professor' : 'professors'}`], `<div class="gw-bars gw-bars--names">${rows}</div>`),
-          tileRow([tile('Share', `${num(p.pct)}%`, 'of class time'), tile(p.courses.length === 1 ? 'Course' : 'Courses', num(p.courses.length), esc(courseList(p.courses))), tile('Per week', num(p.perWeek), p.perWeek === 1 ? 'meeting' : 'meetings')]),
-        ],
+        label: f.tie ? 'Most-seen professors' : 'Most-seen professor',
+        hero: heroWord(f.tie ? tieWord(f.tied) : p.name),
+        sub: f.tie
+          ? `<span class="gw-count" data-count="${p.hours}">${num(p.hours)}</span> hours with each.<br><em>${esc(facultyLine(f))}</em>`
+          : `<span class="gw-count" data-count="${p.hours}">${num(p.hours)}</span> hours together this term.<br><em>${esc(facultyLine(f))}</em>`,
+        body: [panel(head, `<div class="gw-bars gw-bars--names">${rows}</div>`), tileRow(tiles)],
       });
     },
-    share: (vm) => { const f = vm.s.faculty; const p = f.top; return { label: f.tie ? 'Most-seen professor (tie)' : 'Most-seen professor', value: p.name, small: true,
-      sub: `${num(p.hours)} hours together this term. ${facultyLine(f)}`,
-      rows: [...f.list.slice(0, 3).map((x) => [x.name, `${num(x.hours)} hrs`, x === p]), [p.courses.length === 1 ? 'Course' : 'Courses', courseList(p.courses)]] }; } },
+    share: (vm) => { const f = vm.s.faculty; const p = f.top; return {
+      label: f.tie ? 'Most-seen professors' : 'Most-seen professor', value: f.tie ? tieWord(f.tied) : p.name, small: true,
+      sub: f.tie ? `${num(p.hours)} hours with each. ${facultyLine(f)}` : `${num(p.hours)} hours together this term. ${facultyLine(f)}`,
+      rows: f.list.slice(0, FACULTY_ROWS).map((x) => [x.name, `${num(x.hours)} hrs`, x.top]) }; } },
 
     { theme: 'surface', name: 'walking', render: (vm) => {
       const m = vm.s.marathon;
@@ -457,7 +468,7 @@
     if (state) state.raw = input;
     let vm;
     await step('Counting meetings', async () => { vm = viewModel(input); return num(vm.s.hours.meetings); });
-    await step('Counting faculty', async () => (vm.s.faculty.top ? `${vm.s.faculty.top.name}, ${num(vm.s.faculty.top.hours)} hrs` : 'none listed'));
+    await step('Counting faculty', async () => { const f = vm.s.faculty; return !f.top ? 'none listed' : f.tie ? `${f.tied}-way tie, ${num(f.top.hours)} hrs` : `${f.top.name}, ${num(f.top.hours)} hrs`; });
     await step('Locating buildings', async () => vm.s.buildings.list.slice(0, 3).map((b) => b.code).join(', ') || 'none');
     await step('Measuring walks', async () => `${num(vm.s.marathon.miles, 1)} mi`);
     await step('Scoring schedule', async () => `${num(vm.s.pain.score)}/100`);
