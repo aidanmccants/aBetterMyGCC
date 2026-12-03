@@ -232,13 +232,13 @@
       const ladder = window.GCCXWrappedStats.CHAPEL_TIERS.map((t) => `
         <div class="gw-ladder__row${t.tier === tier ? ' is-you' : ''}"><b>${esc(cap(t.tier))}</b><span>${esc(t.rule)}</span></div>`).join('');
       return card({
-        label: `Chapel standing · ${c.missing ? 'no record' : `${num(c.attended)} of ${num(c.required)}`}`,
+        label: `Chapel credits · ${c.missing ? 'no record' : `${num(c.attended)} of ${num(c.required)}`}`,
         hero: heroWord(cap(tier)),
         sub: c.missing ? 'Chapel data was not available to the extension.' : `<em>${esc(c.archetype)}.</em><br>${esc(c.line)}`,
         body: [panel(['All ranks', ''], `<div class="gw-ladder" aria-label="All chapel ranks">${ladder}</div>`)],
       });
     },
-    share: (vm) => { const c = vm.s.chapel; return { label: 'Chapel standing', value: c.missing ? 'Unranked' : cap(c.tier), small: true,
+    share: (vm) => { const c = vm.s.chapel; return { label: 'Chapel credits', value: c.missing ? 'Unranked' : cap(c.tier), small: true,
       sub: c.missing ? 'No record on file.' : `${c.archetype}. ${c.line}`,
       rows: window.GCCXWrappedStats.CHAPEL_TIERS.map((t) => [cap(t.tier), t.rule, !c.missing && t.tier === c.tier]) }; } },
 
@@ -313,7 +313,7 @@
           ${tile('In class', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`)}
           ${tile('Walking distance', `${num(s.marathon.miles, 1)} mi`, esc(routeBuildings(s.marathon)))}
           ${tile('Primary building', esc(s.buildings.top), `${num(s.buildings.topPct)}% of class time`)}
-          ${tile('Chapel standing', esc(cap(s.chapel.missing ? 'UNRANKED' : s.chapel.tier)), s.chapel.missing ? 'No record' : `${num(s.chapel.attended)} of ${num(s.chapel.required)}`)}
+          ${tile('Chapel credits', esc(cap(s.chapel.missing ? 'UNRANKED' : s.chapel.tier)), s.chapel.missing ? 'No record' : `${num(s.chapel.attended)} of ${num(s.chapel.required)}`)}
         </div>
         <div class="gw-pain">
           <span class="gw-tile__k">Schedule pain index</span>
@@ -1312,7 +1312,7 @@
     tileAt(L, y, 'In class', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`);
     tileAt(L + tw + gap, y, 'Walking distance', `${num(s.marathon.miles, 1)} mi`, routeBuildings(s.marathon));
     tileAt(L, y + th + gap, 'Primary building', s.buildings.top, `${num(s.buildings.topPct)}% of class time`);
-    tileAt(L + tw + gap, y + th + gap, 'Chapel standing', cap(s.chapel.missing ? 'UNRANKED' : s.chapel.tier),
+    tileAt(L + tw + gap, y + th + gap, 'Chapel credits', cap(s.chapel.missing ? 'UNRANKED' : s.chapel.tier),
       s.chapel.missing ? 'No record' : `${num(s.chapel.attended)} of ${num(s.chapel.required)}`);
     y += th * 2 + gap * 2;
 
