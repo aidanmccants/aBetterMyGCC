@@ -330,3 +330,21 @@ test('edge cases from made-up students', () => {
     meetings: [{ days: [3], start: 1140, end: 1230, room: 'PFAC 120' }] }] } }, { today: '2026-12-03T12:00:00' });
   assert.equal(raw.term.label, "FALL '26");
 });
+
+test('Saturday classes count, and share a pain part with 8:00 AM starts', () => {
+  // base term: Aug 31 - Sep 11 with Labor Day off: one Saturday (Sep 5)
+  const sat = { ...base, classes: [...base.classes, { code: 'OUTD 100 A', credits: 1, days: 'S', start: '08:00', end: '09:50', room: 'PLC GYM' }] };
+  const s = W.compute(sat);
+  const plain = W.compute(base);
+  assert.equal(s.term.teachingDays, plain.term.teachingDays);           // the cover's count stays Monday to Friday
+  assert.equal(s.hours.meetings, plain.hours.meetings + 1);             // one Saturday in the term
+  assert.equal(s.hours.total, Math.round((5 * 100 + 4 * 75 + 2 * 110 + 110) / 60));
+  const part = s.pain.parts.find((x) => x.key === 'eightAMs');
+  // per week: ECON 201 at 8:00 on M W F (3) + the Saturday class (an 8:00 AM too, counted once) = 4
+  assert.equal(part.points, 4 * 6);
+  assert.equal(part.raw, '4 per week (1 on Saturday)');
+  assert.equal(plain.pain.parts.find((x) => x.key === 'eightAMs').raw, '3 per week');
+  // a Saturday break day is skipped like any other
+  const off = W.compute({ ...sat, term: { ...term, breaks: [...term.breaks, ['2026-09-05', '2026-09-05']] } });
+  assert.equal(off.hours.meetings, plain.hours.meetings);
+});

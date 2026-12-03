@@ -136,12 +136,13 @@
     return (breaks || []).some(([a, b]) => t >= a && t <= (b || a));
   }
 
-  // Every teaching day of the term, as Date objects.
-  function teachingDays(term) {
+  // Every teaching day of the term, as Date objects: Monday to Friday, plus Saturdays when
+  // `saturdays` is set (a student with a Saturday class). Breaks apply to both.
+  function teachingDays(term, saturdays) {
     const out = [];
     const end = parseDate(term.end);
     for (let d = parseDate(term.start); d <= end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
-      if (d.getDay() === 0 || d.getDay() === 6) continue;
+      if (d.getDay() === 0 || (d.getDay() === 6 && !saturdays)) continue;
       if (!inBreak(d, term.breaks)) out.push(d);
     }
     return out;
@@ -152,11 +153,16 @@
     const term = input.term || {};
     const classes = (input.classes || []).map(normalize).filter((c) => c.days.size && c.mins > 0);
     const home = input.home && placeOf(input.home) ? String(input.home) : null;
-    const days = teachingDays(term);
+    // The college's teaching days are Monday to Friday (the cover's count). A student with a
+    // Saturday class also has the term's Saturdays counted, for hours, buildings and walks.
+    const weekdays = teachingDays(term);
+    const hasSaturday = classes.some((c) => c.days.has(6));
+    const days = hasSaturday ? teachingDays(term, true) : weekdays;
+    const weeks = weekdays.length / 5;
 
-    // Per weekday: classes in time order, back-to-back walks, awkward gaps.
+    // Per weekday (Monday to Saturday): classes in time order, back-to-back walks, awkward gaps.
     const byWeekday = {};
-    for (let wd = 1; wd <= 5; wd++) {
+    for (let wd = 1; wd <= 6; wd++) {
       const list = classes.filter((c) => c.days.has(wd)).sort((a, b) => a.start - b.start);
       let feet = 0; let awkward = 0; const route = [];
       const stop = (code) => { if (route[route.length - 1] !== code) route.push(code); };
@@ -231,13 +237,13 @@
     // week per credit, for every teaching week of the term (teaching days / 5).
     const onlineFac = [];
     (input.courses || []).filter((c) => c.online).forEach((c) => {
-      const mins = Math.max(0, Number(c.credits) || 0) * ONLINE_MIN_PER_CREDIT * (days.length / 5);
+      const mins = Math.max(0, Number(c.credits) || 0) * ONLINE_MIN_PER_CREDIT * weeks;
       instructors(c.instructor).forEach((f) => {
         facMins[f.key] = (facMins[f.key] || 0) + mins;
         const x = facInfo[f.key] || (facInfo[f.key] = { ...f, courses: new Set(), perWeek: 0 });
         x.courses.add(String(c.code || '').trim().split(/\s+/).slice(0, 2).join(' '));
         x.perWeek += Math.max(0, Number(c.credits) || 0); x.online = true;
-        onlineFac.push(`${c.code} · ${f.short} · ${c.credits} cr x ${ONLINE_MIN_PER_CREDIT} min x ${round1(days.length / 5)} wk`);
+        onlineFac.push(`${c.code} · ${f.short} · ${c.credits} cr x ${ONLINE_MIN_PER_CREDIT} min x ${round1(weeks)} wk`);
       });
     });
     const fTotal = Object.values(facMins).reduce((n, m) => n + m, 0) || 1;
@@ -273,6 +279,9 @@
     const busiest = Object.entries(byWeekday).sort((a, b) => b[1].list.length - a[1].list.length || b[1].mins - a[1].mins)[0];
     const pain = painIndex({
       eightAMs: week.reduce((n, w) => n + w.list.filter((c) => c.start < 8 * 60 + 30).length, 0),
+      saturdays: byWeekday[6].list.length,
+      // 8 AM and Saturday classes are one part: a class that is both counts once
+      earlyOrSat: Object.entries(byWeekday).reduce((n, [wd, w]) => n + w.list.filter((c) => c.start < 8 * 60 + 30 || wd === '6').length, 0),
       fridayPMs: byWeekday[5].list.filter((c) => c.start >= 12 * 60).length,
       awkwardGaps: week.reduce((n, w) => n + w.awkward, 0),
       awkwardRange: `${AWKWARD_GAP[0]} to ${awkwardMax(home)} min`,
@@ -285,7 +294,7 @@
     // How the numbers were reached, for the live log (Settings > Help > Open live log).
     const hhmm = (m) => `${Math.floor(m / 60)}:${pad(m % 60)}`;
     const trace = {
-      teachingDays: days.length, termDates: `${term.start} to ${term.end}`, breaks: term.breaks || [], calendar: term.calendar || 'given',
+      teachingDays: weekdays.length, saturdaysCounted: days.length - weekdays.length, termDates: `${term.start} to ${term.end}`, breaks: term.breaks || [], calendar: term.calendar || 'given',
       walkRule: home ? `home ${home}: hall -> first class, last class -> hall, home for gaps >= ${HOME_GAP_MIN} min, other gaps walked directly`
         : `back-to-back only: gaps <= ${BACK_TO_BACK_MIN} min between different buildings`,
       week: Object.entries(byWeekday).filter(([, w]) => w.list.length).map(([wd, w]) => ({
@@ -301,7 +310,7 @@
     };
     return {
       student: { first: String((input.student || {}).first || 'Student') },
-      term: { label: String(term.label || 'THIS TERM'), teachingDays: days.length },
+      term: { label: String(term.label || 'THIS TERM'), teachingDays: weekdays.length },
       hours: {
         total: Math.round(hours), weekly: round1(weeklyHours), meetings,
         straightDays: round1(hours / 24),
@@ -452,14 +461,15 @@
   // ---- schedule pain index -------------------------------------------------------------
   // A fixed rubric, 0-100, from one typical week. The same schedule always scores the same.
   //   part          points                                        cap
-  //   eightAMs      6 per class starting before 8:30               30
+  //   eightAMs      6 per class starting before 8:30 or on a Saturday (once if both)   30
   //   fridayPMs     5 per Friday class from noon                   10
   //   awkwardGaps   3 per 50-180 minute gap (50-89 with a home hall) 15
   //   walking       5 per mile walked between classes              15
   //   load          credit hours: 12 = 1 point up to 18 = 20; under 12 (part-time) = 0   20
   //   busiestDay    2.5 per class past two on the busiest day; six classes = 10   10
   const PAIN_PARTS = [
-    { key: 'eightAMs', label: '8:00 AM starts', cap: 30, pts: (p) => p.eightAMs * 6, raw: (p) => `${p.eightAMs} per week` },
+    { key: 'eightAMs', label: '8:00 AM and Saturday', cap: 30, pts: (p) => (p.earlyOrSat ?? p.eightAMs) * 6,
+      raw: (p) => (p.saturdays ? `${p.earlyOrSat} per week (${p.saturdays} on Saturday)` : `${p.eightAMs} per week`) },
     { key: 'fridayPMs', label: 'Friday afternoons', cap: 10, pts: (p) => p.fridayPMs * 5, raw: (p) => `${p.fridayPMs} per week` },
     { key: 'awkwardGaps', label: 'Awkward gaps', cap: 15, pts: (p) => p.awkwardGaps * 3, raw: (p) => `${p.awkwardGaps} per week (${p.awkwardRange || '50 to 180 min'})` },
     { key: 'walking', label: 'Walking', cap: 15, pts: (p) => p.walkMiles * 5, raw: (p) => `${round1(p.walkMiles)} mi / week` },
