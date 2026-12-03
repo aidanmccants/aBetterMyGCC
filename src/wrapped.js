@@ -50,7 +50,6 @@
   const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
   const decimals = (n) => (Math.round(n) === n ? 0 : 1);
   const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const sleep = (ms) => new Promise((r) => setTimeout(r, reduced() ? Math.min(ms, 60) : ms));
   const log = (msg, data) => { try { if (window.GCCX && GCCX.log) GCCX.log('info', 'wrapped', msg, data); } catch (e) { /* logging is optional */ } };
   // Up to three class buildings from the busiest walking day, no repeats, no home hall.
   const routeBuildings = (m) => [...new Set(m.route.map((r) => r.code).filter((c) => c !== m.home))].slice(0, 3).join(', ');
@@ -132,25 +131,34 @@
   const panel = (head, inner, cls = '') => `<div class="gw-panel ${cls}">${head ? `<div class="gw-panel__head"><span>${head[0]}</span><span>${head[1] || ''}</span></div>` : ''}${inner}</div>`;
   const tileRow = (items, cols = items.length) => `<div class="gw-tiles" style="--cols:${cols}">${items.join('')}</div>`;
 
+  // The cover. While the record is still compiling (`pending`) the same card shows with
+  // teaching days not yet known and the button greyed out with a spinner, so the finished
+  // cover can replace it without anything moving.
+  const coverHTML = ({ first, termTitle, days, pending }) => `
+      <div class="gw-top">
+        <div class="gw-title gw-title--cover" role="heading" aria-level="1">${R(`${esc(termTitle)},`, 1)}${R('<em>unofficial transcript.</em>', 2)}</div>
+        <p class="gw-sub">${R('Compiled from your myGCC records.', 3)}</p>
+      </div>
+      <div class="gw-body">
+        ${block(`<dl class="gw-rows">
+          <div><dt>Student</dt><dd>${esc(first)}</dd></div>
+          <div><dt>Term</dt><dd>${esc(termTitle)}</dd></div>
+          <div><dt>Teaching days</dt><dd>${pending ? '<span class="gw-wait" aria-label="Loading"></span>' : esc(days)}</dd></div>
+        </dl>`, 4)}
+        ${pending
+    ? '<button class="ux-btn is-primary gw-cta is-loading" type="button" disabled aria-busy="true"><span class="gw-spin" aria-hidden="true"></span><span class="gw-cta__l">Compiling record</span></button>'
+    : '<button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>'}
+      </div>`;
+  // Term name from the calendar, for the cover before the schedule is read.
+  const guessTerm = (d = new Date()) => `${d.getMonth() >= 6 ? 'Fall' : 'Spring'} '${String(d.getFullYear() - (d.getMonth() === 0 ? 1 : 0)).slice(2)}`;
+
   // ===== 4. slides ======================================================================
   // Each slide: { theme, name, when?(vm), render(vm), share(vm) }. Themes: surface (the
   // portal card), ink and crimson (full-bleed pacing slides), summary. share() describes the
   // card's image for the fallback renderer (see drawCard); the summary draws its own.
   // Copy: deadpan registrar. No exclamation marks, no emoji, captions of ten words or fewer.
   const SLIDES = [
-    { theme: 'surface', name: 'cover', render: (vm) => `
-      <div class="gw-top">
-        <div class="gw-title gw-title--cover" role="heading" aria-level="1">${R(`${esc(vm.termTitle)},`, 1)}${R('<em>unofficial transcript.</em>', 2)}</div>
-        <p class="gw-sub">${R('Compiled from your myGCC records.', 3)}</p>
-      </div>
-      <div class="gw-body">
-        ${block(`<dl class="gw-rows">
-          <div><dt>Student</dt><dd>${esc(vm.s.student.first)}</dd></div>
-          <div><dt>Term</dt><dd>${esc(vm.termTitle)}</dd></div>
-          <div><dt>Teaching days</dt><dd>${num(vm.s.term.teachingDays)}</dd></div>
-        </dl>`, 4)}
-        <button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>
-      </div>`,
+    { theme: 'surface', name: 'cover', render: (vm) => coverHTML({ first: vm.s.student.first, termTitle: vm.termTitle, days: num(vm.s.term.teachingDays) }),
       share: (vm) => ({ title: [`${vm.termTitle},`, 'unofficial transcript.'], rows: [['Student', vm.s.student.first], ['Term', vm.termTitle], ['Teaching days', num(vm.s.term.teachingDays)]] }) },
 
     { theme: 'ink', name: 'hours', render: (vm) => {
@@ -385,23 +393,14 @@
     return raw;
   }
 
-  async function compile(stage, raw) {
-    const list = stage.querySelector('.gw-log');
-    const bar = stage.querySelector('.gw-compile__bar i');
-    const pct = stage.querySelector('.gw-compile__pct');
-    let done = 0; const total = 8;
-    const advance = () => { done++; const p = Math.round((done / total) * 100); bar.style.setProperty('--p', String(p / 100)); pct.textContent = `${p}%`; };
+  // Runs while the card flies in. Each step goes to the live log with its result.
+  async function compile(raw) {
+    const steps = [];
     const step = async (text, work) => {
-      const li = document.createElement('li');
-      li.innerHTML = `<span class="gw-log__dot" aria-hidden="true"></span><span class="gw-log__l">${esc(text)}</span><b class="gw-log__v"></b>`;
-      list.appendChild(li);
       const t0 = performance.now();
       let value;
-      try { value = await work(); } catch (e) { li.classList.add('is-fail'); li.querySelector('b').textContent = 'Failed'; throw e; }
-      await sleep(Math.max(0, 420 - (performance.now() - t0)));
-      li.querySelector('b').textContent = String(value).replace(/^\w/, (ch) => ch.toUpperCase());
-      li.classList.add('is-ok');
-      advance();
+      try { value = await work(); } catch (e) { steps.push([text, 'failed']); log('step failed', { step: text, message: e && e.message }); throw e; }
+      steps.push([text, String(value), Math.round(performance.now() - t0)]);
     };
     let input = raw;
     if (!input) {
@@ -429,9 +428,8 @@
       input: { term: input.term, classes: (input.classes || []).length, courses: input.courses, chapel: input.chapel, credits: input.credits,
         classLevel: input.classLevel || null, home: input.home || null, semesterPicked: input.semester || null },
       inClass: S.hours, buildings: S.buildings, walking: { ...S.marathon, route: S.marathon.route.map((r) => r.code) },
-      chapel: S.chapel, degree: S.build, painIndex: S.pain, trace: S.trace,
+      chapel: S.chapel, degree: S.build, painIndex: S.pain, trace: S.trace, steps,
     });
-    await sleep(380);
     return vm;
   }
 
@@ -466,14 +464,7 @@
             <button class="gw-tool gw-tool--close" data-act="close" type="button" aria-label="Close Wrapped">${ICON_CLOSE}</button>
           </div>
         <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
-          <section class="gw-compile gw-slide gw-slide--surface is-active">
-            <div class="gw-top">
-              <div class="gw-title" role="heading" aria-level="2">Compiling <em>your record.</em></div>
-              <p class="gw-sub">Reading your myGCC data.</p>
-            </div>
-            <ol class="gw-log" aria-live="polite"></ol>
-            <div class="gw-compile__meter"><span class="gw-compile__bar"><i></i></span><span class="gw-compile__pct">0%</span></div>
-          </section>
+          <section class="gw-pending gw-slide gw-slide--surface" data-name="cover">${coverHTML({ first: (opts.raw && opts.raw.student && opts.raw.student.first) || currentUser().first || 'Student', termTitle: guessTerm(), pending: true })}</section>
         </div>
         </div>
         <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
@@ -493,24 +484,139 @@
     log('compiling');
 
     const mine = state;
-    compile(stage, opts.raw).then((vm) => {
+    const pending = stage.querySelector('.gw-pending');
+    const btn = opts.opener && opts.opener.classList && opts.opener.classList.contains('gccx-wrapped-btn') ? opts.opener : null;
+    // The card is on screen once the intro ends; the data may arrive before or after that.
+    const shown = btn && !reduced() && root.animate ? flyIn(btn) : Promise.resolve(pending.classList.add('is-active'));
+    compile(opts.raw).then(async (vm) => {
+      await shown;
       if (state !== mine) return;
       showStory(vm);
-    }).catch((err) => {
+    }).catch(async (err) => {
+      await shown;
       if (state !== mine) return;
       stage.dataset.gccxState = 'error';
       log('failed', { message: err && err.message });
-      const c = stage.querySelector('.gw-compile');
-      const note = document.createElement('p');
-      note.className = 'gw-sub gw-error';
-      note.innerHTML = `<b>Record incomplete.</b> ${esc((err && err.message) || 'Data unavailable.')} Open My Info once, then try again.`;
-      const btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'ux-btn'; btn.dataset.act = 'close'; btn.textContent = 'Close';
-      c.querySelector('.gw-compile__meter').replaceWith(note);
-      note.after(btn);
-      btn.focus();
+      const body = pending.querySelector('.gw-body');
+      body.innerHTML = `<p class="gw-sub gw-error"><b>Record incomplete.</b> ${esc((err && err.message) || 'Data unavailable.')} Open My Info once, then try again.</p>
+        <button class="ux-btn gw-cta" data-act="close" type="button">Close</button>`;
+      body.querySelector('button').focus();
     });
     return { close };
+  }
+
+  // The intro, two seconds on one timeline (labels in ms):
+  //   FLY    0-800     the word "Wrapped" leaves the tab and swoops to the centre on a curve
+  //                    (a quadratic Bezier bowed to one side), growing as it goes
+  //   FILL   650-1250  a field of colour washes out from the word over the whole screen:
+  //                    soft, heavily blurred shapes in many hues that drift and change shape,
+  //                    with glitter twinkling on top; the word dissolves into it
+  //   MORPH  1250-2000 the field blurs and gathers into the card's rectangle while the card
+  //                    comes into focus (blur to sharp) out of it
+  //   CHROME 1700-2000 Share, X and the arrows fade in
+  // Transforms, opacity and filter only. Resolves when the card is fully shown.
+  const INTRO = { fly: 0, fill: 650, morph: 1250, chrome: 1700, end: 2000 };
+  // The field's colours come from the page's theme (its tokens on <html>, not the overlay's
+  // pinned light set), so it matches the theme the student picked; the tab word stays rainbow.
+  const THEME_HUES = ['--x-accent', '--x-search-bg', '--x-info', '--x-nav-active', '--x-bar', '--x-selection-bg', '--x-accent-hover', '--x-accent-soft'];
+  const FALLBACK_HUES = ['#a60000', '#005a8b', '#53682b', '#cc0000'];
+  function themeHues() {
+    const cs = getComputedStyle(document.documentElement);
+    const seen = new Set();
+    const list = THEME_HUES.map((k) => cs.getPropertyValue(k).trim().toLowerCase())
+      .filter((v) => v && /^(#|rgb|hsl)/.test(v) && !seen.has(v) && seen.add(v));
+    const base = list.length >= 2 ? list : FALLBACK_HUES;
+    // eight shapes: the theme's colours, then lighter mixes of them
+    return Array.from({ length: 8 }, (_, k) => (k < base.length ? base[k] : `color-mix(in srgb, ${base[k % base.length]} 55%, #ffffff)`));
+  }
+  function flyIn(btn) {
+    const { root, stage } = state;
+    const pending = stage.querySelector('.gw-pending');
+    const T = INTRO;
+    const HUES = themeHues();
+    root.classList.add('is-flying');
+    const b = (btn.querySelector('.gccx-wrapped-label') || btn).getBoundingClientRect();
+    const c = stage.getBoundingClientRect();
+    const vw = innerWidth; const vh = innerHeight;
+    const fw = b.width; const fh = b.height;
+    const made = [];
+    const add = (cls, html = '', before = false) => {
+      const el = document.createElement('div');
+      el.className = cls; el.setAttribute('aria-hidden', 'true'); el.innerHTML = html;
+      if (before) root.insertBefore(el, root.firstChild); else root.appendChild(el);
+      made.push(el);
+      return el;
+    };
+
+    // FLY: the word, on a curve to the centre of the screen.
+    const word = add('gw-flyer', '<span class="gccx-wrapped-label">Wrapped</span>');
+    word.style.width = `${fw}px`; word.style.height = `${fh}px`;
+    const p0 = [b.left + fw / 2, b.top + fh / 2]; const p2 = [vw / 2, vh / 2];
+    const dx = p2[0] - p0[0]; const dy = p2[1] - p0[1]; const dist = Math.hypot(dx, dy) || 1;
+    const side = p0[0] <= p2[0] ? 1 : -1;
+    const bow = dist * 0.9; // control point: off the straight line's midpoint, along its normal
+    const clampX = (x) => Math.max(40, Math.min(vw - 40, x)); const clampY = (y) => Math.max(40, Math.min(vh - 40, y));
+    const p1 = [clampX(p0[0] + dx / 2 - side * (dy / dist) * bow), clampY(p0[1] + dy / 2 + side * (dx / dist) * bow)];
+    const at = (t) => [0, 1].map((k) => (1 - t) * (1 - t) * p0[k] + 2 * (1 - t) * t * p1[k] + t * t * p2[k]);
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2); // cubic in-out
+    const BIG = Math.min(5, (vw * 0.4) / fw);
+    const frames = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = ease(i / 40);
+      const [x, y] = at(t);
+      const tilt = Math.sin(Math.PI * t) * -10 * side;
+      frames.push({ transform: `translate(${(x - fw / 2).toFixed(1)}px, ${(y - fh / 2).toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) scale(${(1 + (BIG - 1) * t).toFixed(3)})`, offset: i / 40 });
+    }
+    const centre = `translate(${(p2[0] - fw / 2).toFixed(1)}px, ${(p2[1] - fh / 2).toFixed(1)}px)`;
+    word.animate(frames, { duration: T.fill + 150, fill: 'forwards' });
+    word.animate([{ opacity: 1, filter: 'blur(0px)', transform: `${centre} scale(${BIG})` }, { opacity: 0, filter: 'blur(14px)', transform: `${centre} scale(${BIG * 1.35})` }],
+      { delay: T.fill + 150, duration: 450, easing: 'ease-in', fill: 'forwards' }); // 'forwards', not 'both': it must not hold the flight still
+
+    // FILL: the colour field, from the word's size to past the edges of the screen.
+    // Drawn at a quarter of the screen and scaled up 4x: the blur looks the same and costs far less.
+    const field = add('gw-field', HUES.map(() => '<i></i>').join(''), true);
+    const Q = 4;
+    const s0 = (fw * BIG * Q) / vw;
+    const toCard = `translate(${(c.left + c.width / 2 - vw / 2).toFixed(1)}px, ${(c.top + c.height / 2 - vh / 2).toFixed(1)}px) scale(${((c.width * Q) / vw).toFixed(3)}, ${((c.height * Q) / vh).toFixed(3)})`;
+    field.animate([
+      { opacity: 0, transform: `scale(${s0.toFixed(3)})`, filter: 'blur(10px) saturate(1.4)', offset: 0 },
+      { opacity: 1, transform: `scale(${1.15 * Q})`, filter: 'blur(10px) saturate(1.4)', offset: (T.morph - T.fill) / (T.end - T.fill) },
+      { opacity: 0, transform: toCard, filter: 'blur(18px) saturate(1.4)', offset: 1 },
+    ], { delay: T.fill, duration: T.end - T.fill, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'both' });
+    [...field.children].forEach((el, k) => { // each shape drifts and changes shape on its own path
+      const a = (k / HUES.length) * Math.PI * 2;
+      el.style.background = HUES[k];
+      el.style.left = `${50 + Math.cos(a) * 26 - 22}%`; el.style.top = `${50 + Math.sin(a) * 24 - 20}%`;
+      el.animate([
+        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', borderRadius: '50%' },
+        { transform: `translate(${(Math.cos(a + 1.6) * 30).toFixed(1)}%, ${(Math.sin(a + 1.6) * 30).toFixed(1)}%) scale(1.3, 0.8) rotate(40deg)`, borderRadius: '62% 38% 55% 45%' },
+        { transform: `translate(${(Math.cos(a + 3) * 22).toFixed(1)}%, ${(Math.sin(a + 3) * 22).toFixed(1)}%) scale(0.9, 1.3) rotate(90deg)`, borderRadius: '40% 60% 38% 62%' },
+      ], { delay: T.fill, duration: T.end - T.fill, easing: 'ease-in-out', fill: 'both' });
+    });
+
+    // Glitter over the field: small points of colour that flash on and off.
+    let sparks = '';
+    for (let k = 0; k < 120; k++) sparks += `<i style="left:${(Math.random() * 100).toFixed(1)}%;top:${(Math.random() * 100).toFixed(1)}%;--c:${esc(HUES[k % HUES.length])};--s:${(3 + Math.random() * 5).toFixed(1)}px"></i>`;
+    const glitter = add('gw-glitter', sparks);
+    [...glitter.children].forEach((el) => {
+      const d = T.fill + Math.random() * (T.morph - T.fill);
+      el.animate([{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1.6)' }, { opacity: 0, transform: 'scale(0)' }],
+        { delay: d, duration: 260 + Math.random() * 260, easing: 'ease-in-out', fill: 'both' });
+    });
+
+    // MORPH: the card comes into focus out of the field.
+    const morph = stage.animate([
+      { opacity: 0, filter: 'blur(24px)', transform: 'scale(1.08)' },
+      { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
+    ], { delay: T.morph, duration: T.end - T.morph, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+    [...root.querySelectorAll('.gw-tools, .gw-nav')].forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { delay: T.chrome, duration: T.end - T.chrome, easing: 'ease-out', fill: 'backwards' }));
+    const lines = setTimeout(() => pending && pending.classList.add('is-active'), T.morph + 100);
+    return morph.finished.catch(() => null).then(() => {
+      clearTimeout(lines);
+      if (pending) pending.classList.add('is-active');
+      made.forEach((el) => el.remove());
+      root.classList.remove('is-flying');
+    });
   }
 
   // Draws every card and progress segment once. A card whose when() says no stays in the
@@ -538,10 +644,12 @@
     const stage = state.stage;
     state.vm = vm;
     if (!stage.querySelector('.gw-live')) stage.insertAdjacentHTML('beforeend', '<p class="gw-live" aria-live="polite"></p>');
-    const compileEl = stage.querySelector('.gw-compile');
+    const pending = stage.querySelector('.gw-pending');
+    stage.classList.add('gw-instant'); // the finished cover takes the pending one's place, no motion
     renderSlides();
+    if (pending) pending.remove();
+    requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('gw-instant')));
     state.root.querySelector('.gw-share').hidden = false;
-    if (compileEl) { compileEl.classList.add('is-leaving'); setTimeout(() => compileEl.remove(), 700); }
     log('ready', { slides: state.slides.length });
   }
 
@@ -736,25 +844,31 @@
   // fonts.gstatic.com files (GCCX.safeUrl 'font'); any other source is left out.
   async function embeddedFonts(families) {
     const want = new Set([...families].map((f) => f.toLowerCase()));
-    const rules = [];
+    // @font-face rules as text: the extension's fonts.css (on myGCC it is injected by the
+    // manifest and invisible to document.styleSheets, so the background worker reads it),
+    // plus any readable page sheet (the demo links the same file).
+    const texts = [];
+    try { texts.push(await new Promise((r) => chrome.runtime.sendMessage({ type: 'font-css' }, (t) => r((!chrome.runtime.lastError && typeof t === 'string') ? t : '')))); } catch (e) { /* not in the extension */ }
     for (const sheet of document.styleSheets) {
       let list; try { list = sheet.cssRules; } catch (e) { continue; }
-      for (const r of list) if (r.type === CSSRule.FONT_FACE_RULE) rules.push(r);
+      for (const r of list) if (r.type === CSSRule.FONT_FACE_RULE) texts.push(r.cssText);
     }
-    const out = [];
-    for (const r of rules) {
-      const fam = (r.style.getPropertyValue('font-family') || '').replace(/["']/g, '').trim().toLowerCase();
+    const seen = new Set(); const out = [];
+    for (const rule of texts.join('\n').match(/@font-face\s*\{[^}]*\}/g) || []) {
+      const fam = ((/font-family:\s*([^;]+);/.exec(rule) || [])[1] || '').replace(/["']/g, '').trim().toLowerCase();
       if (!want.has(fam)) continue;
-      const m = /url\(["']?([^"')]+)["']?\)/.exec(r.style.getPropertyValue('src') || '');
+      const m = /url\(["']?([^"')]+)["']?\)/.exec(rule);
       const url = m && window.GCCX && GCCX.safeUrl ? GCCX.safeUrl(m[1], 'font') : null;
-      if (!url) continue;
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
       if (!fontCache.has(url)) {
-        const res = await fetch(url, { credentials: 'omit' });
-        if (!res.ok) continue;
+        const res = await fetch(url, { credentials: 'omit' }).catch(() => null);
+        if (!res || !res.ok) continue;
         fontCache.set(url, toDataUrl(await res.arrayBuffer(), 'font/woff2'));
       }
-      out.push(r.cssText.replace(m[0], `url("${fontCache.get(url)}")`));
+      out.push(rule.replace(m[0], `url("${fontCache.get(url)}")`));
     }
+    log('share fonts', { want: [...want], embedded: out.length });
     return out.join('\n');
   }
   // A copy of `el` with every computed style written inline, frozen (no animation).
@@ -765,6 +879,10 @@
       const cs = getComputedStyle(src);
       let css = '';
       for (let i = 0; i < cs.length; i++) { const k = cs[i]; css += `${k}:${cs.getPropertyValue(k)};`; }
+      // Boxes that hold text size to that text in the image, so a different font cannot
+      // overflow a width or height measured on screen.
+      const hasText = [...src.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (hasText) css += 'width:auto;height:auto;min-width:0;min-height:0;block-size:auto;inline-size:auto;';
       dst.setAttribute('style', `${css}animation:none;transition:none;`);
       (cs.fontFamily || '').split(',').forEach((f) => families.add(f.replace(/["']/g, '').trim()));
       if (src.tagName === 'SELECT') { // a picker shows as plain text with its current choice

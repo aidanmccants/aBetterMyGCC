@@ -40,7 +40,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-overlay *, .gw-overlay *::before, .gw-overlay *::after { box-sizing: border-box; }
 @keyframes gw-fade { from { opacity: 0; } }
 /* theme.css forces --x-sans on every element with !important; headline pieces take the display face. */
-#gccx-wrapped#gccx-wrapped :is(.gw-title, .gw-title *, .gw-hero, .gw-hero *, .gw-tile__v, .gw-pain b, .gw-card__foot b, .gw-bar__code, .gw-room b, .gw-compile__pct) { font-family: var(--x-display, Georgia, serif) !important; }
+#gccx-wrapped#gccx-wrapped :is(.gw-title, .gw-title *, .gw-hero, .gw-hero *, .gw-tile__v, .gw-pain b, .gw-card__foot b, .gw-bar__code, .gw-room b) { font-family: var(--x-display, Georgia, serif) !important; }
 
 .gw-stage {
   position: relative; overflow: hidden; outline: none;
@@ -128,8 +128,6 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-slide.is-active { visibility: visible; z-index: 2; animation: gw-in .55s var(--gw-ease) both; }
 .gw-slide.is-active.is-back { animation-name: gw-in-back; }
 .gw-slide.is-prev { visibility: visible; z-index: 1; animation: gw-out .4s ease both; }
-.gw-compile.is-active { animation: none; }
-.gw-compile.is-leaving { z-index: 3; animation: gw-out .45s ease both; }
 @keyframes gw-in { from { opacity: 0; transform: translateX(4%); } }
 @keyframes gw-in-back { from { opacity: 0; transform: translateX(-4%); } }
 @keyframes gw-out { to { opacity: 0; } }
@@ -260,24 +258,6 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-actions { display: grid; grid-template-columns: 1fr; gap: 2.4cqw; }
 #gccx-wrapped .gw-actions .ux-btn { width: 100%; }
 
-/* ---------- compiling ---------- */
-.gw-compile { cursor: progress; justify-content: center; gap: 7cqw; }
-.gw-log { list-style: none; display: flex; flex-direction: column; border-radius: 12px; background: var(--gw-tone); padding: 1cqw 4cqw; }
-.gw-log li { display: flex; align-items: center; gap: 2.6cqw; padding: 2.4cqw 0; font: 500 3.3cqw/1.2 var(--x-sans); animation: gw-line .4s var(--gw-ease) both; }
-.gw-log li + li { border-top: 1px solid var(--x-rule); }
-@keyframes gw-line { from { transform: translateY(40%); opacity: 0; } }
-.gw-log__l { flex: 1; }
-.gw-log__v { color: var(--x-muted); font-weight: 500; }
-.gw-log__dot { position: relative; width: 4cqw; height: 4cqw; flex: none; border-radius: 9999px; border: 2px solid color-mix(in srgb, var(--x-accent) 25%, transparent); border-top-color: var(--x-accent); animation: gw-spin .7s linear infinite; }
-.gw-log li.is-ok .gw-log__dot { animation: none; border: 0; background: var(--x-accent); }
-.gw-log li.is-ok .gw-log__dot::after { content: ""; position: absolute; left: 34%; top: 20%; width: 24%; height: 44%; border: solid var(--x-accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.gw-log li.is-fail .gw-log__dot { animation: none; border-color: var(--x-bad, #b42318); }
-.gw-log li.is-fail .gw-log__v { color: var(--x-bad, #b42318); }
-@keyframes gw-spin { to { transform: rotate(360deg); } }
-.gw-compile__meter { display: flex; align-items: center; gap: 3cqw; }
-.gw-compile__bar { position: relative; flex: 1; height: 2cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--x-ink) 9%, transparent); }
-.gw-compile__bar i { position: absolute; inset: 0; border-radius: 9999px; background: var(--x-accent); transform: scaleX(var(--p, 0)); transform-origin: left center; transition: transform .45s var(--gw-ease); will-change: transform; }
-.gw-compile__pct { min-width: 12cqw; text-align: right; font: 600 5cqw/1 var(--x-display); font-variant-numeric: tabular-nums; }
 .gw-error b { color: var(--x-bad, #b42318); }
 
 .gw-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -355,3 +335,30 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 :is(.gw-slide, .gw-stage)[data-tier="silver"] { --tier-bg: linear-gradient(160deg, #f3f4f6, #b5bac2); --tier-mid: #d5d8dd; --tier-ink: #22252a; }
 :is(.gw-slide, .gw-stage)[data-tier="bronze"] { --tier-bg: linear-gradient(160deg, #e6ae84, #a9663b); --tier-mid: #c8875a; --tier-ink: #2a1306; }
 :is(.gw-slide, .gw-stage)[data-tier="unranked"] { --tier-bg: #e4e4e7; --tier-mid: #e4e4e7; --tier-ink: #1e1e1e; }
+
+/* ---------- intro: the tab flies in and becomes the card (wrapped.js flyIn) ---------- */
+.gw-overlay.is-flying { animation-duration: .6s; }
+.gw-overlay.is-flying .gw-stage { animation: none; }
+.gw-overlay.is-flying .gccx-wrapped-label { animation: gccx-wrapped-shimmer 1.2s linear infinite; }
+.gw-flyer {
+  position: fixed; left: 0; top: 0; z-index: 9; display: grid; place-items: center; pointer-events: none;
+  font: 650 15px/1 var(--x-sans); white-space: nowrap; will-change: transform, opacity, filter;
+}
+/* the colour field and glitter of the intro (wrapped.js flyIn) */
+.gw-field { position: fixed; left: 37.5vw; top: 37.5vh; width: 25vw; height: 25vh; pointer-events: none; will-change: transform, opacity, filter; }
+.gw-field i { position: absolute; width: 44%; height: 40%; border-radius: 50%; opacity: .92; }
+.gw-glitter { position: fixed; inset: 0; pointer-events: none; }
+.gw-glitter i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, #fff 0 30%, var(--c) 60%); box-shadow: 0 0 8px 2px color-mix(in srgb, var(--c) 70%, #fff); }
+/* the finished cover replaces the pending one without replaying its entrance */
+.gw-stage.gw-instant .gw-slide, .gw-stage.gw-instant .gw-slide * { animation: none !important; transition: none !important; }
+
+/* cover while the record compiles: a value not known yet, and a greyed button with a spinner */
+.gw-wait { display: inline-block; width: 9cqw; height: 3.3cqw; vertical-align: middle; border-radius: 6px;
+  background: linear-gradient(90deg, var(--x-rule) 0%, var(--x-ground-muted) 50%, var(--x-rule) 100%); background-size: 200% 100%;
+  animation: gw-wait 1.2s linear infinite; }
+@keyframes gw-wait { to { background-position: -200% 0; } }
+#gccx-wrapped .gw-cta.is-loading { display: inline-flex; align-items: center; justify-content: center; gap: 2.4cqw;
+  background: var(--x-ground-muted) !important; color: var(--x-muted) !important; border-color: transparent !important; cursor: progress; opacity: 1; }
+.gw-spin { width: 3.6cqw; height: 3.6cqw; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--x-muted) 30%, transparent); border-top-color: var(--x-muted); animation: gw-spin .7s linear infinite; }
+@keyframes gw-spin { to { transform: rotate(360deg); } }

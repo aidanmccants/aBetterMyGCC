@@ -126,6 +126,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     emitLog(msg.level, msg.source || 'content', msg.message, msg.data);
     return false;
   }
+  // Share images (wrapped.js) embed the fonts the card uses. A content script cannot read
+  // the extension's own fonts.css (manifest-injected CSS is not in document.styleSheets),
+  // so this worker reads it and hands the text back. Fixed path, no input from the page.
+  if (msg && msg.type === 'font-css') {
+    fetch(chrome.runtime.getURL('src/theme-engine/fonts.css')).then((r) => r.text()).then(reply, () => reply(''));
+    return true;
+  }
   if (msg && msg.type === 'menu') {
     // only known halls reach the URL and cache key
     getMenu(MEALS[msg.hall] ? msg.hall : 'hicks-cafe').then(reply, () => reply(null));
