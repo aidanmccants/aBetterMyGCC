@@ -299,7 +299,7 @@
       const s = vm.s;
       return `
       <div class="gw-card">
-        <div class="gw-title gw-card__title" role="heading" aria-level="2">${esc(s.student.first)}'s semester, <em>on record.</em></div>
+        <div class="gw-title gw-card__title" role="heading" aria-level="2">${esc(s.student.first)}'s semester, <em>wrapped.</em></div>
         <div class="gw-tiles" style="--cols:2">
           ${tile('In class', num(s.hours.total), `${num(s.hours.eightAMs)} at 8:00 AM`)}
           ${tile('Walking distance', `${num(s.marathon.miles, 1)} mi`, esc(routeBuildings(s.marathon)))}
@@ -778,30 +778,36 @@
       for (let i = 0; i < src.children.length; i++) walk(src.children[i], dst.children[i]);
     };
     walk(el, copy);
-    copy.querySelectorAll('.gw-actions').forEach((n) => n.remove()); // Replay is not part of the card
+    copy.querySelectorAll('.gw-actions, .gw-cta').forEach((n) => n.remove()); // buttons are not part of the image
     return copy;
   }
   async function snapshotCard(sl) {
     const stage = state.stage;
     const slide = stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`);
-    const r = stage.getBoundingClientRect();
+    // The summary already is a card: export that card alone, not the frame around it.
+    const src = sl.name === 'summary' ? slide.querySelector('.gw-card') : slide;
+    const outer = sl.name === 'summary' ? src : stage;
+    const r = outer.getBoundingClientRect();
     const w = Math.round(r.width); const h = Math.round(r.height);
     const families = new Set();
-    const card = frozenCopy(slide, families);
-    const stageCs = getComputedStyle(stage);
+    const card = frozenCopy(src, families);
+    card.style.margin = '0';
+    const outerCs = getComputedStyle(outer);
     const frame = document.createElement('div');
-    frame.setAttribute('style', `position:relative;width:${w}px;height:${h}px;overflow:hidden;border-radius:${stageCs.borderRadius};background:${getComputedStyle(slide).backgroundColor};`);
+    frame.setAttribute('style', `position:relative;width:${w}px;height:${h}px;overflow:hidden;border-radius:${outerCs.borderRadius};background-color:${getComputedStyle(src).backgroundColor};`);
     card.style.position = 'absolute'; card.style.inset = '0'; card.style.visibility = 'visible'; card.style.clipPath = 'none'; card.style.opacity = '1'; card.style.transform = 'none';
     frame.appendChild(card);
     const fonts = await embeddedFonts(families);
     const xhtml = new XMLSerializer().serializeToString(frame);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${fonts}</style>${xhtml.replace(/^<div /, '<div ')}</div></foreignObject></svg>`;
+    // Rendered at the export size (not the on-screen size, then stretched) so it stays sharp.
+    const k = 936 / w;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * k)}" height="${Math.round(h * k)}" viewBox="0 0 ${w} ${h}"><foreignObject x="0" y="0" width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${fonts}</style>${xhtml.replace(/^<div /, '<div ')}</div></foreignObject></svg>`;
     const img = new Image();
     img.decoding = 'sync';
     await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('card image did not load')); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; });
     // Story: the card scaled to 936 px wide on the page ground, byline and store line below.
     const T = tokens();
-    const W = 1080; const H = 1920; const cw = 936; const ch = Math.round(cw * (h / w));
+    const W = 1080; const H = 1920; const cw = Math.round(w * k); const ch = Math.round(h * k);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const x = cv.getContext('2d');
     x.fillStyle = T.bg; x.fillRect(0, 0, W, H);
@@ -950,7 +956,7 @@
     fit(first, inner, 96, T.display, '600');
     text(first, L, y, T.ink);
     font(`600 96px ${T.display}`);
-    text('on record.', L, y + 106, T.accent);
+    text('wrapped.', L, y + 106, T.accent);
     y += 170;
 
     const gap = 24; const tw = (inner - gap) / 2; const th = 290;
