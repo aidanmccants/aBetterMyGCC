@@ -169,18 +169,23 @@ test('fromCache reads the dashboard records (lib.js parseSchedule / parseChapel 
   assert.equal(s.buildings.top, 'HAL');
 });
 
-test('a term not in the calendar table gets the fixed-rule breaks', () => {
+test('a term not in the calendar table gets rule-based dates and breaks', () => {
   const raw = W.fromCache({ schedule: { term: 'Fall 2031 Semester', courses: [
-    { code: 'ECON 201 A', credits: 3, start: '2031-08-25T04:00:00.000Z', end: '2031-12-12T05:00:00.000Z', meetings: [{ days: [1], start: 480, end: 530, room: 'HAL 103' }] },
+    { code: 'ECON 201 A', credits: 3, start: '2031-08-25T04:00:00.000Z', end: '2031-12-16T05:00:00.000Z', meetings: [{ days: [1], start: 480, end: 530, room: 'HAL 103' }] },
   ] } }, { today: '2031-12-02T12:00:00' });
   assert.equal(raw.term.calendar, 'rules');
-  // Labor Day Mon Sept 1; Thanksgiving is Thu Nov 27, so Sat Nov 22 to Sun Nov 30.
-  assert.deepEqual(raw.term.breaks, [['2031-09-01', '2031-09-01'], ['2031-11-22', '2031-11-30']]);
-  // Easter: the table's springs match the rule (Thursday before to Easter Monday).
+  assert.equal(raw.term.end, '2031-12-10');  // Monday Aug 25 + 107 days, finals left out
+  // Labor Day Mon Sept 1; fall break Thu Oct 16 to Sun Oct 19; Thanksgiving Sat Nov 22 to Sun Nov 30.
+  assert.deepEqual(raw.term.breaks, [['2031-09-01', '2031-09-01'], ['2031-10-16', '2031-10-19'], ['2031-11-22', '2031-11-30']]);
+});
+
+test('the rules give every listed term the same class days, weekday by weekday', () => {
+  const perWeekday = (t) => { const n = [0, 0, 0, 0, 0, 0, 0]; W.teachingDays(t).forEach((d) => n[d.getDay()]++); return n.join(' '); };
   for (const [label, cal] of Object.entries(W.GCC_CALENDAR)) {
-    if (!/SPRING/.test(label)) continue;
-    const rule = W.calendarRules(cal.start, cal.lastClass);
-    assert.ok(cal.off.some((r) => r[0] === rule[0][0] && r[1] === rule[0][1]), label);
+    const rules = W.calendarRules(cal.start, null);
+    assert.equal(rules.end, cal.lastClass, `${label} last day of classes`);
+    assert.equal(perWeekday({ start: cal.start, end: rules.end, breaks: rules.breaks }),
+      perWeekday({ start: cal.start, end: cal.lastClass, breaks: cal.off }), label);
   }
   assert.equal(W.teachingDays({ start: '2026-08-24', end: '2026-12-09', breaks: W.GCC_CALENDAR["FALL '26"].off }).length, 70); // counted separately
 });

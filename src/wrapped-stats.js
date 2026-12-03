@@ -414,7 +414,7 @@
   // calendars (gcc.edu/Portals/0/2025-2026-Calendar.pdf, 2026-2027, 2027-2028). Add each
   // new year when it is published. `off`: days with no day classes, both ends included.
   // `lastClass`: the last day of classes; the study day and final exams after it are not
-  // class days. Terms not listed fall back to calendarRules().
+  // class days. Terms not listed fall back to calendarRules(), which needs no updating.
   const GCC_CALENDAR = {
     "FALL '25": { start: '2025-08-25', lastClass: '2025-12-10',
       off: [['2025-09-01', '2025-09-01'], ['2025-10-16', '2025-10-19'], ['2025-11-22', '2025-11-30']] },
@@ -440,25 +440,45 @@
     const month = Math.floor((h + l - 7 * m + 114) / 31); const day = ((h + l - 7 * m + 114) % 31) + 1;
     return new Date(y, month - 1, day);
   }
-  // A term the table does not list: the breaks that follow a fixed rule. Fall and spring
-  // break move from year to year, so they cannot be worked out and are left in.
-  //   Labor Day                  the first Monday of September
-  //   Thanksgiving recess        the Saturday before Thanksgiving to the Sunday after
-  //   Easter recess              Thursday before Easter to Easter Monday (day classes)
+  // A term the table does not list, so nobody has to update anything each year. Grove
+  // City's calendar keeps one shape (every term in the table fits it), counted from the
+  // Monday classes start:
+  //   last day of classes     107 days later (a Wednesday); the study day and finals follow
+  //   Labor Day               the first Monday of September
+  //   fall break              Thursday to Sunday of week 8
+  //   Thanksgiving recess     the Saturday before Thanksgiving to the Sunday after
+  //   spring break            a full week, about week 8 (it has moved between weeks 7 and
+  //                           8; either way it removes one of each weekday, so every count
+  //                           comes out the same)
+  //   Easter recess           Thursday before Easter to Easter Monday (day classes)
+  // Returns { start, end, breaks }: `end` is the last day of classes, or the course end
+  // date if that is earlier.
+  const CLASS_SPAN_DAYS = 107;
   function calendarRules(start, end) {
+    const s0 = parseDate(start);
+    const mon = addDays(s0, -((s0.getDay() + 6) % 7)); // the Monday of the first week
+    const last = iso(addDays(mon, CLASS_SPAN_DAYS));
+    const stop = end && end < last ? end : last;
+    const fall = s0.getMonth() >= 6;
     const out = [];
-    const add = (a, b) => { const r = [iso(a), iso(b)]; if (r[1] >= start && r[0] <= end) out.push(r); };
-    for (let y = Number(start.slice(0, 4)); y <= Number(end.slice(0, 4)); y++) {
-      const sep1 = new Date(y, 8, 1);
-      const labor = addDays(sep1, (8 - sep1.getDay()) % 7);
-      add(labor, labor);
-      const nov1 = new Date(y, 10, 1);
-      const thanks = addDays(nov1, ((4 - nov1.getDay() + 7) % 7) + 21);
-      add(addDays(thanks, -5), addDays(thanks, 3));
-      const e = easter(y);
-      add(addDays(e, -3), addDays(e, 1));
+    const add = (a, b) => { const r = [iso(a), iso(b)]; if (r[1] >= start && r[0] <= stop) out.push(r); };
+    for (let y = Number(start.slice(0, 4)); y <= Number(stop.slice(0, 4)); y++) {
+      if (fall) {
+        const sep1 = new Date(y, 8, 1);
+        const labor = addDays(sep1, (8 - sep1.getDay()) % 7);
+        add(labor, labor);
+        const nov1 = new Date(y, 10, 1);
+        const thanks = addDays(nov1, ((4 - nov1.getDay() + 7) % 7) + 21);
+        add(addDays(thanks, -5), addDays(thanks, 3));
+      } else {
+        const e = easter(y);
+        add(addDays(e, -3), addDays(e, 1));
+      }
     }
-    return out;
+    if (fall) add(addDays(mon, 52), addDays(mon, 55)); // Thursday to Sunday of week 8
+    else add(addDays(mon, 47), addDays(mon, 55)); // Saturday to Sunday around week 8
+    out.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    return { start, end: stop, breaks: out };
   }
   function fromCache(c, opts) {
     const o = opts || {};
@@ -477,9 +497,11 @@
     const cal = GCC_CALENDAR[label];
     // The registrar's calendar when the term is listed (first day of classes to the last,
     // finals left out); otherwise the course dates myGCC shows and the fixed-rule breaks.
-    const start = cal ? cal.start : starts[0] || iso(new Date(today.getFullYear(), today.getMonth() - 3, today.getDate()));
-    const end = cal ? cal.lastClass : ends[ends.length - 1] || iso(today);
-    const breaks = cal ? cal.off.map((r) => r.slice()) : calendarRules(start, end);
+    const courseStart = starts[0] || iso(new Date(today.getFullYear(), today.getMonth() - 3, today.getDate()));
+    const rules = cal ? null : calendarRules(courseStart, ends[ends.length - 1] || null);
+    const start = cal ? cal.start : courseStart;
+    const end = cal ? cal.lastClass : rules.end;
+    const breaks = cal ? cal.off.map((r) => r.slice()) : rules.breaks;
 
     const ch = (c && c.chapel) || null;
     let chapel = null;
