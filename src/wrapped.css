@@ -71,6 +71,10 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-progress i { position: absolute; inset: 0; border-radius: 3px; background: currentColor; transform: scaleX(0); transform-origin: left center; }
 .gw-progress .is-done i { transform: none; }
 .gw-progress .is-now i { transform: none; transition: transform .6s var(--gw-ease); will-change: transform; }
+/* a data card's story timer: the pill fills over STORY_MS (wrapped.js), paused while held */
+.gw-progress .is-now.is-timed i { transform: scaleX(0); transition: none; animation: gw-story-fill var(--gw-story, 7s) linear forwards; }
+.gw-progress .is-now.is-held i { animation-play-state: paused; }
+@keyframes gw-story-fill { to { transform: none; } }
 
 /* Share (with its menu) and a clear X, floating above the card's top-right corner */
 .gw-col { position: relative; display: flex; flex-direction: column; gap: 10px; }
