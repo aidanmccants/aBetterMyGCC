@@ -51,7 +51,7 @@ student saw, on any machine.
 
 `account` is a random 16-byte ID (base64url, 22 characters) made once per browser and
 kept as `wrappedAccount` in `chrome.storage.local`. It is the site's account key. Optional
-`student.lastInitial` is one letter, taken from the myGCC welcome bar.
+`student.last` is everything after the first name in the myGCC welcome bar (so "Van Dyke" stays whole, and a middle name shown there comes along); `student.lastInitial` is the first letter of its last word. The site shows the student as "First L.", "First Last" or a random name, as they pick.
 
 | Field | Type | Meaning |
 |---|---|---|
