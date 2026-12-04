@@ -284,7 +284,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 /* Hours: a 2 x 2 grid of numbers. The figure and "hrs" share a baseline; the pair is
    nudged down a hair because display numerals carry no descenders and read high. */
 .gw-guess--num { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4cqw; }
-#gccx-wrapped .gw-guess--num .gw-guess__btn { min-height: 17cqw; padding: 0 3cqw; align-items: baseline; align-content: center; gap: 1.2cqw; border-radius: 4cqw; }
+#gccx-wrapped .gw-guess--num .gw-guess__btn { min-height: 17cqw; padding: 0 3cqw; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 1.2cqw; border-radius: 4cqw; }
 .gw-guess--num .gw-guess__btn b { font: 600 7.6cqw/1 var(--x-display); letter-spacing: -0.02em; position: relative; top: .3cqw; }
 .gw-guess--num .gw-guess__btn small { font: 500 3.4cqw/1 var(--x-sans); opacity: .8; position: relative; top: .3cqw; }
 #gccx-wrapped .gw-guess__btn { transition: background-color .25s ease, border-color .25s ease, opacity .25s ease, transform 80ms ease; }
