@@ -417,7 +417,7 @@
   const BEATS = [
     { name: 'guess-hours', before: 'hours', when: (vm) => !!vm.s.guess.hours, guess: (vm) => vm.s.guess.hours.answer,
       render: (vm) => (vm.s.guess.hours ? guessHTML('How many hours did you spend in class?',
-        vm.s.guess.hours.options.map((n) => [String(n), `<b>${num(n)}</b><small>hrs</small>`]), 'gw-guess--num') : '') },
+        vm.s.guess.hours.options.map((n) => [String(n), `<span class="gw-guess__n"><b>${num(n)}</b><small>hrs</small></span>`]), 'gw-guess--num') : '') },
     { name: 'guess-building', before: 'building', when: (vm) => !!vm.buildingGuess, guess: (vm) => vm.buildingGuess.answer,
       render: (vm) => (vm.buildingGuess ? guessHTML('Which building did you spend the most time in?', vm.buildingGuess.options.map((o) => [o.code, esc(o.name)])) : '') },
     { name: 'beat-faculty', before: 'faculty',

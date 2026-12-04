@@ -40,7 +40,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-overlay *, .gw-overlay *::before, .gw-overlay *::after { box-sizing: border-box; }
 @keyframes gw-fade { from { opacity: 0; } }
 /* theme.css forces --x-sans on every element with !important; headline pieces take the display face. */
-#gccx-wrapped#gccx-wrapped :is(.gw-title, .gw-title *, .gw-hero, .gw-hero *, .gw-tile__v, .gw-pain b, .gw-card__foot b, .gw-bar__code, .gw-room b, .gw-beat__line, .gw-beat__line *, .gw-thanks__menu a, .gw-guess--num b) { font-family: var(--x-display, Georgia, serif) !important; }
+#gccx-wrapped#gccx-wrapped :is(.gw-title, .gw-title *, .gw-hero, .gw-hero *, .gw-tile__v, .gw-pain b, .gw-card__foot b, .gw-bar__code, .gw-room b, .gw-beat__line, .gw-beat__line *, .gw-thanks__menu a, .gw-guess__n b) { font-family: var(--x-display, Georgia, serif) !important; }
 
 .gw-stage {
   position: relative; overflow: hidden; outline: none;
@@ -281,16 +281,19 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-beat__line { font: 600 9cqw/1.08 var(--x-display); letter-spacing: -0.02em; }
 .gw-beat__line--q { font-size: 7.6cqw; }
 .gw-guess { display: flex; flex-direction: column; gap: 2.4cqw; }
-/* Hours: a 2 x 2 grid of numbers. The figure and "hrs" share a baseline; the pair is
-   nudged down a hair because display numerals carry no descenders and read high. */
+/* Hours: a 2 x 2 grid of numbers. The button is a grid that centres one span; inside it
+   the figure and "hrs" share a baseline. The span is nudged down a hair because display
+   numerals have no descenders and read high when centred by the box. */
 .gw-guess--num { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4cqw; }
-#gccx-wrapped .gw-guess--num .gw-guess__btn { min-height: 17cqw; padding: 0 3cqw; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 1.2cqw; border-radius: 4cqw; }
-.gw-guess--num .gw-guess__btn b { font: 600 7.6cqw/1 var(--x-display); letter-spacing: -0.02em; position: relative; top: .3cqw; }
-.gw-guess--num .gw-guess__btn small { font: 500 3.4cqw/1 var(--x-sans); opacity: .8; position: relative; top: .3cqw; }
+#gccx-wrapped .gw-guess--num .gw-guess__btn { display: grid !important; place-items: center; min-height: 14cqw; padding: 0 3cqw; border-radius: 3.6cqw; }
+.gw-guess__n { display: inline-flex; align-items: baseline; gap: 1.2cqw; transform: translateY(.35cqw); }
+.gw-guess__n b { font: 600 7.6cqw/1 var(--x-display); letter-spacing: -0.02em; }
+.gw-guess__n small { font: 500 3.4cqw/1 var(--x-sans); opacity: .8; }
 #gccx-wrapped .gw-guess__btn { transition: background-color .25s ease, border-color .25s ease, opacity .25s ease, transform 80ms ease; }
 #gccx-wrapped .gw-guess.is-done .gw-guess__btn { cursor: default; opacity: .38; }
 #gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-right { opacity: 1; background: var(--x-surface) !important; color: var(--x-ink) !important; border-color: var(--x-surface) !important; }
-#gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-wrong { opacity: 1; text-decoration: line-through !important; text-decoration-thickness: 2px !important; }
+#gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-wrong { opacity: 1; }
+#gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-wrong :is(.gw-guess__n b, .gw-guess__n small), #gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-wrong:not(:has(.gw-guess__n)) { text-decoration: line-through !important; text-decoration-thickness: 2px !important; }
 .gw-confetti { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; }
 #gccx-wrapped .gw-guess__btn { width: 100%; justify-content: center; display: inline-flex; background: rgba(255, 255, 255, .1) !important; color: var(--x-surface) !important; border: 1px solid rgba(255, 255, 255, .28) !important; }
 #gccx-wrapped :is(.gw-guess__btn, .gw-thanks):hover { background: rgba(255, 255, 255, .2) !important; }
