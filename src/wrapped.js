@@ -533,7 +533,10 @@
     // the first name in the welcome bar ("Van Dyke" stays whole); the initial is the last word's.
     const account = input.account || (hasStorage() ? await accountId() : undefined);
     const after = (currentUser().name || '').trim().split(/\s+/).slice(1);
-    const lastName = after.join(' '); const lastWord = after[after.length - 1] || '';
+    // Last word plus any surname particles before it ("Van Dyke"), so a middle name stays out.
+    const PARTICLE = /^(van|von|de|der|den|del|della|da|di|du|la|le|st\.?|ter|ten|dos|das|do|bin|ibn|al|el)$/i;
+    let k = after.length - 1; while (k > 0 && PARTICLE.test(after[k - 1])) k--;
+    const lastName = after.slice(Math.max(k, 0)).join(' '); const lastWord = after[after.length - 1] || '';
     const given = input.student || {};
     const student = { ...given,
       ...(!given.lastInitial && /^\p{L}/u.test(lastWord) ? { lastInitial: lastWord[0] } : {}),
