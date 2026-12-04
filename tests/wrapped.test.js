@@ -348,3 +348,84 @@ test('Saturday classes count, and share a pain part with 8:00 AM starts', () => 
   const off = W.compute({ ...sat, term: { ...term, breaks: [...term.breaks, ['2026-09-05', '2026-09-05']] } });
   assert.equal(off.hours.meetings, plain.hours.meetings);
 });
+
+// ---- the record: one JSON every card is drawn from -------------------------------------
+test('record: versioned plain JSON with every field compute reads', () => {
+  const r = W.record({ ...base, home: 'HOYT' });
+  assert.equal(r.version, W.RECORD_VERSION);
+  assert.deepEqual(JSON.parse(JSON.stringify(r)), r);
+  assert.equal(r.term.asOf, '2026-09-11');
+  assert.equal(r.home, 'HOYT');
+  assert.equal(r.semester, null);
+  assert.deepEqual(Object.keys(r).sort(), ['chapel', 'classLevel', 'classes', 'courses', 'credits', 'home', 'semester', 'student', 'term', 'version']);
+  // a copy: changing the input later does not change the record
+  const input = { ...base, classes: base.classes.map((c) => ({ ...c })) };
+  const r2 = W.record(input);
+  input.classes[0].room = 'PEW 100';
+  assert.equal(r2.classes[0].room, 'HAL 103');
+  // no asOf: filled from o.today, so compute never reads the clock
+  assert.equal(W.record({ ...base, term: { ...term, asOf: undefined } }, { today: '2026-10-01T12:00:00' }).term.asOf, '2026-10-01');
+});
+
+test('record: compute reads nothing but the record (no clock, no random numbers)', () => {
+  const r = W.record(base);
+  const first = W.compute(r);
+  const now = Date.now; const rnd = Math.random;
+  Date.now = () => { throw new Error('clock read'); };
+  Math.random = () => { throw new Error('random read'); };
+  try {
+    const again = W.compute(JSON.parse(JSON.stringify(r)));
+    assert.deepEqual(again, first);
+  } finally { Date.now = now; Math.random = rnd; }
+});
+
+test('buildingGuess: the answer is the top building, three distinct options, stable per record', () => {
+  const s = W.compute(W.record(base));
+  const g = s.guess.building;
+  assert.equal(g.answer, s.buildings.top);
+  assert.equal(g.options.length, 3);
+  assert.equal(new Set(g.options.map((o) => o.code)).size, 3);
+  assert.ok(g.options.some((o) => o.code === g.answer));
+  assert.ok(g.options.every((o) => o.name));
+  assert.deepEqual(W.compute(W.record(base)).guess.building, g);
+  // one building only: nothing to guess
+  assert.equal(W.buildingGuess([{ code: 'HAL', name: 'Hall of Arts and Letters' }]), null);
+  // order comes from the random source given
+  const list = [{ code: 'HAL' }, { code: 'STEM' }, { code: 'PEW' }];
+  assert.deepEqual(W.buildingGuess(list, () => 0.999).options.map((o) => o.code), ['HAL', 'STEM', 'PEW']);
+});
+
+test('thanksEmail: student voice, no address, first name signed, tie wording', () => {
+  const one = W.thanksEmail({ name: 'Dr. Penwright' }, 'Sam', false);
+  assert.match(one.href, /^mailto:\?subject=/);
+  assert.match(one.body, /^Dr\. Penwright,/);
+  assert.match(one.body, /more time in your class than in anyone else's/);
+  assert.match(one.body, /\n\nSam$/);
+  assert.equal(decodeURIComponent(one.href.split('&body=')[1]), one.body);
+  const tie = W.thanksEmail({ name: 'Dr. Penwright' }, 'Student', true);
+  assert.match(tie.body, /as much time in your class as in anyone's/);
+  assert.doesNotMatch(tie.body, /Student/);
+  assert.doesNotMatch(one.href + tie.href, /@/);
+});
+
+test('hoursGuess: the total and three decoys within 10%, distinct, smallest first', () => {
+  for (const total of [209, 129, 48, 12, 2]) {
+    for (let k = 0; k < 20; k++) {
+      let a = k * 7919 + total;
+      const rand = () => { a = (a * 1103515245 + 12345) % 2147483648; return a / 2147483648; };
+      const g = W.hoursGuess(total, rand);
+      assert.equal(g.answer, String(total));
+      assert.equal(g.options.length, 4);
+      assert.equal(new Set(g.options).size, 4);
+      assert.ok(g.options.includes(total));
+      assert.deepEqual(g.options, [...g.options].sort((x, y) => x - y));
+      const span = Math.max(3, Math.floor(total * W.HOURS_GUESS_SPREAD));
+      g.options.forEach((v) => { assert.ok(v >= 1); assert.ok(Math.abs(v - total) <= span, `${v} vs ${total}`); });
+    }
+  }
+  assert.equal(W.hoursGuess(0), null);
+  // in compute: the same record always gives the same four numbers
+  const s = W.compute(W.record(base));
+  assert.equal(s.guess.hours.answer, String(s.hours.total));
+  assert.deepEqual(W.compute(W.record(base)).guess.hours, s.guess.hours);
+});

@@ -47,8 +47,8 @@
 
   const BACK_TO_BACK_MIN = 20;          // a gap this short means walking straight there
   const HOME_GAP_MIN = 90;              // with a home hall picked: a gap this long means going home
-  const AWKWARD_GAP = [50, 180];
-  const ONLINE_MIN_PER_CREDIT = 50;     // an online course: one 50-minute period a week per credit        // too long to rush, too short to go home
+  const AWKWARD_GAP = [50, 180];       // too long to rush, too short to go home
+  const ONLINE_MIN_PER_CREDIT = 50;     // an online course: one 50-minute period a week per credit
   // With a home hall picked, a gap of HOME_GAP_MIN or more is a trip home, not an awkward gap.
   const awkwardMax = (home) => (home ? HOME_GAP_MIN - 1 : AWKWARD_GAP[1]);
   const FEET_PER_MILE = 5280;
@@ -318,6 +318,9 @@
       buildings: { list: buildings, top: top.code, topName: top.name, topPct: top.pct || 0, topRoom,
         topRooms: roomList, tie: roomList.length > 1, topRoomVisits: roomTop,
         topRoomClasses: roomList.length ? roomList[0].classes : [] },
+      // the guess card's buttons, shuffled by the record itself so the same record always
+      // shows the same order
+      guess: (() => { const r = seeded(seedOf(input)); return { hours: hoursGuess(Math.round(hours), r), building: buildingGuess(buildings, r) }; })(),
       faculty: { list: facultyList, top: prof, missing: !prof, tied, tie: tied > 1,
         // with a tie, each tied professor's share of class time, the same for all of them
         tieShare: tied > 1 ? Math.round((prof.hours * 100) / Math.max(1, facultyList.reduce((n, x) => n + x.hours, 0))) : null },
@@ -645,6 +648,88 @@
     };
   }
 
+  // ---- the record: the one JSON every card is drawn from ---------------------------------
+  // record() takes the input shape above (from fromCache, a test, or GCCXWrapped.open({ raw }))
+  // and returns a plain, versioned JSON copy with every field compute() reads filled in:
+  // the date the term is measured on (term.asOf) and the two choices made on the cards
+  // (home, semester). compute(record) reads nothing else (no clock, no random numbers), so
+  // the same record always gives the same Wrapped.
+  const RECORD_VERSION = 1;
+  function record(input, o = {}) {
+    const x = JSON.parse(JSON.stringify(input || {}));
+    const term = x.term || {};
+    const asOf = term.asOf || (o.today ? iso(new Date(o.today)) : iso(new Date()));
+    return {
+      version: RECORD_VERSION,
+      student: { first: String((x.student || {}).first || 'Student'), ...(x.student && x.student.classYear ? { classYear: x.student.classYear } : {}) },
+      term: { ...term, asOf },
+      classes: x.classes || [],
+      courses: x.courses || [],
+      classLevel: x.classLevel || null,
+      chapel: x.chapel || null,
+      credits: x.credits || null,
+      home: x.home || null,
+      semester: x.semester || null,
+    };
+  }
+  // A number from the record's text, and a small seeded random source (mulberry32) from it.
+  function seedOf(input) {
+    const t = JSON.stringify([input.classes || [], (input.term || {}).label || '']);
+    let h = 2166136261;
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function seeded(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  // ---- story extras: the building guess and the thank-you email ----------------------------
+  // Three buttons for "Which building did you spend the most time in?": the top building and
+  // two others, from the schedule first, then the campus map's class buildings. In a random
+  // order (`rand` returns 0..1; tests pass their own). Null when there is only one building:
+  // nothing to guess.
+  function buildingGuess(buildings, rand = Math.random) {
+    const list = (buildings || []).filter((b) => b && b.code);
+    if (list.length < 2) return null;
+    const m = campus();
+    const known = new Set(list.map((b) => b.code));
+    const extra = m ? Object.entries(m.places).filter(([code, p]) => p.kind === 'class' && !known.has(code)).map(([code]) => ({ code, name: buildingName(code) })) : [];
+    const options = [...list.slice(0, 3), ...extra].slice(0, 3).map((b) => ({ code: b.code, name: b.name || buildingName(b.code) }));
+    for (let i = options.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [options[i], options[j]] = [options[j], options[i]]; }
+    return { answer: list[0].code, options };
+  }
+
+  // Four numbers for "How many hours did you spend in class?": the real total and three
+  // decoys no more than 10% away from it (at least 3 hours away for a small total, where 10%
+  // would leave too few whole numbers). Decoys keep a little space between them so no two
+  // read alike, and are drawn above and below at random, so the answer sits anywhere in the
+  // list. Shown smallest first. Null for 0 hours.
+  const HOURS_GUESS_SPREAD = 0.1;
+  function hoursGuess(total, rand = Math.random) {
+    const n = Math.round(Number(total) || 0);
+    if (n <= 0) return null;
+    const span = Math.max(3, Math.floor(n * HOURS_GUESS_SPREAD));
+    const pool = [];
+    for (let v = Math.max(1, n - span); v <= n + span; v++) if (v !== n) pool.push(v);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const pick = (gap) => pool.reduce((out, v) => (out.length < 3 && [n, ...out].every((w) => Math.abs(w - v) >= gap) ? [...out, v] : out), []);
+    let decoys = pick(Math.max(1, Math.round(n * 0.025)));
+    if (decoys.length < 3) decoys = pick(1);
+    return { answer: String(n), options: [n, ...decoys].sort((a, b) => a - b) };
+  }
+
+  // The "Send a thank-you" draft, in the student's words. No address: myGCC lists names only,
+  // so the To line is left for the student (the campus directory finds the name).
+  function thanksEmail(prof, first, tie) {
+    const subject = 'Thank you for this semester';
+    const line = tie ? "I spent as much time in your class as in anyone's this term."
+      : "I spent more time in your class than in anyone else's this term.";
+    const sign = first && first !== 'Student' ? `\n\n${first}` : '';
+    const body = `${prof.name},\n\nThank you for a great semester. ${line}${sign}`;
+    return { subject, body, href: `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` };
+  }
+
   // ---- on/off windows -------------------------------------------------------------------
   // [{ from: 'MM-DD', until: 'MM-DD' }], both days included, every year. A window whose
   // `until` is earlier than `from` runs across New Year (12-01 to 01-09).
@@ -657,7 +742,7 @@
     });
   }
 
-  const api = { GCC_CALENDAR, gccTerm, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { record, RECORD_VERSION, hoursGuess, HOURS_GUESS_SPREAD, buildingGuess, thanksEmail, GCC_CALENDAR, gccTerm, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
