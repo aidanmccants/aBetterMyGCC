@@ -403,10 +403,10 @@
   ];
 
   // ----- beats: suspense and guesses between the data cards ----------------------------
-  // Each sits right before its card and only shows when that card does. No share button, no
-  // progress segment. A statement beat moves on by itself after BEAT_MS (going forward); a
-  // guess waits for a tap, and its card's label then says "Correct." or "Not quite." once.
-  // Going back skips beats. Copy is the student's side of things.
+  // Each sits right before its card and only shows when that card does. Each has its own
+  // progress pill; no share button. A statement beat moves on by itself after BEAT_MS (going
+  // forward only); a guess waits for a tap and shows the answer on its own buttons. The data
+  // cards are never changed by a guess. Copy is the student's side of things.
   const BEAT_MS = 2500;
   const beatLine = (text) => `<div class="gw-beat">${R(esc(text), 1, 'gw-beat__line')}</div>`;
   // options: [value, html]; the html is built from escaped text by the caller.
@@ -430,7 +430,6 @@
     const card = SLIDES[at];
     SLIDES.splice(at, 0, { ...b, theme: 'beat', beat: true, when: (vm) => (!card.when || card.when(vm)) && (!b.when || b.when(vm)) });
   });
-  const isData = (sl) => !sl.beat;
 
   function viewModel(raw, opts = {}) {
     const s = window.GCCXWrappedStats.compute(raw);
@@ -906,7 +905,7 @@
   const slideHTML = (sl, vm) => `<section class="gw-slide gw-slide--${sl.theme}" data-name="${sl.name}"${sl.tier && sl.tier(vm) ? ` data-tier="${esc(sl.tier(vm))}"` : ''} aria-hidden="true">${sl.render(vm)}</section>`;
   function renderSlides() {
     const { stage, vm } = state;
-    const progress = `<div class="gw-progress" aria-hidden="true">${SLIDES.filter(isData).map((sl) => `<span data-name="${sl.name}"><i></i></span>`).join('')}</div>`;
+    const progress = `<div class="gw-progress" aria-hidden="true">${SLIDES.map((sl) => `<span data-name="${sl.name}"><i></i></span>`).join('')}</div>`;
     const pending = stage.querySelector('.gw-slides > .gw-pending');
     if (pending && SLIDES[0].name === 'cover') {
       // The loading cover stays on screen and becomes the real one: the other cards go in
@@ -926,9 +925,8 @@
     state.slides = SLIDES.filter((sl) => !sl.when || sl.when(vm));
     const on = new Set(state.slides.map((sl) => sl.name));
     stage.querySelectorAll('.gw-progress span, .gw-slides .gw-slide').forEach((el) => el.classList.toggle('is-skip', !on.has(el.dataset.name)));
-    const data = state.slides.filter(isData);
-    state.slides.forEach((sl) => stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`)
-      .setAttribute('aria-label', sl.beat ? 'Interlude' : `Card ${data.indexOf(sl) + 1} of ${data.length}`));
+    state.slides.forEach((sl, i) => stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`)
+      .setAttribute('aria-label', `Card ${i + 1} of ${state.slides.length}`));
   }
 
   // Loading cover -> finished cover, in place: no re-render, so nothing on it moves. Values
@@ -1002,7 +1000,6 @@
     if (!state || !state.vm) return;
     const n = state.slides.length;
     i = Math.max(0, Math.min(n - 1, i));
-    while (i > 0 && i < state.idx && state.slides[i].beat) i--; // going back skips beats
     if (i === state.idx && !still) return;
     closeMenu();
     clearTimeout(state.beatTimer);
@@ -1040,13 +1037,6 @@
     state.root.querySelector('.gw-nav--next').disabled = i === n - 1;
     state.stage.querySelector('.gw-live').textContent = sl.beat ? target.textContent.replace(/\s+/g, ' ').trim() : `Card ${i + 1} of ${n}: ${sl.name}`;
     state.root.querySelector('.gw-share').hidden = !!sl.beat;
-    // A guess just answered: this card's label says how it went, this once.
-    state.stage.querySelectorAll('.gw-label[data-orig]').forEach((el) => { el.querySelector('.gw-r__in').textContent = el.dataset.orig; delete el.dataset.orig; });
-    if (state.verdict && state.verdict.name === sl.name) {
-      const lab = target.querySelector('.gw-label');
-      if (lab) { const inn = lab.querySelector('.gw-r__in'); lab.dataset.orig = inn.textContent; inn.textContent = state.verdict.text; }
-    }
-    state.verdict = null;
     if (sl.beat && !sl.guess && !still && i > (state.from ?? -1)) {
       state.beatTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, reduced() ? BEAT_MS + 1000 : BEAT_MS);
     }
@@ -1088,7 +1078,7 @@
       if (act === 'next') go(state.idx + 1);
       else if (act === 'prev') go(state.idx - 1);
       else if (act === 'close') close();
-      else if (act === 'replay') { state.idx = -1; state.verdict = null; go(0); }
+      else if (act === 'replay') { state.idx = -1; go(0); }
       else if (act === 'guess') guess(btn);
       else if (act === 'thanks-menu') { const m = btn.nextElementSibling; m.hidden = !m.hidden; btn.setAttribute('aria-expanded', String(!m.hidden)); }
       else if (act === 'share') toggleMenu();
@@ -1106,8 +1096,7 @@
   }
 
   // A guess: the buttons show the answer (the right one marked, a wrong pick crossed), a
-  // right pick sets off confetti, and after a moment the card it was about opens with
-  // "Correct." or "Not quite." on its label.
+  // right pick sets off confetti, and after a moment the card it was about opens, unchanged.
   const GUESS_REVEAL_MS = 900;
   function guess(btn) {
     const sl = state.slides[state.idx];
@@ -1123,15 +1112,13 @@
     });
     if (right) confetti(btn);
     const at = state.idx;
-    const next = state.slides[at + 1];
-    if (next) state.verdict = { name: next.name, text: right ? 'Correct.' : 'Not quite.' };
     log('guess', { card: sl.name, right });
     state.guessTimer = setTimeout(() => { if (state && state.idx === at) go(at + 1); }, GUESS_REVEAL_MS);
   }
 
   // Confetti from a button, drawn on a canvas over the stage (not part of any card, so never
   // in a share image). It carries on over the next card, then removes itself. None with
-  // reduced motion: the label still says "Correct.".
+  // reduced motion: the right answer is still marked on its button.
   const CONFETTI_MS = 2200;
   function confetti(from) {
     if (reduced() || !state) return;
