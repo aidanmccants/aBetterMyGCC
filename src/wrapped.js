@@ -528,10 +528,14 @@
     const kept = async (which, oldKey) => (last[which] !== undefined ? last[which] : hasStorage() ? (await storageGet(oldKey)) || null : null);
     // The one JSON every card is drawn from. Saved, logged in full, and readable with
     // GCCXWrapped.record(); GCCXWrapped.open({ raw: record }) draws the same Wrapped again.
-    // Compare online: an account ID made once per browser, and the last initial for display.
+    // Compare online: an account ID made once per browser, and the last name (the welcome bar's
+    // last word) and its initial, so the site can show "First L." or "First Last" as the student picks.
     const account = input.account || (hasStorage() ? await accountId() : undefined);
     const lastWord = (currentUser().name || '').trim().split(/\s+/).slice(1).pop() || '';
-    const student = { ...(input.student || {}), ...(!(input.student || {}).lastInitial && /^\p{L}/u.test(lastWord) ? { lastInitial: lastWord[0] } : {}) };
+    const given = input.student || {};
+    const student = { ...given,
+      ...(!given.lastInitial && /^\p{L}/u.test(lastWord) ? { lastInitial: lastWord[0] } : {}),
+      ...(!given.last && /^\p{L}/u.test(lastWord) ? { last: lastWord } : {}) };
     const rec = window.GCCXWrappedStats.record({ ...input, student, account,
       home: input.home !== undefined ? input.home : await kept('home', 'wrappedHome'),
       semester: input.semester !== undefined ? input.semester : await kept('semester', 'wrappedSemester') });

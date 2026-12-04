@@ -662,6 +662,8 @@
   // (home, semester). compute(record) reads nothing else (no clock, no random numbers), so
   // the same record always gives the same Wrapped.
   const RECORD_VERSION = 1;
+  // A last name as the welcome bar shows it: letters, with apostrophes, hyphens or spaces inside.
+  const LAST_NAME_RE = /^\p{L}[\p{L}'’ .-]{0,39}$/u;
   const ACCOUNT_RE = /^[A-Za-z0-9_-]{22}$/;
   function record(input, o = {}) {
     const x = JSON.parse(JSON.stringify(input || {}));
@@ -670,7 +672,8 @@
     return {
       version: RECORD_VERSION,
       student: { first: String((x.student || {}).first || 'Student'), ...(x.student && x.student.classYear ? { classYear: x.student.classYear } : {}),
-        ...(x.student && typeof x.student.lastInitial === 'string' && /^\p{L}$/u.test(x.student.lastInitial) ? { lastInitial: x.student.lastInitial.toUpperCase() } : {}) },
+        ...(x.student && typeof x.student.lastInitial === 'string' && /^\p{L}$/u.test(x.student.lastInitial) ? { lastInitial: x.student.lastInitial.toUpperCase() } : {}),
+        ...(x.student && typeof x.student.last === 'string' && LAST_NAME_RE.test(x.student.last.trim()) ? { last: x.student.last.trim() } : {}) },
       // A random ID made once per browser (wrapped.js); the Compare online site's account key.
       ...(typeof x.account === 'string' && ACCOUNT_RE.test(x.account) ? { account: x.account } : {}),
       term: { ...term, asOf },

@@ -445,12 +445,14 @@ test('building: SH is Smith Hall (the old Rockwell Hall), on the map, not STEM H
 test('record: keeps a well-formed account ID and last initial, drops bad ones', () => {
   const id = W.newAccountId();
   assert.match(id, /^[A-Za-z0-9_-]{22}$/);
-  const r = W.record({ ...base, account: id, student: { first: 'Jordan', lastInitial: 's' } });
+  const r = W.record({ ...base, account: id, student: { first: 'Jordan', lastInitial: 's', last: "O'Neil-Smith" } });
   assert.equal(r.account, id);
   assert.equal(r.student.lastInitial, 'S');
-  const bad = W.record({ ...base, account: 'short', student: { first: 'Jordan', lastInitial: '<b>' } });
+  assert.equal(r.student.last, "O'Neil-Smith");
+  const bad = W.record({ ...base, account: 'short', student: { first: 'Jordan', lastInitial: '<b>', last: '<img src=x>' } });
   assert.equal('account' in bad, false);
   assert.equal('lastInitial' in bad.student, false);
+  assert.equal('last' in bad.student, false);
 });
 
 test('compareLink: signed, decodes back to the record', async () => {
