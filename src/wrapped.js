@@ -408,6 +408,10 @@
   // forward only); a guess waits for a tap and shows the answer on its own buttons. The data
   // cards are never changed by a guess. Copy is the student's side of things.
   const BEAT_MS = 2500;
+  // Every data card moves on by itself after STORY_MS, like a story; its pill fills meanwhile.
+  // Guesses wait for a tap, and the last card stays. The timer holds while the share menu is
+  // open or a picker on the card has focus, and picks up where it stopped.
+  const STORY_MS = 7000;
   const beatLine = (text) => `<div class="gw-beat">${R(esc(text), 1, 'gw-beat__line')}</div>`;
   // options: [value, html]; the html is built from escaped text by the caller.
   const guessHTML = (q, options, cls = '') => `<div class="gw-beat">
@@ -588,8 +592,6 @@
               <div class="gw-menu" role="menu" hidden>
                 <button role="menuitem" data-act="copy-image" type="button">Copy image</button>
                 <button role="menuitem" data-act="download-image" type="button">Download image</button>
-                <button role="menuitem" data-act="compare-online" type="button" aria-describedby="gw-compare-note">Compare online</button>
-                <p class="gw-menu__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
               </div>
             </div>
             <button class="gw-tool gw-tool--close" data-act="close" type="button" aria-label="Close Wrapped">${ICON_CLOSE}</button>
@@ -599,6 +601,7 @@
         </div>
           <div class="gw-after">
             <button class="gw-compare" data-act="compare-online" type="button" aria-describedby="gw-compare-note" tabindex="-1">Share &amp; compare your stats online</button>
+            <p class="gw-after__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
           </div>
         </div>
         <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
@@ -613,6 +616,9 @@
       if (e.target.matches('[data-pick="home"]')) setPick('home', e.target.value || null);
       else if (e.target.matches('[data-pick="semester"]')) setPick('semester', Number(e.target.value) || null);
     });
+    // Choosing from a picker must not be cut off by the card moving on.
+    root.addEventListener('focusin', (e) => { if (e.target.matches('.gw-pick__select')) holdStory(); });
+    root.addEventListener('focusout', (e) => { if (e.target.matches('.gw-pick__select')) resumeStory(); });
     document.addEventListener('keydown', onKey);
     document.documentElement.classList.add('gw-lock');
     stage.focus({ preventScroll: true });
@@ -1012,6 +1018,7 @@
     if (!state) return;
     const { root, opener, onKey: k } = state;
     document.removeEventListener('keydown', k);
+    clearTimeout(state.storyTimer);
     if (state.lights) state.lights.stop();
     document.documentElement.classList.remove('gw-lock');
     root.remove();
@@ -1028,6 +1035,7 @@
     closeMenu();
     clearTimeout(state.beatTimer);
     clearTimeout(state.guessTimer);
+    stopStory();
     const sl = state.slides[i];
     const all = [...state.stage.querySelectorAll('.gw-slides .gw-slide')];
     const target = all.find((el) => el.dataset.name === sl.name);
@@ -1069,7 +1077,47 @@
     if (sl.beat && !sl.guess && !still && i > (state.from ?? -1)) {
       state.beatTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, reduced() ? BEAT_MS + 1000 : BEAT_MS);
     }
+    if (!sl.beat && !still && i < n - 1) startStory(i);
     if (!still) countUp(target);
+  }
+
+  // ----- story timer: a data card moves on after STORY_MS --------------------------------
+  function storyPill() {
+    const sl = state.slides[state.idx];
+    return sl && state.stage.querySelector(`.gw-progress span[data-name="${sl.name}"]`);
+  }
+  function stopStory() {
+    clearTimeout(state.storyTimer);
+    state.story = null;
+    state.stage.querySelectorAll('.gw-progress .is-timed').forEach((el) => el.classList.remove('is-timed', 'is-held'));
+  }
+  function startStory(i) {
+    state.story = { i, left: STORY_MS, at: Date.now(), held: false };
+    const pill = storyPill();
+    if (pill) {
+      pill.style.setProperty('--gw-story', `${STORY_MS}ms`);
+      pill.classList.add('is-timed');
+    }
+    state.storyTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, STORY_MS);
+  }
+  function holdStory() {
+    const st = state && state.story;
+    if (!st || st.held) return;
+    clearTimeout(state.storyTimer);
+    st.left = Math.max(0, st.left - (Date.now() - st.at));
+    st.held = true;
+    const pill = storyPill();
+    if (pill) pill.classList.add('is-held');
+  }
+  function resumeStory() {
+    const st = state && state.story;
+    if (!st || !st.held || menuOpen()) return;
+    if (state.root.contains(document.activeElement) && document.activeElement.matches('.gw-pick__select')) return;
+    st.held = false;
+    st.at = Date.now();
+    const pill = storyPill();
+    if (pill) pill.classList.remove('is-held');
+    state.storyTimer = setTimeout(() => { if (state && state.idx === st.i) go(st.i + 1); }, st.left);
   }
   function updateProgress(i) {
     const names = state.slides.map((sl) => sl.name);
@@ -1212,7 +1260,8 @@
     const btn = state.root.querySelector('[data-act="share"]');
     menu.hidden = !menu.hidden;
     btn.setAttribute('aria-expanded', String(!menu.hidden));
-    if (!menu.hidden) { menu.querySelector('button').focus(); shareJob(); } // render while they choose
+    if (!menu.hidden) { holdStory(); menu.querySelector('button').focus(); shareJob(); } // render while they choose
+    else resumeStory();
   }
   function closeMenu() {
     if (!state) return;
@@ -1220,6 +1269,7 @@
     if (!menu || menu.hidden) return;
     menu.hidden = true;
     state.root.querySelector('[data-act="share"]').setAttribute('aria-expanded', 'false');
+    resumeStory();
   }
 
   // The current card's PNG, started when the share menu opens so Copy and Download find it
@@ -1262,7 +1312,7 @@
       btn.textContent = err.message;
       log('compare online failed', { message: err && err.message });
     }
-    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; closeMenu(); } }, 1600);
+    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; } }, 1600);
   }
 
   async function shareImage(how, btn) {
