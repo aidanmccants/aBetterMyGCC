@@ -99,6 +99,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 }
 .gw-overlay .gw-menu button:hover, .gw-overlay .gw-menu button:focus-visible { background: var(--x-ground-muted); outline: none; }
 .gw-overlay .gw-menu button:disabled { color: var(--x-muted); cursor: progress; }
+.gw-overlay .gw-menu__note { margin: 4px 0 0; padding: 8px 12px 6px; border-top: 1px solid var(--x-rule); max-width: 260px; font-size: 12px; line-height: 1.4; color: var(--x-muted); }
 
 /* back / forward arrows beside the card */
 .gw-frame { position: relative; display: flex; align-items: center; gap: 20px; }

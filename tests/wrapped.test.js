@@ -429,3 +429,30 @@ test('hoursGuess: the total and three decoys within 10%, distinct, smallest firs
   assert.equal(s.guess.hours.answer, String(s.hours.total));
   assert.deepEqual(W.compute(W.record(base)).guess.hours, s.guess.hours);
 });
+
+// ---- Compare online link (docs/WRAPPED_RECORD.md) --------------------------------------
+test('record: keeps a well-formed account ID and last initial, drops bad ones', () => {
+  const id = W.newAccountId();
+  assert.match(id, /^[A-Za-z0-9_-]{22}$/);
+  const r = W.record({ ...base, account: id, student: { first: 'Jordan', lastInitial: 's' } });
+  assert.equal(r.account, id);
+  assert.equal(r.student.lastInitial, 'S');
+  const bad = W.record({ ...base, account: 'short', student: { first: 'Jordan', lastInitial: '<b>' } });
+  assert.equal('account' in bad, false);
+  assert.equal('lastInitial' in bad.student, false);
+});
+
+test('compareLink: signed, decodes back to the record', async () => {
+  const zlib = require('zlib');
+  const crypto = require('crypto');
+  const rec = W.record({ ...base, account: W.newAccountId() });
+  const url = await W.compareLink(rec, '1.2.3', 'test-key');
+  const m = /^https:\/\/gccwrapped\.mccants\.link\/w#(w1\.1\.2\.3\.([A-Za-z0-9_-]+))\.([A-Za-z0-9_-]{22})$/.exec(url);
+  assert.ok(m, url);
+  const json = zlib.inflateRawSync(Buffer.from(m[2], 'base64url')).toString('utf8');
+  assert.deepEqual(JSON.parse(json), rec);
+  const want = crypto.createHmac('sha256', 'test-key').update(m[1]).digest().subarray(0, 16).toString('base64url');
+  assert.equal(m[3], want);
+  await assert.rejects(W.compareLink(W.record(base), '1.2.3', 'test-key'), /account/);
+  await assert.rejects(W.compareLink(rec, '1.2.3', ''), /key/);
+});
