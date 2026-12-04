@@ -588,6 +588,9 @@
         <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
           <div class="gw-slides"><section class="gw-pending gw-slide gw-slide--surface" data-name="cover">${coverHTML({ first: (opts.raw && opts.raw.student && opts.raw.student.first) || currentUser().first || 'Student', termTitle: guessTerm(), pending: true })}</section></div>
         </div>
+          <div class="gw-after">
+            <button class="gw-compare" data-act="compare-online" type="button" aria-describedby="gw-compare-note" tabindex="-1">Share &amp; compare your stats online</button>
+          </div>
         </div>
         <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
       </div>`;
@@ -1049,6 +1052,11 @@
     state.root.querySelector('.gw-nav--next').disabled = i === n - 1;
     state.stage.querySelector('.gw-live').textContent = sl.beat ? target.textContent.replace(/\s+/g, ' ').trim() : `Card ${i + 1} of ${n}: ${sl.name}`;
     state.root.querySelector('.gw-share').hidden = !!sl.beat;
+    // Under the last card only: "Share & compare your stats online".
+    const after = state.root.querySelector('.gw-after');
+    const last = sl.name === 'summary';
+    after.classList.toggle('is-on', last);
+    after.querySelector('.gw-compare').tabIndex = last ? 0 : -1;
     if (sl.beat && !sl.guess && !still && i > (state.from ?? -1)) {
       state.beatTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, reduced() ? BEAT_MS + 1000 : BEAT_MS);
     }

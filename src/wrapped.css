@@ -44,7 +44,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 
 .gw-stage {
   position: relative; overflow: hidden; outline: none;
-  width: min(400px, calc(100vw - 32px), calc((100vh - 110px) * 0.5625)); /* room for the buttons above */
+  width: min(400px, calc(100vw - 32px), calc((100vh - 164px) * 0.5625)); /* room for the buttons above and the row below */
   aspect-ratio: 9 / 16;
   container-type: size;
   /* the card template: every story card uses these three measures */
@@ -101,6 +101,23 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-overlay .gw-menu button:disabled { color: var(--x-muted); cursor: progress; }
 .gw-overlay .gw-menu__note { margin: 4px 0 0; padding: 8px 12px 6px; border-top: 1px solid var(--x-rule); max-width: 260px; font-size: 12px; line-height: 1.4; color: var(--x-muted); }
 
+/* under the card: "Share & compare your stats online" on the last card. The row always
+   holds its height, so the card never moves when the button arrives. */
+.gw-after { height: 44px; display: flex; }
+.gw-overlay .gw-compare {
+  all: unset; box-sizing: border-box; flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+  background: var(--x-accent); color: var(--x-accent-ink); font: 600 14px/1 var(--x-sans);
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .5);
+  opacity: 0; visibility: hidden; transform: translateY(10px);
+  transition: opacity .45s var(--gw-ease, ease), transform .45s var(--gw-ease, ease), visibility 0s linear .45s, background-color .15s;
+}
+.gw-after.is-on .gw-compare { opacity: 1; visibility: visible; transform: none; transition-delay: .7s, .7s, 0s, 0s; }
+.gw-overlay .gw-compare:hover { background: var(--x-accent-hover, var(--x-accent)); }
+.gw-overlay .gw-compare:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.gw-overlay .gw-compare:disabled { cursor: progress; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .gw-overlay .gw-compare { transform: none; } }
+
 /* back / forward arrows beside the card */
 .gw-frame { position: relative; display: flex; align-items: center; gap: 20px; }
 .gw-overlay .gw-nav {
@@ -116,7 +133,7 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
   .gw-frame { gap: 0; }
   .gw-overlay .gw-nav { position: absolute; z-index: 7; top: 50%; width: 40px; height: 40px; transform: translateY(-50%); }
   .gw-overlay .gw-nav:hover { transform: translateY(-50%); }
-  .gw-nav--prev { left: 6px; } .gw-nav--next { right: 6px; }
+  .gw-overlay .gw-nav--prev { left: 6px; } .gw-overlay .gw-nav--next { right: 6px; }
 }
 
 /* ---------- slides ---------- */
