@@ -662,13 +662,17 @@
   // (home, semester). compute(record) reads nothing else (no clock, no random numbers), so
   // the same record always gives the same Wrapped.
   const RECORD_VERSION = 1;
+  const ACCOUNT_RE = /^[A-Za-z0-9_-]{22}$/;
   function record(input, o = {}) {
     const x = JSON.parse(JSON.stringify(input || {}));
     const term = x.term || {};
     const asOf = term.asOf || (o.today ? iso(new Date(o.today)) : iso(new Date()));
     return {
       version: RECORD_VERSION,
-      student: { first: String((x.student || {}).first || 'Student'), ...(x.student && x.student.classYear ? { classYear: x.student.classYear } : {}) },
+      student: { first: String((x.student || {}).first || 'Student'), ...(x.student && x.student.classYear ? { classYear: x.student.classYear } : {}),
+        ...(x.student && typeof x.student.lastInitial === 'string' && /^\p{L}$/u.test(x.student.lastInitial) ? { lastInitial: x.student.lastInitial.toUpperCase() } : {}) },
+      // A random ID made once per browser (wrapped.js); the Compare online site's account key.
+      ...(typeof x.account === 'string' && ACCOUNT_RE.test(x.account) ? { account: x.account } : {}),
       term: { ...term, asOf },
       classes: x.classes || [],
       courses: x.courses || [],
@@ -749,7 +753,29 @@
     });
   }
 
-  const api = { record, RECORD_VERSION, hoursGuess, HOURS_GUESS_SPREAD, buildingGuess, thanksEmail, GCC_CALENDAR, gccTerm, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  // ---- Compare online link (docs/WRAPPED_RECORD.md) --------------------------------------
+  // https://gccwrapped.mccants.link/w#w1.<release>.<payload>.<sig>
+  // payload: JSON -> UTF-8 -> raw DEFLATE -> base64url. sig: HMAC-SHA256 over
+  // "w1.<release>.<payload>" with the build's link key, first 16 bytes, base64url.
+  // Runs in the background worker, which holds the key (link-key.json, never committed).
+  const LINK_ORIGIN = 'https://gccwrapped.mccants.link';
+  const b64url = (bytes) => { let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  async function linkToken(rec, release, key) {
+    if (!rec || rec.version !== RECORD_VERSION || !ACCOUNT_RE.test(rec.account || '')) throw new Error('record has no account');
+    if (!/^\d+\.\d+\.\d+$/.test(release || '')) throw new Error('bad release');
+    if (!key) throw new Error('no link key');
+    const bytes = new TextEncoder().encode(JSON.stringify(rec));
+    const packed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    const signed = `w1.${release}.${b64url(packed)}`;
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(signed))).slice(0, 16);
+    return `${signed}.${b64url(sig)}`;
+  }
+  async function compareLink(rec, release, key) { return `${LINK_ORIGIN}/w#${await linkToken(rec, release, key)}`; }
+  // 16 random bytes, base64url: 22 characters.
+  function newAccountId() { return b64url(crypto.getRandomValues(new Uint8Array(16))); }
+
+  const api = { record, compareLink, linkToken, newAccountId, LINK_ORIGIN, RECORD_VERSION, hoursGuess, HOURS_GUESS_SPREAD, buildingGuess, thanksEmail, GCC_CALENDAR, gccTerm, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

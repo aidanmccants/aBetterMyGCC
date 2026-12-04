@@ -1,8 +1,8 @@
 # The Wrapped record: format and decoding
 
 For anyone building the site that opens a shared GCC Wrapped link ("Compare online").
-Nothing here is built in the extension yet except the record itself; the link format below
-is the proposal to build both sides against.
+The extension makes the link from the Share menu ("Compare online"); the site is
+https://gccwrapped.mccants.link (repository aidanmccants/gccWrappedSocialSite).
 
 ## What the record is
 
@@ -44,9 +44,14 @@ student saw, on any machine.
   "chapel": { "attended": 14, "required": 16 },
   "credits": { "earned": 61, "inProgress": 15, "required": 128 },
   "home": "HOYT",
-  "semester": null
+  "semester": null,
+  "account": "Qm9vbXNoYWthbGFrYWxh0w"
 }
 ```
+
+`account` is a random 16-byte ID (base64url, 22 characters) made once per browser and
+kept as `wrappedAccount` in `chrome.storage.local`. It is the site's account key. Optional
+`student.lastInitial` is one letter, taken from the myGCC welcome bar.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -77,7 +82,7 @@ Unknown fields should be ignored, not rejected: later versions may add some.
 ## Link format (decided)
 
 ```
-https://mysite.com/w#w1.<release>.<payload>
+https://gccwrapped.mccants.link/w#w1.<release>.<payload>.<sig>
 ```
 
 - `w1` names this encoding, so it can change later without breaking old links.
@@ -89,6 +94,13 @@ https://mysite.com/w#w1.<release>.<payload>
 2. UTF-8 bytes
 3. raw DEFLATE (no zlib or gzip header)
 4. base64url, no `=` padding
+
+`<sig>` is HMAC-SHA256 over `w1.<release>.<payload>`, first 16 bytes, base64url (22
+characters). The key is `link-key.json` at the extension's root (`{ "key": "..." }`): it is
+never committed, `scripts/pack.js` adds it to the zip, and the background worker is the
+only code that reads it (`wrapped-link` message). The site holds the same key as the
+Worker secret `LINK_KEY`. Anyone can unpack an extension and read the key, so the signature
+only stops casual link editing; the site also checks every value for sanity.
 
 Example: `https://mysite.com/w#w1.1.2.3.fVPLbtswEPyVgOfCECX...`
 

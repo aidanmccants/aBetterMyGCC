@@ -3,7 +3,7 @@
 // the AI service you chose for "Plan with AI".
 // Firefox runs this as an event page with no importScripts; its manifest (scripts/pack.js
 // --firefox) loads the same files first instead.
-if (typeof importScripts === 'function') importScripts('lib.js', 'ai.js', 'devreload.js', 'theme-engine/loader.js'); // lib.js: GCCX.handoff for devreload.js
+if (typeof importScripts === 'function') importScripts('lib.js', 'ai.js', 'devreload.js', 'theme-engine/loader.js', 'wrapped-stats.js'); // lib.js: GCCX.handoff for devreload.js
 const API = 'https://gcc.api.nutrislice.com/menu/api';
 
 // Meal windows (Eastern time), student-facing campus hours published 2026-07-17. Weekend MAP is closed.
@@ -129,6 +129,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   // Share images (wrapped.js) embed the fonts the card uses. A content script cannot read
   // the extension's own fonts.css (manifest-injected CSS is not in document.styleSheets),
   // so this worker reads it and hands the text back. Fixed path, no input from the page.
+  // Compare online: signs the Wrapped record into a link. The key stays in this worker; it is
+  // link-key.json at the package root, added by scripts/pack.js and never committed. A build
+  // without it (a developer's unpacked copy) answers { error: 'unavailable' }.
+  if (msg && msg.type === 'wrapped-link') {
+    (async () => {
+      const res = await fetch(chrome.runtime.getURL('link-key.json')).catch(() => null);
+      const key = res && res.ok ? ((await res.json().catch(() => ({}))).key || '') : '';
+      if (!key) return { error: 'unavailable' };
+      const W = globalThis.GCCXWrappedStats;
+      const rec = W.record(msg.record || {});
+      return { url: await W.compareLink(rec, chrome.runtime.getManifest().version, key) };
+    })().then(reply, (e) => reply({ error: String((e && e.message) || e) }));
+    return true;
+  }
   if (msg && msg.type === 'font-css') {
     fetch(chrome.runtime.getURL('src/theme-engine/fonts.css')).then((r) => r.text()).then(reply, () => reply(''));
     return true;

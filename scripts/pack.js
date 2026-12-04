@@ -23,6 +23,7 @@ const ROOT = path.join(__dirname, '..');
 const INCLUDE = ['manifest.json', 'src', 'options', 'popup', 'logs', 'icons', 'themes', 'demo'];
 // Notes for developers inside those folders (e.g. demo/HANDOFF.md) stay out.
 const EXCLUDE = [/\.md$/i];
+const LINK_KEY = 'link-key.json';
 
 // The add-on's permanent ID on addons.mozilla.org. Never change it after the first
 // signed upload: Firefox treats a new ID as a different add-on.
@@ -71,6 +72,9 @@ function packFiles() {
   }
   const files = r.stdout.split('\0').filter(Boolean).filter((f) => !EXCLUDE.some((re) => re.test(f))).sort();
   if (!files.includes('manifest.json')) throw new Error('manifest.json is not tracked by git');
+  // The Compare online signing key: never committed (.gitignore), added to the zip when present.
+  if (fs.existsSync(path.join(ROOT, LINK_KEY))) files.push(LINK_KEY);
+  else console.warn(`pack: ${LINK_KEY} not found, so Compare online will say "Not available in this build". See docs/WRAPPED_RECORD.md.`);
   const gone = files.filter((f) => !fs.existsSync(path.join(ROOT, f)));
   if (gone.length) throw new Error(`tracked files missing from the working tree: ${gone.join(', ')}`);
   return files;

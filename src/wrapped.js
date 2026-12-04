@@ -452,6 +452,12 @@
     try { chrome.storage.local.get(k, (o) => r(o ? o[k] : undefined)); } catch (e) { r(undefined); }
   });
   const RECORD_KEY = 'wrappedRecord';
+  const ACCOUNT_KEY = 'wrappedAccount';
+  async function accountId() {
+    let id = await storageGet(ACCOUNT_KEY);
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(id)) { id = window.GCCXWrappedStats.newAccountId(); await storageSet(ACCOUNT_KEY, id); }
+    return id;
+  }
   const storageSet = (k, v) => new Promise((r) => { try { chrome.storage.local.set({ [k]: v }, () => r()); } catch (e) { r(); } });
   const hasStorage = () => { try { return !!(window.chrome && chrome.storage && chrome.storage.local); } catch (e) { return false; } };
   const currentUser = () => { const X = window.GCCX || {}; return (X.parseUser && X.parseUser(document)) || {}; };
@@ -522,7 +528,11 @@
     const kept = async (which, oldKey) => (last[which] !== undefined ? last[which] : hasStorage() ? (await storageGet(oldKey)) || null : null);
     // The one JSON every card is drawn from. Saved, logged in full, and readable with
     // GCCXWrapped.record(); GCCXWrapped.open({ raw: record }) draws the same Wrapped again.
-    const rec = window.GCCXWrappedStats.record({ ...input,
+    // Compare online: an account ID made once per browser, and the last initial for display.
+    const account = input.account || (hasStorage() ? await accountId() : undefined);
+    const lastWord = (currentUser().name || '').trim().split(/\s+/).slice(1).pop() || '';
+    const student = { ...(input.student || {}), ...(!(input.student || {}).lastInitial && /^\p{L}/u.test(lastWord) ? { lastInitial: lastWord[0] } : {}) };
+    const rec = window.GCCXWrappedStats.record({ ...input, student, account,
       home: input.home !== undefined ? input.home : await kept('home', 'wrappedHome'),
       semester: input.semester !== undefined ? input.semester : await kept('semester', 'wrappedSemester') });
     if (state) state.record = rec;
@@ -569,6 +579,8 @@
               <div class="gw-menu" role="menu" hidden>
                 <button role="menuitem" data-act="copy-image" type="button">Copy image</button>
                 <button role="menuitem" data-act="download-image" type="button">Download image</button>
+                <button role="menuitem" data-act="compare-online" type="button" aria-describedby="gw-compare-note">Compare online</button>
+                <p class="gw-menu__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
               </div>
             </div>
             <button class="gw-tool gw-tool--close" data-act="close" type="button" aria-label="Close Wrapped">${ICON_CLOSE}</button>
@@ -1084,6 +1096,7 @@
       else if (act === 'share') toggleMenu();
       else if (act === 'copy-image') shareImage('copy', btn);
       else if (act === 'download-image') shareImage('download', btn);
+      else if (act === 'compare-online') compareOnline(btn);
       return;
     }
     if (!e.target.closest('.gw-menu, .gw-share')) closeMenu();
@@ -1213,6 +1226,26 @@
     blob.catch(() => { if (state && state.shareJob && state.shareJob.blob === blob) state.shareJob = null; });
     state.shareJob = { idx, blob };
     return blob;
+  }
+
+  // The record goes to the background worker, which signs it; the link opens in a new tab.
+  // The record rides after '#', so it never reaches the site's server logs in a URL.
+  async function compareOnline(btn) {
+    const text = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Preparing…';
+    const tab = window.open('about:blank', '_blank'); // opened now, while the click still counts
+    try {
+      const res = await new Promise((r) => chrome.runtime.sendMessage({ type: 'wrapped-link', record: state.record }, (x) => r(chrome.runtime.lastError ? { error: chrome.runtime.lastError.message } : x)));
+      if (!res || !res.url) throw new Error(res && res.error === 'unavailable' ? 'Not available in this build' : 'Could not make the link');
+      if (tab) { tab.opener = null; tab.location.href = res.url; } else window.open(res.url, '_blank', 'noopener');
+      btn.textContent = 'Opened';
+      log('compare online', { ok: true });
+    } catch (err) {
+      if (tab) tab.close();
+      btn.textContent = err.message;
+      log('compare online failed', { message: err && err.message });
+    }
+    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; closeMenu(); } }, 1600);
   }
 
   async function shareImage(how, btn) {
