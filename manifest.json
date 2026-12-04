@@ -20,6 +20,12 @@
     "page": "options/options.html",
     "open_in_tab": true
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["manifest.json"],
+      "matches": ["https://gccwrapped.mccants.link/*"]
+    }
+  ],
   "background": {
     "service_worker": "src/background.js"
   },

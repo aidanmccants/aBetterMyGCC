@@ -230,3 +230,7 @@ degree percent. Primary building and most-seen professor are names, so "same" or
 - If a shorter or less revealing link is wanted later, a share-only record could leave out
   rooms, times and instructor names and carry the computed summary instead. That needs a
   second format (`w2.`), since `compute` cannot run on it.
+
+## Installed check
+
+The manifest is listed in `web_accessible_resources` for https://gccwrapped.mccants.link only, so that site can fetch `chrome-extension://<store id>/manifest.json` to tell whether the extension is installed and which version. It reads nothing else and needs no permission.
