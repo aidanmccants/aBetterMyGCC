@@ -589,8 +589,6 @@
               <div class="gw-menu" role="menu" hidden>
                 <button role="menuitem" data-act="copy-image" type="button">Copy image</button>
                 <button role="menuitem" data-act="download-image" type="button">Download image</button>
-                <button role="menuitem" data-act="compare-online" type="button" aria-describedby="gw-compare-note">Compare online</button>
-                <p class="gw-menu__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
               </div>
             </div>
             <button class="gw-tool gw-tool--close" data-act="close" type="button" aria-label="Close Wrapped">${ICON_CLOSE}</button>
@@ -600,6 +598,7 @@
         </div>
           <div class="gw-after">
             <button class="gw-compare" data-act="compare-online" type="button" aria-describedby="gw-compare-note" tabindex="-1">Share &amp; compare your stats online</button>
+            <p class="gw-after__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
           </div>
         </div>
         <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
@@ -1310,7 +1309,7 @@
       btn.textContent = err.message;
       log('compare online failed', { message: err && err.message });
     }
-    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; closeMenu(); } }, 1600);
+    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; } }, 1600);
   }
 
   async function shareImage(how, btn) {
