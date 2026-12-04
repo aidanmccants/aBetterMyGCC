@@ -74,26 +74,29 @@ student saw, on any machine.
 
 Unknown fields should be ignored, not rejected: later versions may add some.
 
-## Proposed link format
+## Link format (decided)
 
 ```
-https://mysite.com/w#w1.<payload>
+https://mysite.com/w#w1.<release>.<payload>
 ```
 
-`<payload>` is the record, encoded as:
+- `w1` names this encoding, so it can change later without breaking old links.
+- `<release>` is the extension release that made the link: `manifest.json` `version`,
+  for example `1.2.3`. The site uses it to pick the matching copy of the math (below).
+- `<payload>` is the record, encoded as:
 
 1. `JSON.stringify(record)`
 2. UTF-8 bytes
 3. raw DEFLATE (no zlib or gzip header)
 4. base64url, no `=` padding
 
-`w1.` names this encoding, so it can change later without breaking old links.
+Example: `https://mysite.com/w#w1.1.2.3.fVPLbtswEPyVgOfCECX...`
 
 Typical sizes, measured on test records: 4 classes give about 550 characters, 6 classes
 about 750. That is comfortably inside URL limits; 2,000 characters is a safe ceiling to
 design for.
 
-**Put the payload after `#`, not in the path.** A browser does not send the part after `#`
+**The payload goes after `#`, never in the path or query.** A browser does not send the part after `#`
 to the server, so the record never lands in server logs, analytics or a proxy's records.
 The page decodes it in the browser. `https://mysite.com/<payload>` would send the student's
 whole schedule to the server on every visit.
@@ -101,13 +104,13 @@ whole schedule to the server on every visit.
 ### Encoding (browser, for the extension later)
 
 ```js
-async function encodeRecord(record) {
+async function encodeRecord(record, release = chrome.runtime.getManifest().version) {
   const bytes = new TextEncoder().encode(JSON.stringify(record));
   const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
   const packed = new Uint8Array(await new Response(stream).arrayBuffer());
   let bin = '';
   packed.forEach((b) => { bin += String.fromCharCode(b); });
-  return `w1.${btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+  return `w1.${release}.${btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }
 ```
 
@@ -118,9 +121,10 @@ const MAX_PAYLOAD = 8 * 1024;    // characters in the link
 const MAX_JSON = 64 * 1024;      // bytes after inflating
 
 async function decodeRecord(hash) {
-  const m = /^#?w1\.([A-Za-z0-9_-]+)$/.exec(hash);
-  if (!m || m[1].length > MAX_PAYLOAD) throw new Error('Not a Wrapped link.');
-  const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+  const m = /^#?w1\.(\d+\.\d+\.\d+)\.([A-Za-z0-9_-]+)$/.exec(hash);
+  if (!m || m[2].length > MAX_PAYLOAD) throw new Error('Not a Wrapped link.');
+  const release = m[1];
+  const b64 = m[2].replace(/-/g, '+').replace(/_/g, '/');
   const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
@@ -135,17 +139,18 @@ async function decodeRecord(hash) {
   }
   const record = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
   if (!record || record.version !== 1 || !Array.isArray(record.classes)) throw new Error('Unknown Wrapped version.');
-  return record;
+  return { release, record };
 }
 
-const record = await decodeRecord(location.hash);
+const { release, record } = await decodeRecord(location.hash);
 ```
 
 ### Decoding (Node, for tests or a server-side preview image)
 
 ```js
 const zlib = require('zlib');
-const b64 = payload.replace(/^w1\./, '').replace(/-/g, '+').replace(/_/g, '/');
+const [, release, data] = /^w1\.(\d+\.\d+\.\d+)\.(.+)$/.exec(payload);
+const b64 = data.replace(/-/g, '+').replace(/_/g, '/');
 const json = zlib.inflateRawSync(Buffer.from(b64, 'base64'), { maxOutputLength: 64 * 1024 }).toString('utf8');
 const record = JSON.parse(json);
 ```
@@ -168,12 +173,28 @@ Do not rewrite the math. Load the extension's own two files, in this order, and 
 In Node: `const W = require('./wrapped-stats.js'); W.compute(record)` (it finds
 `campus-map.js` beside it).
 
-Both files are plain scripts with no dependencies and no DOM use. Copy them from the
-extension release the links were made with. The math can change between releases (a new
+Both files are plain scripts with no dependencies and no DOM use.
+
+**Keep a copy per release (decided).** The math can change between releases (a new
 building alias, a fix to the pain index), so the same record can give slightly different
-numbers under a newer copy. If that matters, the extension should add its release
-(`manifest.json` `version`) to the link, for example `w1.<release>.<payload>`, and the
-site should keep each release's copy of the two files. Not decided yet.
+numbers under a newer copy. The site keeps each release's two files and loads the pair
+named in the link:
+
+```
+/releases/1.2.3/campus-map.js
+/releases/1.2.3/wrapped-stats.js
+```
+
+Add a folder for every extension release, copied from that release's `src/`. A link
+from a release the site does not have yet uses the newest folder older than it and says
+"Numbers may differ slightly from the extension." A link with no folder at or below its
+release is refused.
+
+When comparing two students made with different releases, compute each with its own
+release's files. The two files set `window.GCCXCampusMap` and `window.GCCXWrappedStats`, so
+two releases cannot be loaded into the same page side by side: run each release in its
+own Web Worker (`importScripts` both files, `compute`, post the result back), or compute
+one, keep the result, then load the other.
 
 The output shape is easiest to read by running `compute` on a record and printing it;
 `tests/wrapped.test.js` shows what each part means.
