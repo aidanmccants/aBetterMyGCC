@@ -429,3 +429,9 @@ test('hoursGuess: the total and three decoys within 10%, distinct, smallest firs
   assert.equal(s.guess.hours.answer, String(s.hours.total));
   assert.deepEqual(W.compute(W.record(base)).guess.hours, s.guess.hours);
 });
+
+test('building: SH is Smith Hall, not STEM Hall', () => {
+  assert.equal(W.building('SH 182'), 'SMITH');
+  assert.equal(W.buildingName('SMITH'), 'Smith Hall');
+  assert.equal(W.building('STEM 376'), 'STEM');
+});

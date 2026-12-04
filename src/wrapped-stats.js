@@ -26,13 +26,17 @@
     return null;
   }
   const placeOf = (code) => { const m = campus(); return (m && m.places[code]) || null; };
-  const buildingName = (code) => (placeOf(code) || {}).name || code;
+  // Buildings with classes that are not on the map yet (not named in OpenStreetMap): a name
+  // for the cards. Walks to and from them use UNKNOWN_WALK_FT until they are mapped.
+  const UNMAPPED = { SMITH: 'Smith Hall' };
+  const buildingName = (code) => (placeOf(code) || {}).name || UNMAPPED[code] || code;
   // Residence halls on the map, for the walking card's "Where you live" picker.
   const homes = () => { const m = campus(); return m ? Object.entries(m.places).filter(([, p]) => p.kind === 'home').map(([code, p]) => ({ code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) : []; };
   // How room strings from myGCC spell each building.
   const ALIASES = {
     HAL: 'HAL', HALL: 'HAL', HAAL: 'HAL',
-    STEM: 'STEM', SH: 'STEM',
+    STEM: 'STEM',
+    SH: 'SMITH', SMITH: 'SMITH',
     ROCK: 'ROCK', RH: 'ROCK', ROCKWELL: 'ROCK',
     HOYT: 'HOYT', HH: 'HOYT',
     PEW: 'PEW', PFAC: 'PEW', FAC: 'PEW',
