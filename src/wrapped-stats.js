@@ -87,9 +87,12 @@
     const r = m && (m.routes[`${a}|${b}`] || m.routes[`${b}|${a}`]);
     if (r) return r.ft;
     // A building missing from the table: assume a typical cross-campus walk. Online/TBA: no walk.
-    return [a, b].some((x) => !x || /^(TBA|ONL|ONLINE|ARR)$/.test(x)) ? 0 : UNKNOWN_WALK_FT;
+    return [a, b].some((x) => !x || NO_PLACE.test(x)) ? 0 : UNKNOWN_WALK_FT;
   }
   const round1 = (n) => Math.round(n * 10) / 10;
+  const add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };              // tally into a map
+  const courseNo = (code) => String(code || '').trim().split(/\s+/).slice(0, 2).join(' '); // "ECON 201 A" -> "ECON 201"
+  const NO_PLACE = /^(TBA|ONL|ONLINE|ARR)$/;                               // a room that is not a building
 
   function normalize(c) {
     const start = typeof c.start === 'number' ? c.start : minutes(c.start);
@@ -187,7 +190,11 @@
 
     let totalMins = 0; let eightAMs = 0; let fridayPMs = 0; let feet = 0; let awkwardGaps = 0;
     let meetings = 0;
-    const bldgMins = {}; const roomMins = {}; const facMins = {};
+    const bldgMins = {}; const roomMins = {};
+    // Faculty: one record per instructor, filled below from the meetings, a typical week and
+    // online courses.
+    const facInfo = {};
+    const fac = (f) => facInfo[f.key] || (facInfo[f.key] = { ...f, mins: 0, courses: new Set(), perWeek: 0, online: false });
     for (const d of days) {
       const w = byWeekday[d.getDay()];
       if (!w || !w.list.length) continue;
@@ -197,9 +204,9 @@
         meetings++;
         totalMins += c.mins;
         if (c.start < 8 * 60 + 30) eightAMs++;
-        bldgMins[c.bldg] = (bldgMins[c.bldg] || 0) + c.mins;
-        roomMins[c.room] = (roomMins[c.room] || 0) + c.mins;
-        c.faculty.forEach((f) => { facMins[f.key] = (facMins[f.key] || 0) + c.mins; }); // co-taught: both were in the room
+        add(bldgMins, c.bldg, c.mins);
+        add(roomMins, c.room, c.mins);
+        c.faculty.forEach((f) => { fac(f).mins += c.mins; }); // co-taught: both were in the room
       }
     }
 
@@ -209,52 +216,42 @@
 
     // Buildings: share of class time, largest first; shares are whole numbers that sum to 100.
     // A room myGCC leaves blank or TBA is not a building: left out of the shares.
-    const placed = Object.entries(bldgMins).filter(([code]) => !/^(TBA|ONL|ONLINE|ARR)$/.test(code));
-    const bTotal = placed.reduce((s, [, n]) => s + n, 0) || 1;
-    const buildings = placed.sort((a, b) => b[1] - a[1])
-      .map(([code, m]) => ({ code, name: buildingName(code), hours: round1(m / 60), raw: (m / bTotal) * 100 }));
-    wholePercents(buildings);
+    const buildings = shares(Object.entries(bldgMins).filter(([code]) => !NO_PLACE.test(code))
+      .map(([code, mins]) => ({ code, name: buildingName(code), hours: round1(mins / 60), mins })))
+      .sort((a, b) => b.mins - a.mins);
     const top = buildings[0] || { code: 'TBA', name: 'Somewhere', pct: 0 };
     // Most frequented room: the one you walk into most often in a week (a MWF class counts
     // three visits, a Tue/Thu class two), across all buildings. Ties are all kept.
     const roomVisits = {};
-    Object.values(byWeekday).forEach((w) => w.list.forEach((c) => { if (!/^(TBA|ONLINE)?$/i.test(c.room.trim())) roomVisits[c.room] = (roomVisits[c.room] || 0) + 1; }));
+    Object.values(byWeekday).forEach((w) => w.list.forEach((c) => { if (!/^(TBA|ONLINE)?$/i.test(c.room.trim())) add(roomVisits, c.room); }));
     const roomTop = Math.max(0, ...Object.values(roomVisits));
     const topRooms = Object.entries(roomVisits).filter(([, n]) => n === roomTop && n > 0).map(([r]) => r).sort();
-    const courseNo = (c) => c.code.trim().split(/\s+/).slice(0, 2).join(' '); // "ECON 201 A" -> "ECON 201"
-    const roomList = topRooms.map((room) => ({ room, classes: [...new Set(classes.filter((c) => c.room === room).map(courseNo))] }));
+    const roomList = topRooms.map((room) => ({ room, classes: [...new Set(classes.filter((c) => c.room === room).map((c) => courseNo(c.code)))] }));
     const topRoom = topRooms[0] || top.code;
 
     // Faculty: class time with each instructor this term, most first. Courses and meetings
     // per week come from one typical week. Shares are of all class time with a known
     // instructor, whole numbers that sum to 100 (as with buildings).
-    const facInfo = {};
     Object.values(byWeekday).forEach((w) => w.list.forEach((c) => c.faculty.forEach((f) => {
-      const x = facInfo[f.key] || (facInfo[f.key] = { ...f, courses: new Set(), perWeek: 0 });
-      x.courses.add(courseNo(c)); x.perWeek++;
+      const x = fac(f); x.courses.add(courseNo(c.code)); x.perWeek++;
     })));
     // Online courses have no meeting times: estimated from credits, one 50-minute period a
     // week per credit, for every teaching week of the term (teaching days / 5).
     const onlineFac = [];
     (input.courses || []).filter((c) => c.online).forEach((c) => {
-      const mins = Math.max(0, Number(c.credits) || 0) * ONLINE_MIN_PER_CREDIT * weeks;
+      const credits = Math.max(0, Number(c.credits) || 0);
       instructors(c.instructor).forEach((f) => {
-        facMins[f.key] = (facMins[f.key] || 0) + mins;
-        const x = facInfo[f.key] || (facInfo[f.key] = { ...f, courses: new Set(), perWeek: 0 });
-        x.courses.add(String(c.code || '').trim().split(/\s+/).slice(0, 2).join(' '));
-        x.perWeek += Math.max(0, Number(c.credits) || 0); x.online = true;
+        const x = fac(f);
+        x.mins += credits * ONLINE_MIN_PER_CREDIT * weeks; x.courses.add(courseNo(c.code)); x.perWeek += credits; x.online = true;
         onlineFac.push(`${c.code} · ${f.short} · ${c.credits} cr x ${ONLINE_MIN_PER_CREDIT} min x ${round1(weeks)} wk`);
       });
     });
-    const fTotal = Object.values(facMins).reduce((n, m) => n + m, 0) || 1;
     // Ranked by the hours shown, so two professors at the same whole hour are a tie (three
     // credits meet 150 minutes a week whether MWF or TR, so ties are common). Ties are listed
     // A to Z: nobody wins one by a minute or by the alphabet.
-    const facultyList = Object.entries(facMins)
-      .map(([key, m]) => ({ name: facInfo[key].short, full: facInfo[key].full, last: facInfo[key].last, hours: Math.round(m / 60), raw: (m / fTotal) * 100,
-        courses: [...facInfo[key].courses].sort(), perWeek: facInfo[key].perWeek, online: !!facInfo[key].online }))
+    const facultyList = shares(Object.values(facInfo).map((x) => ({ name: x.short, full: x.full, last: x.last, hours: Math.round(x.mins / 60), mins: x.mins,
+      courses: [...x.courses].sort(), perWeek: x.perWeek, online: x.online })))
       .sort((a, b) => b.hours - a.hours || a.last.localeCompare(b.last, 'en', { sensitivity: 'base' }));
-    wholePercents(facultyList);
     const prof = facultyList[0] || null;
     const tied = prof ? facultyList.filter((x) => x.hours === prof.hours).length : 0;
     facultyList.forEach((x, i) => { x.top = i < tied; });
@@ -304,7 +301,7 @@
       })),
       roomVisitsPerWeek: roomVisits,
       buildingMinutesThisTerm: bldgMins,
-      facultyMinutesThisTerm: facMins,
+      facultyMinutesThisTerm: Object.fromEntries(Object.entries(facInfo).map(([k, x]) => [k, Math.round(x.mins)])),
       onlineFacultyEstimate: onlineFac,
       onlineCourses: (input.courses || []).filter((c) => c.online).map((c) => c.code),
     };
@@ -343,7 +340,14 @@
     };
   }
 
-  // Largest-remainder rounding so the bar chart adds up to exactly 100.
+  // Each item's share of the total `mins`, as whole percents that add up to exactly 100
+  // (largest remainder). Returns the list; `mins` stays for sorting and the live log.
+  function shares(list) {
+    const total = list.reduce((n, x) => n + x.mins, 0) || 1;
+    list.forEach((x) => { x.raw = (x.mins / total) * 100; });
+    wholePercents(list);
+    return list;
+  }
   function wholePercents(list) {
     let left = 100;
     list.forEach((b) => { b.pct = Math.floor(b.raw); left -= b.pct; });

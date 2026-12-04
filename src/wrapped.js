@@ -149,10 +149,27 @@
     ? '<button class="ux-btn is-primary gw-cta is-loading" type="button" disabled aria-busy="true">Loading…</button>'
     : '<button class="ux-btn is-primary gw-cta" data-act="next" type="button">Open the record <span aria-hidden="true">→</span></button>'}
       </div>`;
+  // "class" or "classes" for a count; counted() puts the count in front ("1 class").
+  const noun = (n, one, many = `${one}s`) => (n === 1 ? one : many);
+  const counted = (n, one, many) => `${num(n)} ${noun(n, one, many)}`;
+  // A bar row: label, track filled to w%, value. Building and professor cards share it.
+  const bar = ({ label, title = '', w, value, k, top = false }) => `
+        <div class="gw-bar${top ? ' is-top' : ''}">
+          <span class="gw-bar__code"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>
+          <span class="gw-bar__track"><span class="gw-bar__fill" style="--w:${w}%;--d:${450 + k * 120}ms"></span></span>
+          <span class="gw-bar__pct">${value}</span>
+        </div>`;
+  const leftLine = (t) => (t.left ? `${counted(t.left, 'semester')} left.` : 'This is the last one.');
+
   // The professor card. Up to five rows; a tie is named by its size ("Four-way tie").
   const FACULTY_ROWS = 5;
   const tieWord = (n) => `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][n] || num(n)}-way tie`;
   // Its second line: what the hours amount to, deadpan.
+  const facultyHead = (f) => ({
+    label: f.tie ? 'Most-seen professors' : 'Most-seen professor',
+    value: f.tie ? tieWord(f.tied) : f.top.name,
+    hours: f.tie ? 'hours with each.' : 'hours together this term.',
+  });
   const facultyLine = (f) => {
     const p = f.top; const next = f.list[f.tied];
     if (f.tie) return f.tied === f.list.length ? 'No favorites on record.' : `${p.hours - next.hours} more than ${next.name}.`;
@@ -188,30 +205,25 @@
         body: [
           tileRow([tile('8:00 AM meetings', num(h.eightAMs)), tile('Friday afternoons', num(h.fridayPMs))]),
           tileRow([
-            h.busiestDay ? tile('Busiest day', `${num(h.busiestDay.classes)} ${h.busiestDay.classes === 1 ? 'class' : 'classes'}`, `${cap(h.busiestDay.weekday)} · ${num(h.busiestDay.hours, 1)} hrs`) : tile('Busiest day', '—'),
+            h.busiestDay ? tile('Busiest day', counted(h.busiestDay.classes, 'class', 'classes'), `${cap(h.busiestDay.weekday)} · ${num(h.busiestDay.hours, 1)} hrs`) : tile('Busiest day', '—'),
             tile('Weekly load', `${num(h.weekly, 1)} hrs`, `${num(h.meetings)} meetings`),
           ]),
         ],
       });
     },
     share: (vm) => { const h = vm.s.hours; return { label: 'In class', value: num(h.total), unit: 'hrs', sub: `Roughly ${num(h.straightDays, 1)} uninterrupted days.`,
-      rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Busiest day', h.busiestDay ? `${num(h.busiestDay.classes)} ${h.busiestDay.classes === 1 ? 'class' : 'classes'}, ${cap(h.busiestDay.weekday)}` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
+      rows: [['8:00 AM meetings', num(h.eightAMs)], ['Friday afternoons', num(h.fridayPMs)], ['Busiest day', h.busiestDay ? `${counted(h.busiestDay.classes, 'class', 'classes')}, ${cap(h.busiestDay.weekday)}` : '—'], ['Weekly load', `${num(h.weekly, 1)} hrs`]] }; } },
 
     { theme: 'surface', name: 'building', render: (vm) => {
       const b = vm.s.buildings;
-      const rows = b.list.slice(0, 4).map((x, k) => `
-        <div class="gw-bar">
-          <span class="gw-bar__code">${esc(x.code)}</span>
-          <span class="gw-bar__track"><span class="gw-bar__fill" style="--w:${x.pct}%;--d:${450 + k * 120}ms"></span></span>
-          <span class="gw-bar__pct">${num(x.pct)}%</span>
-        </div>`).join('');
+      const rows = b.list.slice(0, 4).map((x, k) => bar({ label: x.code, w: x.pct, value: `${num(x.pct)}%`, k })).join('');
       const rooms = b.topRooms.map((r) => `<div class="gw-room"><b>${esc(r.room)}</b><span>${r.classes.map(esc).join(', ')}</span></div>`).join('');
       return card({
         label: 'Primary building',
         hero: heroWord(b.top),
         sub: `<span class="gw-count" data-count="${b.topPct}">${num(b.topPct)}</span>% of your semester occurred inside <em>${esc(b.topName)}.</em>`,
         body: [
-          panel(['Class time by building', `${num(b.list.length)} ${b.list.length === 1 ? 'building' : 'buildings'}`], `<div class="gw-bars">${rows}</div>`),
+          panel(['Class time by building', counted(b.list.length, 'building')], `<div class="gw-bars">${rows}</div>`),
           panel([b.tie ? 'Most frequented rooms (tie)' : 'Most frequented room', `${num(b.topRoomVisits)} visits per week`], rooms || '<p class="gw-note">No rooms on file.</p>'),
         ],
       });
@@ -228,28 +240,22 @@
       const f = vm.s.faculty; const p = f.top;
       if (!p) return ''; // off (no instructors on file); every card is drawn, skipped ones too
       const shown = f.list.slice(0, FACULTY_ROWS);
-      const rows = shown.map((x, k) => `
-        <div class="gw-bar${x.top ? ' is-top' : ''}">
-          <span class="gw-bar__code" title="${esc(x.full)}${x.online ? ' (online course, time estimated from credits)' : ''}">${esc(x.name)}</span>
-          <span class="gw-bar__track"><span class="gw-bar__fill" style="--w:${(x.hours / Math.max(1, p.hours)) * 100}%;--d:${450 + k * 120}ms"></span></span>
-          <span class="gw-bar__pct">${num(x.hours)} hrs</span>
-        </div>`).join('');
-      const head = ['Class time by professor', f.list.length > shown.length ? `Top ${num(shown.length)} of ${num(f.list.length)}` : `${num(f.list.length)} ${f.list.length === 1 ? 'professor' : 'professors'}`];
+      const rows = shown.map((x, k) => bar({ label: x.name, title: `${x.full}${x.online ? ' (online course, time estimated from credits)' : ''}`,
+        w: (x.hours / Math.max(1, p.hours)) * 100, value: `${num(x.hours)} hrs`, k, top: x.top })).join('');
+      const head = ['Class time by professor', f.list.length > shown.length ? `Top ${num(shown.length)} of ${num(f.list.length)}` : counted(f.list.length, 'professor')];
+      const t = facultyHead(f);
       const tiles = f.tie
         ? [tile('Professors', num(f.list.length), 'this term'), tile('Tied', num(f.tied), 'at the top'), tile('Share each', `${num(f.tieShare)}%`, 'of class time')]
-        : [tile('Share', `${num(p.pct)}%`, 'of class time'), tile(p.courses.length === 1 ? 'Course' : 'Courses', num(p.courses.length), esc(courseShort(p.courses))), tile('Per week', num(p.perWeek), p.online ? 'periods, estimated' : p.perWeek === 1 ? 'meeting' : 'meetings')];
+        : [tile('Share', `${num(p.pct)}%`, 'of class time'), tile(noun(p.courses.length, 'Course'), num(p.courses.length), esc(courseShort(p.courses))), tile('Per week', num(p.perWeek), p.online ? 'periods, estimated' : noun(p.perWeek, 'meeting'))];
       return card({
-        label: f.tie ? 'Most-seen professors' : 'Most-seen professor',
-        hero: heroWord(f.tie ? tieWord(f.tied) : p.name),
-        sub: f.tie
-          ? `<span class="gw-count" data-count="${p.hours}">${num(p.hours)}</span> hours with each.<br><em>${esc(facultyLine(f))}</em>`
-          : `<span class="gw-count" data-count="${p.hours}">${num(p.hours)}</span> hours together this term.<br><em>${esc(facultyLine(f))}</em>`,
+        label: t.label,
+        hero: heroWord(t.value),
+        sub: `<span class="gw-count" data-count="${p.hours}">${num(p.hours)}</span> ${t.hours}<br><em>${esc(facultyLine(f))}</em>`,
         body: [panel(head, `<div class="gw-bars gw-bars--names">${rows}</div>`), tileRow(tiles)],
       });
     },
-    share: (vm) => { const f = vm.s.faculty; const p = f.top; if (!p) return null; return {
-      label: f.tie ? 'Most-seen professors' : 'Most-seen professor', value: f.tie ? tieWord(f.tied) : p.name, small: true,
-      sub: f.tie ? `${num(p.hours)} hours with each. ${facultyLine(f)}` : `${num(p.hours)} hours together this term. ${facultyLine(f)}`,
+    share: (vm) => { const f = vm.s.faculty; if (!f.top) return null; const t = facultyHead(f); return {
+      label: t.label, value: t.value, small: true, sub: `${num(f.top.hours)} ${t.hours} ${facultyLine(f)}`,
       rows: f.list.slice(0, FACULTY_ROWS).map((x) => [x.name, `${num(x.hours)} hrs`, x.top]) }; } },
 
     { theme: 'surface', name: 'walking', render: (vm) => {
@@ -307,7 +313,7 @@
           panel(['Credits', `${num(b.earned + b.inProgress)} of ${num(b.required)}`], `
             <span class="gw-meter" role="img" aria-label="${num(b.percentDone)} percent of credits"><span class="gw-meter__a" style="width:${earnedW}%"></span><span class="gw-meter__b" style="width:${termW}%"></span></span>
             <div class="gw-keys"><span class="gw-key"><i class="gw-k-a"></i>Earned <b>${num(b.earned)}</b></span><span class="gw-key"><i class="gw-k-b"></i>This term <b>${num(b.inProgress)}</b></span><span class="gw-key"><i class="gw-k-c"></i>Remaining <b>${num(b.creditsLeft)}</b></span></div>`),
-          panel(['Credits by department, this term', `${num(b.mix.length)} ${b.mix.length === 1 ? 'department' : 'departments'}`],
+          panel(['Credits by department, this term', counted(b.mix.length, 'department')],
             b.mix.length ? `<span class="gw-mix">${segs}</span><div class="gw-keys">${list}</div>` : '<p class="gw-note">No credit-bearing courses on file.</p>'),
         ],
       });
@@ -321,7 +327,7 @@
       return card({
         label: 'Time at Grove City',
         hero: heroNum(t.percent, '%', decimals(t.percent)),
-        sub: `Of school complete after this term.<br><em>${t.left ? `${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.` : 'This is the last one.'}</em>`,
+        sub: `Of school complete after this term.<br><em>${leftLine(t)}</em>`,
         body: [
           panel(['Four-year plan', `Semester ${num(t.semester)} of 8`], `
             <span class="gw-sems" role="img" aria-label="${num(t.semester)} of 8 semesters">${Array.from({ length: 8 }, (_, k) => `<i class="${k < t.semester - 1 ? 'is-done' : k === t.semester - 1 ? 'is-now' : ''}"></i>`).join('')}</span>
@@ -332,7 +338,7 @@
       });
     },
     share: (vm) => { const t = vm.s.build.time; return { label: 'Time at Grove City', value: num(t.percent, decimals(t.percent)), unit: '%',
-      sub: `Of school complete after this term. ${t.left ? `${num(t.left)} ${t.left === 1 ? 'semester' : 'semesters'} left.` : 'This is the last one.'}`,
+      sub: `Of school complete after this term. ${leftLine(t)}`,
       rows: [['Semester', `${num(t.semester)} of 8`], ['Year', t.name], ['Final term', t.finalTerm || '—']] }; } },
 
     { theme: 'ink', name: 'pain', render: (vm) => {
