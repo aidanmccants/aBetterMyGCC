@@ -1619,49 +1619,5 @@
   if (document.body) initTab();
   else document.addEventListener('DOMContentLoaded', initTab, { once: true });
 
-  // Every shareable card as the PNG the Share menu makes (snapshotCard), without opening
-  // Wrapped: the cards are laid out off screen at their on-screen size, finished (no motion),
-  // and photographed one at a time. For pages outside myGCC that show the same images, such
-  // as the compare site. Needs wrapped.css on the page. Returns [{ name, label, canvas }].
-  async function cardImages(record) {
-    const vm = viewModel(record);
-    const root = document.createElement('div');
-    root.className = 'gw-overlay gw-offstage';
-    root.id = 'gccx-wrapped';
-    root.setAttribute('aria-hidden', 'true');
-    root.setAttribute('style', 'position:fixed;left:-10000px;top:0;width:400px;height:712px;display:block;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;animation:none;pointer-events:none;');
-    const still = document.createElement('style');
-    still.textContent = '.gw-offstage *, .gw-offstage *::before, .gw-offstage *::after { animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }';
-    root.innerHTML = `<div class="gw-stage" style="width:400px;animation:none;"><div class="gw-slides">${SLIDES.map((sl) => slideHTML(sl, vm)).join('')}</div></div>`;
-    root.prepend(still);
-    document.body.appendChild(root);
-    const saved = state;
-    state = { root, stage: root.querySelector('.gw-stage'), vm, slides: [] };
-    const out = [];
-    try {
-      if (document.fonts && document.fonts.ready) await document.fonts.ready;
-      for (const sl of SLIDES) {
-        if (!sl.theme || !(sl.share || sl.name === 'summary') || (sl.when && !sl.when(vm))) continue;
-        const spec = sl.name === 'summary' ? null : sl.share(vm);
-        if (sl.name !== 'summary' && !spec) continue;
-        const el = state.stage.querySelector(`.gw-slides .gw-slide[data-name="${sl.name}"]`);
-        state.stage.dataset.theme = sl.theme;
-        if (el.dataset.tier) state.stage.dataset.tier = el.dataset.tier; else delete state.stage.dataset.tier;
-        el.classList.add('is-active');
-        let canvas;
-        try { canvas = await snapshotCard(sl); } catch (err) {
-          log('snapshot failed, using the drawn layout', { card: sl.name, message: err && err.message });
-          canvas = sl.name === 'summary' ? await renderStory(vm) : await drawCard(vm, spec);
-        }
-        el.classList.remove('is-active');
-        out.push({ name: sl.name, label: sl.name === 'summary' ? 'Summary' : (spec.label || (spec.title || []).join(' ') || sl.name), canvas });
-      }
-    } finally {
-      state = saved;
-      root.remove();
-    }
-    return out;
-  }
-
-  window.GCCXWrapped = { open, close, go: (i) => go(i), record: () => (state && state.record ? JSON.parse(JSON.stringify(state.record)) : null), MOCK_STUDENT, renderStory, drawCard, cardImages, viewModel, SLIDES, AVAILABILITY };
+  window.GCCXWrapped = { open, close, go: (i) => go(i), record: () => (state && state.record ? JSON.parse(JSON.stringify(state.record)) : null), MOCK_STUDENT, renderStory, drawCard, viewModel, SLIDES, AVAILABILITY };
 })();
