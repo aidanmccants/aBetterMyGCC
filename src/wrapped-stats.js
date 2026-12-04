@@ -26,27 +26,28 @@
     return null;
   }
   const placeOf = (code) => { const m = campus(); return (m && m.places[code]) || null; };
-  // Buildings with classes that are not on the map yet (not named in OpenStreetMap): a name
-  // for the cards. Walks to and from them use UNKNOWN_WALK_FT until they are mapped.
-  const UNMAPPED = { SMITH: 'Smith Hall' };
-  const buildingName = (code) => (placeOf(code) || {}).name || UNMAPPED[code] || code;
+  const buildingName = (code) => (placeOf(code) || {}).name || code;
   // Residence halls on the map, for the walking card's "Where you live" picker.
   const homes = () => { const m = campus(); return m ? Object.entries(m.places).filter(([, p]) => p.kind === 'home').map(([code, p]) => ({ code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) : []; };
-  // How room strings from myGCC spell each building.
+  // How room strings from myGCC spell each building: the first word of the room. Only codes
+  // seen on real myGCC schedules (HAL, STEM, SH, PFAC) or spelled like the building's own
+  // name. A wrong guess merges two buildings (SH was once read as STEM Hall), so a code not
+  // listed here stays its own building, with an estimated walk, and is named in the log
+  // ("compiled" -> trace.unmappedRooms) so it can be added once it is known.
   const ALIASES = {
-    HAL: 'HAL', HALL: 'HAL', HAAL: 'HAL',
+    HAL: 'HAL', STALEY: 'HAL',
     STEM: 'STEM',
-    SH: 'SMITH', SMITH: 'SMITH',
-    ROCK: 'ROCK', RH: 'ROCK', ROCKWELL: 'ROCK',
-    HOYT: 'HOYT', HH: 'HOYT',
-    PEW: 'PEW', PFAC: 'PEW', FAC: 'PEW',
-    CRAW: 'CRAW', CH: 'CRAW', CRAWFORD: 'CRAW',
-    CHAPEL: 'CHAPEL', HARB: 'CHAPEL',
-    BUHL: 'BUHL', LIB: 'BUHL', LIBR: 'BUHL',
-    TLC: 'TLC', KETL: 'TLC',
-    PLC: 'PLC', GYM: 'PLC',
-    BREEN: 'BREEN', SU: 'BREEN', BSU: 'BREEN',
-    RATH: 'RATH', RH2: 'RATH',
+    // Smith Hall of Science & Technology: Rockwell Hall until its 2025 renovation.
+    SH: 'SMITH', SMITH: 'SMITH', ROCK: 'SMITH', ROCKWELL: 'SMITH',
+    PFAC: 'PEW', PEW: 'PEW',
+    HOYT: 'HOYT',
+    CRAW: 'CRAW', CRAWFORD: 'CRAW',
+    CHAPEL: 'CHAPEL', HARBISON: 'CHAPEL',
+    BUHL: 'BUHL',
+    TLC: 'TLC',
+    PLC: 'PLC',
+    BREEN: 'BREEN',
+    RATH: 'RATH', RATHBURN: 'RATH',
   };
 
   const BACK_TO_BACK_MIN = 20;          // a gap this short means walking straight there
@@ -304,6 +305,8 @@
         route: w.route.join(' -> '), walkFeet: w.feet, awkwardGaps: w.awkward, classMinutes: w.mins,
       })),
       roomVisitsPerWeek: roomVisits,
+      // rooms whose building is not on the campus map: candidates for ALIASES
+      unmappedRooms: [...new Set(classes.filter((c) => !NO_PLACE.test(c.bldg) && !placeOf(c.bldg)).map((c) => c.room))],
       buildingMinutesThisTerm: bldgMins,
       facultyMinutesThisTerm: Object.fromEntries(Object.entries(facInfo).map(([k, x]) => [k, Math.round(x.mins)])),
       onlineFacultyEstimate: onlineFac,

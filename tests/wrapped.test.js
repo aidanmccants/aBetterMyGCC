@@ -244,7 +244,10 @@ test('times and days parse in the formats myGCC uses', () => {
   assert.deepEqual([...W.daysOf('TTh')], [2, 4]);
   assert.deepEqual([...W.daysOf([1, 3, 5])], [1, 3, 5]);
   assert.equal(W.building('MAIN STEM 376'), 'MAIN'); // prettyRoom already strips MAIN in practice
-  assert.equal(W.building('RH 211'), 'ROCK');
+  assert.equal(W.building('ROCK 211'), 'SMITH'); // Rockwell Hall, renamed Smith Hall in 2025
+  // an unknown code stays its own building rather than being guessed into another
+  assert.equal(W.building('RH 211'), 'RH');
+  assert.deepEqual(W.compute({ ...base, classes: [...base.classes, { code: 'XYZ 1', credits: 1, days: 'R', start: '08:00', end: '08:50', room: 'QQ 9' }] }).trace.unmappedRooms, ['QQ 9']);
 });
 
 test('most-seen professor: class time per instructor, names as myGCC lists them', () => {
@@ -277,35 +280,35 @@ test('fromCache carries instructors through to the faculty count', () => {
   assert.equal(W.compute(raw).faculty.top.name, 'Dr. Penwright');
 });
 
-test('professors level on hours are a tie, listed A to Z (a real Fall 26 schedule)', () => {
+test('professors level on hours are a tie, listed A to Z (a Fall 26 schedule shaped like a real one)', () => {
   // Three credits meet 150 minutes a week, MWF or TR alike, so four professors end level.
   const raw = W.fromCache({ schedule: { term: 'Fall 2026', courses: [
-    { code: 'SPAN 201 A', credits: 3, instructor: 'Killam, Dr. Jason S', meetings: [{ days: [1, 3, 5], start: 540, end: 590, room: 'HAL 103' }] },
-    { code: 'COMP 222 B', credits: 3, instructor: 'Wolfe, Dr. Britton D.', meetings: [{ days: [1, 3, 5], start: 600, end: 650, room: 'STEM 376' }] },
-    { code: 'SSFT 212 B', credits: 2, instructor: 'Dudt, Dr. Jan F.', meetings: [{ days: [1, 3], start: 780, end: 830, room: 'SH 182' }] },
-    { code: 'ECON 120 A', credits: 3, instructor: 'Ritenour, Dr. Shawn R.', meetings: [{ days: [1, 3, 5], start: 840, end: 890, room: 'HAL 308' }] },
-    { code: 'HUMA 204 F', credits: 3, instructor: 'Munson, Dr. Paul A.', meetings: [{ days: [2, 4], start: 750, end: 825, room: 'PFAC 68' }] },
+    { code: 'SPAN 201 A', credits: 3, instructor: 'Ashcombe, Dr. Jonah S', meetings: [{ days: [1, 3, 5], start: 540, end: 590, room: 'HAL 103' }] },
+    { code: 'COMP 222 B', credits: 3, instructor: 'Brandt, Dr. Bram D.', meetings: [{ days: [1, 3, 5], start: 600, end: 650, room: 'STEM 376' }] },
+    { code: 'SSFT 212 B', credits: 2, instructor: 'Vossler, Dr. Jens F.', meetings: [{ days: [1, 3], start: 780, end: 830, room: 'SH 182' }] },
+    { code: 'ECON 120 A', credits: 3, instructor: 'Larkin, Dr. Shane R.', meetings: [{ days: [1, 3, 5], start: 840, end: 890, room: 'HAL 308' }] },
+    { code: 'HUMA 204 F', credits: 3, instructor: 'Pryor, Dr. Peter A.', meetings: [{ days: [2, 4], start: 750, end: 825, room: 'PFAC 68' }] },
   ] } }, { today: '2026-12-03T12:00:00' });
   const f = W.compute(raw).faculty;
   assert.equal(f.tie, true);
   assert.equal(f.tied, 4);
   assert.deepEqual(f.list.map((x) => [x.name, x.hours, x.top]), [
-    ['Dr. Killam', 35, true], ['Dr. Munson', 35, true], ['Dr. Ritenour', 35, true], ['Dr. Wolfe', 35, true], ['Dr. Dudt', 24, false]]);
+    ['Dr. Ashcombe', 35, true], ['Dr. Brandt', 35, true], ['Dr. Larkin', 35, true], ['Dr. Pryor', 35, true], ['Dr. Vossler', 24, false]]);
   assert.equal(f.tieShare, Math.round((35 * 100) / (35 * 4 + 24)));
 });
 
 test('an online course counts for its professor: 50 minutes a week per credit', () => {
   const raw = W.fromCache({ schedule: { term: 'Fall 2026', courses: [
-    { code: 'SPAN 201 A', credits: 3, instructor: 'Killam, Dr. Jason S', meetings: [{ days: [1, 3, 5], start: 540, end: 590, room: 'HAL 103' }] },
+    { code: 'SPAN 201 A', credits: 3, instructor: 'Ashcombe, Dr. Jonah S', meetings: [{ days: [1, 3, 5], start: 540, end: 590, room: 'HAL 103' }] },
     { code: 'ECON 216 A', credits: 3, instructor: 'Smith, Dr. Adam', meetings: [] },
-    { code: 'SSFT 101 O', credits: 1, instructor: 'Dudt, Dr. Jan F.', meetings: [] },
+    { code: 'SSFT 101 O', credits: 1, instructor: 'Vossler, Dr. Jens F.', meetings: [] },
   ] } }, { today: '2026-12-03T12:00:00' });
   const s = W.compute(raw);
   const by = Object.fromEntries(s.faculty.list.map((x) => [x.name, x]));
   // Fall '26: 70 teaching days = 14 weeks. 3 credits x 50 min x 14 = 35 hrs, level with a MWF class.
   assert.equal(by['Dr. Smith'].hours, 35);
   assert.equal(by['Dr. Smith'].online, true);
-  assert.equal(by['Dr. Dudt'].hours, Math.round((50 * 14) / 60));
+  assert.equal(by['Dr. Vossler'].hours, Math.round((50 * 14) / 60));
   assert.equal(s.faculty.tied, 2);
   // online time is for the professor card only: not in class hours or buildings
   assert.equal(s.hours.total, 35);
@@ -430,8 +433,10 @@ test('hoursGuess: the total and three decoys within 10%, distinct, smallest firs
   assert.deepEqual(W.compute(W.record(base)).guess.hours, s.guess.hours);
 });
 
-test('building: SH is Smith Hall, not STEM Hall', () => {
+test('building: SH is Smith Hall (the old Rockwell Hall), on the map, not STEM Hall', () => {
   assert.equal(W.building('SH 182'), 'SMITH');
+  assert.equal(W.building('ROCK 101'), 'SMITH');
   assert.equal(W.buildingName('SMITH'), 'Smith Hall');
   assert.equal(W.building('STEM 376'), 'STEM');
+  assert.ok(W.distance('SMITH', 'STEM') < 200); // next door, joined by a connector
 });
