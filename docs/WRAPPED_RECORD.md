@@ -51,7 +51,7 @@ student saw, on any machine.
 
 `account` is a random 16-byte ID (base64url, 22 characters) made once per browser and
 kept as `wrappedAccount` in `chrome.storage.local`. It is the site's account key. Optional
-`student.last` is everything after the first name in the myGCC welcome bar (so "Van Dyke" stays whole, and a middle name shown there comes along); `student.lastInitial` is the first letter of its last word. The site shows the student as "First L.", "First Last" or a random name, as they pick.
+`student.last` is the last word of the myGCC welcome-bar name plus any surname particles before it (so "Van Dyke" stays whole and a middle name is left out); `student.lastInitial` is the first letter of its last word. The site shows the student as "First L.", "First Last" or a random name, as they pick.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -230,3 +230,7 @@ degree percent. Primary building and most-seen professor are names, so "same" or
 - If a shorter or less revealing link is wanted later, a share-only record could leave out
   rooms, times and instructor names and carry the computed summary instead. That needs a
   second format (`w2.`), since `compute` cannot run on it.
+
+## Installed check
+
+The manifest is listed in `web_accessible_resources` for https://gccwrapped.mccants.link only, so that site can fetch `chrome-extension://<store id>/manifest.json` to tell whether the extension is installed and which version. It reads nothing else and needs no permission.
