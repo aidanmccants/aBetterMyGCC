@@ -109,8 +109,8 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-end { gap: 9cqw; }
 .gw-overlay .gw-compare {
   all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%;
-  min-height: 12cqw; padding: 3cqw 5cqw; border-radius: 999px; cursor: pointer; text-align: center;
-  background: var(--x-surface); color: var(--x-ink); font: 600 4.2cqw/1.2 var(--x-sans);
+  min-height: 12cqw; padding: 3.3cqw 5cqw 2.7cqw; border-radius: 999px; cursor: pointer; text-align: center; /* caps sit at the eye's middle */
+  background: var(--x-accent); color: var(--x-accent-ink); font: 600 4.2cqw/1.2 var(--x-sans);
   transition: opacity .15s;
 }
 .gw-overlay .gw-compare:hover { opacity: .9; }
