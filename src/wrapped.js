@@ -400,6 +400,13 @@
         <button class="ux-btn" data-act="replay" type="button">Replay</button>
       </div>`;
     } },
+
+    // The last card: one line and the way to the site. Not a share image (plain: no Share).
+    { theme: 'beat', name: 'compare', plain: true, render: () => `<div class="gw-beat gw-end">
+        ${R(esc('See how your semester compares.'), 1, 'gw-beat__line')}
+        ${block(`<button class="gw-compare" data-act="compare-online" type="button" aria-describedby="gw-compare-note">Share &amp; compare your stats online</button>
+        <p class="gw-end__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>`, 3)}
+      </div>` },
   ];
 
   // ----- beats: suspense and guesses between the data cards ----------------------------
@@ -596,10 +603,6 @@
         <div class="gw-stage" tabindex="-1" data-gccx-state="compiling" data-theme="surface">
           <div class="gw-slides"><section class="gw-pending gw-slide gw-slide--surface" data-name="cover">${coverHTML({ first: (opts.raw && opts.raw.student && opts.raw.student.first) || currentUser().first || 'Student', termTitle: guessTerm(), pending: true })}</section></div>
         </div>
-          <div class="gw-after">
-            <button class="gw-compare" data-act="compare-online" type="button" aria-describedby="gw-compare-note" tabindex="-1">Share &amp; compare your stats online</button>
-            <p class="gw-after__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
-          </div>
         </div>
         <button class="gw-nav gw-nav--next" data-act="next" type="button" aria-label="Next card" disabled>${ICON_NEXT}</button>
       </div>`;
@@ -1064,13 +1067,8 @@
     if (target.dataset.tier) state.stage.dataset.tier = target.dataset.tier; else delete state.stage.dataset.tier;
     state.root.querySelector('.gw-nav--prev').disabled = i === 0;
     state.root.querySelector('.gw-nav--next').disabled = i === n - 1;
-    state.stage.querySelector('.gw-live').textContent = sl.beat ? target.textContent.replace(/\s+/g, ' ').trim() : `Card ${i + 1} of ${n}: ${sl.name}`;
-    state.root.querySelector('.gw-share').hidden = !!sl.beat;
-    // Under the last card only: "Share & compare your stats online".
-    const after = state.root.querySelector('.gw-after');
-    const last = sl.name === 'summary';
-    after.classList.toggle('is-on', last);
-    after.querySelector('.gw-compare').tabIndex = last ? 0 : -1;
+    state.stage.querySelector('.gw-live').textContent = sl.beat || sl.plain ? target.textContent.replace(/\s+/g, ' ').trim() : `Card ${i + 1} of ${n}: ${sl.name}`;
+    state.root.querySelector('.gw-share').hidden = !!(sl.beat || sl.plain);
     if (sl.beat && !sl.guess && !still && i > (state.from ?? -1)) {
       state.beatTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, reduced() ? BEAT_MS + 1000 : BEAT_MS);
     }

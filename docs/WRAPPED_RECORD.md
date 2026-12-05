@@ -1,7 +1,7 @@
 # The Wrapped record: format and decoding
 
 For anyone building the site that opens a shared GCC Wrapped link ("Compare online").
-The extension makes the link from the "Share & compare your stats online" button under the last card; the site is
+The extension makes the link from the "Share & compare your stats online" button on the last card; the site is
 https://gccwrapped.mccants.link (repository aidanmccants/gccWrappedSocialSite).
 
 ## What the record is
