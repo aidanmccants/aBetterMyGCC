@@ -43,7 +43,7 @@ student saw, on any machine.
   "classLevel": "Sophomore",
   "chapel": { "attended": 14, "required": 16 },
   "credits": { "earned": 61, "inProgress": 15, "required": 128 },
-  "home": "HOYT",
+  "home": "HI",
   "semester": null,
   "account": "Qm9vbXNoYWthbGFrYWxh0w"
 }
@@ -67,14 +67,14 @@ kept as `wrappedAccount` in `chrome.storage.local`. It is the site's account key
 | `classes[].credits` | number | Credits on the first meeting of a course, `0` on the others (so credits are not counted twice). |
 | `classes[].days` | array or string | Weekday numbers, `0` Sunday to `6` Saturday. Older records may hold a string such as `"MWF"` or `"TR"` (R is Thursday). |
 | `classes[].start`, `.end` | number or string | Minutes after midnight (`480` is 8:00 AM). `"08:00"` is also accepted. |
-| `classes[].room` | string | Room as myGCC prints it (`"HAL 103"`). The building is looked up from the first word, with aliases (`SH` is STEM). |
+| `classes[].room` | string | Room as myGCC prints it (`"HAL 103"`). The building is looked up from the first word, a registrar building code (`HH` is Hoyt Hall, `SH` is Smith Hall, `PFAC` the Pew Fine Arts Center). |
 | `classes[].instructor` | string | `"Last, Title First"`, several joined with `"; "`. Empty when none is listed. `Staff` and `TBA` are ignored. |
 | `courses[]` | array | One entry per course, including online courses (which have no `classes` entries). |
 | `courses[].online` | boolean | No meeting times. Counted as credits x 50 minutes a week for the professor card. |
 | `classLevel` | string or null | `"Freshman"`, `"Sophomore"`, `"Junior"` or `"Senior"`, from the degree audit. |
 | `chapel` | object or null | `attended` and `required`. `missing: true` when there was no chapel record. |
 | `credits` | object or null | `earned` before this term, `inProgress` this term, `required` for the degree. |
-| `home` | string or null | Residence hall code from `src/campus-map.js` (a place with `kind: "home"`), picked on the walking card. |
+| `home` | string or null | Residence hall code from `src/campus-map.js` (a place with `kind: "home"`, e.g. `"HI"` for Hicks Hall), picked on the walking card. Records made before 2026-12-05 may carry the old names (`HICKS`, `MAP`, ...); `compute` reads them as the registrar codes. |
 | `semester` | integer or null | 1 to 8 when the student picked it on the time card; otherwise estimated from credits. |
 
 Unknown fields should be ignored, not rejected: later versions may add some.

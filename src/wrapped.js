@@ -25,7 +25,7 @@
       { code: 'ECON 201 A', title: 'Principles of Macroeconomics', credits: 3, days: 'MWF', start: '08:00', end: '08:50', room: 'HAL 103', instructor: 'Halvorsen, Dr. Mark' },
       { code: 'SPAN 201 B', title: 'Intermediate Spanish I', credits: 3, days: 'MWF', start: '09:00', end: '09:50', room: 'HAL 306', instructor: 'Ortega, Prof. Lucia' },
       { code: 'COMP 141 A', title: 'Computer Programming I', credits: 3, days: 'MWF', start: '10:00', end: '10:50', room: 'STEM 120', instructor: 'Penwright, Dr. Tomas' },
-      { code: 'HUMA 202 C', title: 'Civilization and the Speculative Mind', credits: 3, days: 'MWF', start: '11:00', end: '11:50', room: 'HOYT 120', instructor: 'Underhill, Dr. Rosa' },
+      { code: 'HUMA 202 C', title: 'Civilization and the Speculative Mind', credits: 3, days: 'MWF', start: '11:00', end: '11:50', room: 'HH 120', instructor: 'Underhill, Dr. Rosa' },
       { code: 'ECON 302 A', title: 'Intermediate Microeconomics', credits: 3, days: 'TR', start: '09:30', end: '10:45', room: 'HAL 103', instructor: 'Halvorsen, Dr. Mark' },
       { code: 'ECON 290 L', title: 'Econometrics Lab', credits: 0, days: 'F', start: '13:00', end: '15:50', room: 'HAL 214', instructor: 'Brandt, Dr. Kelsey' },
     ],

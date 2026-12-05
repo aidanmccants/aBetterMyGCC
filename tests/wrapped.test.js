@@ -52,18 +52,22 @@ test('a home hall adds walks to the first class, back from the last, and home fo
   const day = { term, classes: [
     { code: 'ECON 201 A', credits: 3, days: 'M', start: '08:00', end: '08:50', room: 'HAL 103' },
     { code: 'COMP 141 A', credits: 3, days: 'M', start: '09:00', end: '09:50', room: 'STEM 120' },  // 10 min gap: straight there
-    { code: 'HUMA 202 C', credits: 3, days: 'M', start: '13:00', end: '13:50', room: 'HOYT 120' },  // 190 min gap: home and back
+    { code: 'HUMA 202 C', credits: 3, days: 'M', start: '13:00', end: '13:50', room: 'HH 120' },  // 190 min gap: home and back
   ] };
   const mondays = W.teachingDays(term).filter((x) => x.getDay() === 1).length;
   const plain = W.compute(day).marathon;
   assert.equal(plain.feet, mondays * d('HAL', 'STEM'));
-  const home = W.compute({ ...day, home: 'HICKS' }).marathon;
-  const perDay = d('HICKS', 'HAL') + d('HAL', 'STEM') + d('STEM', 'HICKS') + d('HICKS', 'HOYT') + d('HOYT', 'HICKS');
+  const home = W.compute({ ...day, home: 'HI' }).marathon;
+  const perDay = d('HI', 'HAL') + d('HAL', 'STEM') + d('STEM', 'HI') + d('HI', 'HH') + d('HH', 'HI');
   assert.equal(home.feet, mondays * perDay);
-  assert.deepEqual(home.route.map((r) => r.code), ['HICKS', 'HAL', 'STEM', 'HICKS', 'HOYT', 'HICKS']);
+  assert.deepEqual(home.route.map((r) => r.code), ['HI', 'HAL', 'STEM', 'HI', 'HH', 'HI']);
   assert.equal(home.homeName, 'Hicks Hall');
   assert.equal(W.compute({ ...day, home: 'NOWHERE' }).marathon.feet, plain.feet); // unknown hall: ignored
-  assert.ok(W.homes().some((h) => h.code === 'HICKS'));
+  assert.ok(W.homes().some((h) => h.code === 'HI'));
+  // a home saved under the old map codes still counts, as its registrar code
+  assert.equal(W.compute({ ...day, home: 'HICKS' }).marathon.feet, home.feet);
+  assert.equal(W.record({ ...day, home: 'MAP' }).home, 'NO');
+  assert.deepEqual(['NO', 'SO', 'WE'].map((h) => d(h, 'HAL')), Array(3).fill(d('NO', 'HAL'))); // one building, three halls
 });
 
 test('most frequented room keeps ties', () => {
@@ -218,10 +222,10 @@ test('with a home hall, a gap long enough to go home is not an awkward gap', () 
   const day = { term, classes: [
     { code: 'A 1', credits: 3, days: 'M', start: '08:00', end: '08:50', room: 'HAL 103' },
     { code: 'B 1', credits: 3, days: 'M', start: '09:50', end: '10:40', room: 'STEM 120' },  // 60 min gap
-    { code: 'C 1', credits: 3, days: 'M', start: '12:40', end: '13:30', room: 'HOYT 120' },  // 120 min gap
+    { code: 'C 1', credits: 3, days: 'M', start: '12:40', end: '13:30', room: 'HH 120' },  // 120 min gap
   ] };
   const plain = W.compute(day).pain;
-  const home = W.compute({ ...day, home: 'HICKS' }).pain;
+  const home = W.compute({ ...day, home: 'HI' }).pain;
   assert.equal(plain.week.awkwardGaps, 2);
   assert.equal(home.week.awkwardGaps, 1); // the 120 minute gap is a trip home
   assert.match(plain.parts.find((p) => p.key === 'awkwardGaps').raw, /50 to 180 min/);
@@ -244,9 +248,20 @@ test('times and days parse in the formats myGCC uses', () => {
   assert.deepEqual([...W.daysOf('TTh')], [2, 4]);
   assert.deepEqual([...W.daysOf([1, 3, 5])], [1, 3, 5]);
   assert.equal(W.building('MAIN STEM 376'), 'MAIN'); // prettyRoom already strips MAIN in practice
-  assert.equal(W.building('ROCK 211'), 'SMITH'); // Rockwell Hall, renamed Smith Hall in 2025
-  // an unknown code stays its own building rather than being guessed into another
-  assert.equal(W.building('RH 211'), 'RH');
+  // buildings are the registrar's codes (Add/Drop > Advanced Course Search > Building)
+  assert.equal(W.building('HH 215'), 'HH');
+  assert.equal(W.building('RH 2nd Floor'), 'RH');
+  assert.equal(W.building('BL Library Pod'), 'BL');
+  assert.equal(W.building('RO 211'), 'SH'); // Rockwell Hall, renamed Smith Hall in 2025
+  // every class building and hall on the campus map is a registrar code
+  assert.deepEqual(Object.keys(require('../src/campus-map.js').places).sort(),
+    ['BL', 'CH', 'CR', 'HA', 'HAL', 'HC', 'HH', 'HI', 'HO', 'KE', 'LI', 'ME', 'MP', 'NO', 'PFAC', 'PLC', 'RH', 'SH', 'SO', 'STEM', 'TLC', 'WE']);
+  // a code not on the map stays its own building rather than being guessed into another
+  assert.equal(W.building('ZE 1'), 'ZE');
+  assert.equal(W.building('HOYT 120'), 'HOYT');
+  // off-campus, by-appointment and hybrid are not buildings: no unmapped room, no walk
+  assert.deepEqual(W.compute({ ...base, classes: [...base.classes, { code: 'XYZ 2', credits: 1, days: 'R', start: '08:00', end: '08:50', room: 'OFFCP' }] }).trace.unmappedRooms, []);
+  assert.equal(W.distance('OFFCP', 'HAL'), 0);
   assert.deepEqual(W.compute({ ...base, classes: [...base.classes, { code: 'XYZ 1', credits: 1, days: 'R', start: '08:00', end: '08:50', room: 'QQ 9' }] }).trace.unmappedRooms, ['QQ 9']);
 });
 
@@ -354,11 +369,11 @@ test('Saturday classes count, and share a pain part with 8:00 AM starts', () => 
 
 // ---- the record: one JSON every card is drawn from -------------------------------------
 test('record: versioned plain JSON with every field compute reads', () => {
-  const r = W.record({ ...base, home: 'HOYT' });
+  const r = W.record({ ...base, home: 'HH' });
   assert.equal(r.version, W.RECORD_VERSION);
   assert.deepEqual(JSON.parse(JSON.stringify(r)), r);
   assert.equal(r.term.asOf, '2026-09-11');
-  assert.equal(r.home, 'HOYT');
+  assert.equal(r.home, 'HH');
   assert.equal(r.semester, null);
   assert.deepEqual(Object.keys(r).sort(), ['chapel', 'classLevel', 'classes', 'courses', 'credits', 'home', 'semester', 'student', 'term', 'version']);
   // a copy: changing the input later does not change the record
@@ -394,8 +409,8 @@ test('buildingGuess: the answer is the top building, three distinct options, sta
   // one building only: nothing to guess
   assert.equal(W.buildingGuess([{ code: 'HAL', name: 'Hall of Arts and Letters' }]), null);
   // order comes from the random source given
-  const list = [{ code: 'HAL' }, { code: 'STEM' }, { code: 'PEW' }];
-  assert.deepEqual(W.buildingGuess(list, () => 0.999).options.map((o) => o.code), ['HAL', 'STEM', 'PEW']);
+  const list = [{ code: 'HAL' }, { code: 'STEM' }, { code: 'PFAC' }];
+  assert.deepEqual(W.buildingGuess(list, () => 0.999).options.map((o) => o.code), ['HAL', 'STEM', 'PFAC']);
 });
 
 test('thanksEmail: student voice, no address, first name signed, tie wording', () => {
@@ -434,11 +449,10 @@ test('hoursGuess: the total and three decoys within 10%, distinct, smallest firs
 });
 
 test('building: SH is Smith Hall (the old Rockwell Hall), on the map, not STEM Hall', () => {
-  assert.equal(W.building('SH 182'), 'SMITH');
-  assert.equal(W.building('ROCK 101'), 'SMITH');
-  assert.equal(W.buildingName('SMITH'), 'Smith Hall');
+  assert.equal(W.building('SH 182'), 'SH');
+  assert.equal(W.buildingName('SH'), 'Smith Hall');
   assert.equal(W.building('STEM 376'), 'STEM');
-  assert.ok(W.distance('SMITH', 'STEM') < 200); // next door, joined by a connector
+  assert.ok(W.distance('SH', 'STEM') < 200); // next door, joined by a connector
 });
 
 // ---- Compare online link (docs/WRAPPED_RECORD.md) --------------------------------------

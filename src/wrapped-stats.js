@@ -29,26 +29,19 @@
   const buildingName = (code) => (placeOf(code) || {}).name || code;
   // Residence halls on the map, for the walking card's "Where you live" picker.
   const homes = () => { const m = campus(); return m ? Object.entries(m.places).filter(([, p]) => p.kind === 'home').map(([code, p]) => ({ code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) : []; };
-  // How room strings from myGCC spell each building: the first word of the room. Only codes
-  // seen on real myGCC schedules (HAL, STEM, SH, PFAC) or spelled like the building's own
-  // name. A wrong guess merges two buildings (SH was once read as STEM Hall), so a code not
-  // listed here stays its own building, with an estimated walk, and is named in the log
-  // ("compiled" -> trace.unmappedRooms) so it can be added once it is known.
-  const ALIASES = {
-    HAL: 'HAL', STALEY: 'HAL',
-    STEM: 'STEM',
-    // Smith Hall of Science & Technology: Rockwell Hall until its 2025 renovation.
-    SH: 'SMITH', SMITH: 'SMITH', ROCK: 'SMITH', ROCKWELL: 'SMITH',
-    PFAC: 'PEW', PEW: 'PEW',
-    HOYT: 'HOYT',
-    CRAW: 'CRAW', CRAWFORD: 'CRAW',
-    CHAPEL: 'CHAPEL', HARBISON: 'CHAPEL',
-    BUHL: 'BUHL',
-    TLC: 'TLC',
-    PLC: 'PLC',
-    BREEN: 'BREEN',
-    RATH: 'RATH', RATHBURN: 'RATH',
-  };
+  // Buildings go by the registrar's codes, the ones myGCC prints in rooms ("MAIN / HH / 215"
+  // -> "HH 215"): the Building list on Add/Drop > Advanced Course Search (checked 2026-12-05).
+  // The building is the first word of the room. A code that is not on the campus map stays its
+  // own building, with an estimated walk, and is named in the log ("compiled" ->
+  // trace.unmappedRooms): AL Alumni Hall, CN Carnegie Hall, ZE Zerbe Health Center, MAN Lascell
+  // House, HS Houses. The one alias: RO, Rockwell Hall, renamed Smith Hall (SH) in 2025.
+  const ALIASES = { RO: 'SH' };
+  // Home halls saved before the map used the registrar's codes (wrappedHome, shared records).
+  // Mary Anderson Pew was one place, MAP; it is now North, South and West Halls, all one
+  // building, so MAP becomes North Hall (the walks are the same).
+  const OLD_HOMES = { HARKER: 'HA', HICKS: 'HI', HOPEMAN: 'HO', KETLER: 'KE', LINCOLN: 'LI',
+    MAP: 'NO', MEP: 'MP', MEMORIAL: 'ME', COLONIAL: 'CH' };
+  const homeCode = (code) => (code ? OLD_HOMES[code] || String(code) : null);
 
   const BACK_TO_BACK_MIN = 20;          // a gap this short means walking straight there
   const HOME_GAP_MIN = 90;              // with a home hall picked: a gap this long means going home
@@ -97,7 +90,9 @@
   const round1 = (n) => Math.round(n * 10) / 10;
   const add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };              // tally into a map
   const courseNo = (code) => String(code || '').trim().split(/\s+/).slice(0, 2).join(' '); // "ECON 201 A" -> "ECON 201"
-  const NO_PLACE = /^(TBA|ONL|ONLINE|ARR)$/;                               // a room that is not a building
+  // A room that is not a building: TBA, online, arranged, and the registrar's ONLNE (On Line),
+  // OFFCP (Off Campus), BAO (By Appointment Only), HYBRD (hybrid) and NR (Non-Resident).
+  const NO_PLACE = /^(TBA|ONL|ONLINE|ONLNE|ARR|OFFCP|BAO|HYBRD|NR)$/;
 
   function normalize(c) {
     const start = typeof c.start === 'number' ? c.start : minutes(c.start);
@@ -160,7 +155,7 @@
   function compute(input) {
     const term = input.term || {};
     const classes = (input.classes || []).map(normalize).filter((c) => c.days.size && c.mins > 0);
-    const home = input.home && placeOf(input.home) ? String(input.home) : null;
+    const home = placeOf(homeCode(input.home)) ? homeCode(input.home) : null;
     // The college's teaching days are Monday to Friday (the cover's count). A student with a
     // Saturday class also has the term's Saturdays counted, for hours, buildings and walks.
     const weekdays = teachingDays(term);
@@ -305,7 +300,7 @@
         route: w.route.join(' -> '), walkFeet: w.feet, awkwardGaps: w.awkward, classMinutes: w.mins,
       })),
       roomVisitsPerWeek: roomVisits,
-      // rooms whose building is not on the campus map: candidates for ALIASES
+      // rooms whose building is not on the campus map (a new registrar code, or one off the map)
       unmappedRooms: [...new Set(classes.filter((c) => !NO_PLACE.test(c.bldg) && !placeOf(c.bldg)).map((c) => c.room))],
       buildingMinutesThisTerm: bldgMins,
       facultyMinutesThisTerm: Object.fromEntries(Object.entries(facInfo).map(([k, x]) => [k, Math.round(x.mins)])),
@@ -682,7 +677,7 @@
       classLevel: x.classLevel || null,
       chapel: x.chapel || null,
       credits: x.credits || null,
-      home: x.home || null,
+      home: homeCode(x.home),
       semester: x.semester || null,
     };
   }
