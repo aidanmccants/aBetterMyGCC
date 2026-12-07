@@ -28,8 +28,10 @@ const LINK_KEY = 'link-key.json';
 // The add-on's permanent ID on addons.mozilla.org. Never change it after the first
 // signed upload: Firefox treats a new ID as a different add-on.
 const GECKO_ID = 'dev@aidanmccants.com';
-// 140 is the ESR that first understands data_collection_permissions.
+// 140 is the ESR that first understands data_collection_permissions on desktop; Firefox for
+// Android first understands it in 142.
 const GECKO_MIN_VERSION = '140.0';
+const GECKO_ANDROID_MIN_VERSION = '142.0';
 
 function zipName(version, target) { return `abettermygcc-${version}${target === 'firefox' ? '-firefox' : ''}.zip`; }
 
@@ -60,6 +62,7 @@ function firefoxManifest(manifest, readFile) {
       // picks, with the user's own key.
       data_collection_permissions: { required: ['none'] },
     },
+    gecko_android: { strict_min_version: GECKO_ANDROID_MIN_VERSION },
   };
   return m;
 }
