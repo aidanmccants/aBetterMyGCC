@@ -1620,7 +1620,7 @@
     const tileAt = (tx, ty, kk, v, n) => {
       rr(tx, ty, tw, th, 28, T.tone);
       font(`500 30px ${T.sans}`); text(kk, tx + 36, ty + 62, T.muted);
-      fit(v, tw - 72, 120, T.sans, '600');
+      fit(v, tw - 72, 120, T.display, '600');
       text(clip(v, tw - 72), tx + 36, ty + 184, T.ink);
       if (n) { fit(n, tw - 72, 28, T.sans, '500'); text(clip(n, tw - 72), tx + 36, ty + th - 38, T.muted); }
     };
@@ -1641,7 +1641,7 @@
     rx -= x.measureText(s.pain.band).width + 32;
     text('/ 100', rx, y + 84, T.accentInk, 'right');
     rx -= x.measureText('/ 100').width + 10;
-    font(`600 72px ${T.sans}`); text(num(s.pain.score), rx, y + 88, T.accentInk, 'right');
+    font(`600 72px ${T.display}`); text(num(s.pain.score), rx, y + 88, T.accentInk, 'right');
     x.globalAlpha = 0.3; rr(L + 40, y + ph - 64, inner - 80, 14, 7, T.accentInk); x.globalAlpha = 1;
     rr(L + 40, y + ph - 64, Math.max(14, (inner - 80) * (s.pain.score / 100)), 14, 7, T.accentInk);
     y += ph + gap;
@@ -1655,7 +1655,7 @@
       if (i) { x.globalAlpha = 0.12; x.fillStyle = T.ink; x.fillRect(L + 40, ry, inner - 80, 2); x.globalAlpha = 1; }
       font(`500 30px ${T.sans}`); text(kk, L + 40, ry + 72, T.muted);
       const room = inner - 80 - x.measureText(kk).width - 40;
-      font(`600 56px ${T.sans}`); fit(v, room, 56, T.sans, '600');
+      font(`600 56px ${T.display}`); fit(v, room, 56, T.display, '600');
       text(clip(v, room), L + inner - 40, ry + 80, T.ink, 'right');
     });
     y += rh * (rows.length - 1);
