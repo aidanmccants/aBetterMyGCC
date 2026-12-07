@@ -2,9 +2,9 @@
 
 **[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/lnaeejdgpffaicnohajhhkpfkbfekkja)** · **[Install for Firefox](https://addons.mozilla.org/en-US/firefox/addon/a-better-mygcc/)**
 
-An unofficial Chrome extension that gives Grove City College's myGCC portal a cleaner look and puts the things students check most in one place. It is not affiliated with or endorsed by Grove City College.
+An unofficial browser extension, for Chrome and Firefox, that gives Grove City College's myGCC portal a cleaner look and puts the things students check most in one place. It is not affiliated with or endorsed by Grove City College.
 
-It works for anyone signed in to myGCC. Everything it shows comes from that person's own myGCC pages, and it stays in Chrome on their computer.
+It works for anyone signed in to myGCC. Everything it shows comes from that person's own myGCC pages, and it stays in their browser on their computer.
 
 ## What it does
 
@@ -58,7 +58,7 @@ Click the extension's icon to turn the look, the dashboard or the promo banners 
   - **Plan with AI** sends your request, your registered/planned course codes and times, and course search results.
   - **Ask AI** (the question box in Ctrl K search) sends your question and text from the myGCC pages it reads to answer it: up to about 6,000 characters per page, plus short excerpts of pages that match its searches. That text can include whatever those pages say about you.
   - Ask AI never opens or sends financial pages (anything under Financial, the account balance, CashNet) or the GPA pages it knows by address (the Degree Progress, grade and transcript portlets). It also never opens files, or links that sign out, delete, drop or register. A page it does not recognize as private is treated like any other page.
-- The key is stored in Chrome's extension storage on your computer and is sent only to the AI service it belongs to. Within the extension, only the Settings page (which saves it) and the background worker (which uses it) read it; the scripts that run on myGCC pages never do, though Chrome itself does not block them from that storage.
+- The key is stored in the browser's extension storage on your computer and is sent only to the AI service it belongs to. Within the extension, only the Settings page (which saves it) and the background worker (which uses it) read it; the scripts that run on myGCC pages never do, though the browser itself does not block them from that storage.
 
 ## Notes
 
@@ -81,7 +81,7 @@ Node 22 or newer; nothing to install.
 - `node scripts/pack.js`: builds the zip for the current version without releasing.
 - `node scripts/pack.js --firefox`: builds `dist/abettermygcc-<version>-firefox.zip`, the same files with a Firefox manifest: the background runs as an event page from `background.scripts` (the worker's `importScripts` files, then `src/background.js`), and `browser_specific_settings.gecko` holds the add-on ID and `strict_min_version` 140 (`gecko_android`: 142, the first Android release that reads `data_collection_permissions`). `data_collection_permissions` requires nothing; Compare online's types are optional, and in Firefox the button first opens `src/compare/consent.html`, which asks for them. To try it: `about:debugging` > This Firefox > Load Temporary Add-on, and pick the zip.
 
-GitHub Actions runs the tests and checks on every pull request and push to `master` (`.github/workflows/ci.yml`). Pushing a `v*.*.*` tag runs them again, checks the tag matches `manifest.json`, and publishes a GitHub release with the Chrome zip and the Firefox build (`.github/workflows/release.yml`; see Firefox below).
+GitHub Actions runs the tests and checks on every pull request and push to `master` (`.github/workflows/ci.yml`). Pushing a `v*.*.*` tag runs them again, checks the tag matches `manifest.json`, and publishes a GitHub release with the Chrome zip and the Firefox build (`.github/workflows/release.yml`; see Firefox below). A new release's notes start with the Chrome Web Store and Firefox Add-ons links (`STORE_LINKS` in that workflow), above GitHub's generated list of changes.
 
 To release from GitHub without a local checkout: Actions > Release > Run workflow, pick the branch (for example `release-1.2`), then choose:
 

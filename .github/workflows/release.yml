@@ -227,6 +227,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
+          # Put at the top of every new release's notes, above GitHub's generated changes.
+          # The same links as the top of README.md.
+          STORE_LINKS: |
+            **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/lnaeejdgpffaicnohajhhkpfkbfekkja) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/a-better-mygcc/)
         run: |
           files=()
           for f in "dist/abettermygcc-${VERSION}.zip" \
@@ -245,6 +249,7 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --title "$TAG" \
               --verify-tag \
+              --notes "$STORE_LINKS" \
               --generate-notes
           fi
           printf 'Published to %s:\n' "$TAG"
