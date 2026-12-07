@@ -7,7 +7,7 @@
   const root = document.documentElement;
 
   const DEFAULTS = { enabled: true, theme: 'auto', designTheme: 'gcc', holidayThemes: true, dashboard: true, hidePromos: true, hideGpa: true, hall: 'hicks-cafe' };
-  const TTL = { schedule: 6 * 3600e3, degree: 24 * 3600e3, chapel: 3 * 3600e3, balance: 6 * 3600e3, nav: 24 * 3600e3, pageIndex: 24 * 3600e3, standing: 24 * 3600e3, registration: 6 * 3600e3 };
+  const TTL = { schedule: 6 * 3600e3, degree: 24 * 3600e3, chapel: 3 * 3600e3, balance: 6 * 3600e3, nav: 24 * 3600e3, pageIndex: 24 * 3600e3, standing: 24 * 3600e3, registration: 6 * 3600e3, nextSchedule: 6 * 3600e3 };
 
   // Pages the redesign does not handle well fall back to stock myGCC: no `gccx` class means
   // every theme rule and every page script (GCCX.onLook) stays out of the way.
@@ -172,6 +172,31 @@
     }
     return first;
   }, f);
+  // Next term's schedule: the soonest term that has not started yet and whose name says
+  // "Semester" (so not May or summer sessions). Null when there is none, or when nothing is
+  // registered for it yet.
+  const loadNextSchedule = (f) => cached('nextSchedule', async () => {
+    const doc = await getDoc(SCHEDULE_URL);
+    const sel = [...doc.querySelectorAll('select')].find((s) => [...s.options].some((o) => /semester|term|summer|winter/i.test(o.textContent)));
+    if (!sel || !sel.name) return null;
+    const now = new Date();
+    const next = [...sel.options].map((o) => ({ o, t: termStart(o) }))
+      .filter((x) => x.t && x.t.start > now && /semester/i.test(x.o.textContent) && /fall|spring/i.test(x.o.textContent))
+      .sort((a, b) => a.t.start - b.t.start)[0];
+    if (!next) return null;
+    let s = null;
+    if (next.o.selected) s = X.parseSchedule(doc);
+    else {
+      const btn = doc.querySelector('.portlet input[type=submit][name$="btnSearch"]');
+      const extra = btn ? { [sel.name]: next.o.value, [btn.name]: btn.value, __EVENTTARGET: '', __EVENTARGUMENT: '' } : { [sel.name]: next.o.value, __EVENTTARGET: sel.name, __EVENTARGUMENT: '' };
+      const d = await postForm(doc, SCHEDULE_URL, extra);
+      s = d ? X.parseSchedule(d) : null;
+    }
+    // `asked` is the term asked for: fromCache drops a schedule whose own term differs (the
+    // page can fall back to another term when the asked-for one is empty).
+    const label = X.clean(next.o.textContent);
+    return s ? { ...s, asked: label } : { term: label, asked: label, courses: [] };
+  }, f);
   const loadDegree = (f) => cached('degree', async () => X.parseDegree(await getDoc(DEGREE_URL)), f);
 
   // GPA, credits earned and hours needed for the command-center hero bar.
@@ -211,7 +236,7 @@
   }, f);
   // GCC Wrapped (wrapped.js) uses the same loaders, so it gets the right term and a fresh
   // GPA even when the dashboard has not run. Each returns the data or null; same cache.
-  X.loaders = { schedule: (force) => loadSchedule(force), standing: (force) => loadStanding(force) };
+  X.loaders = { schedule: (force) => loadSchedule(force), nextSchedule: (force) => loadNextSchedule(force), standing: (force) => loadStanding(force) };
 
   // Registration is open when the Add/Drop portlet for a later term says "Add Period Open".
   const findOpenTerm = async () => {
@@ -386,7 +411,7 @@
       const pt = document.querySelector('#PageBar_pageTitle'); if (pt) { pt.hidden = true; pt.setAttribute('data-gccx-hidden', ''); }
     }
     el.querySelector('[data-refresh]')?.addEventListener('click', () => {
-      ['schedule', 'degree', 'standing', 'registration', 'chapel', 'balance', 'forums'].forEach((k) => chrome.storage.local.remove(k));
+      ['schedule', 'nextSchedule', 'degree', 'standing', 'registration', 'chapel', 'balance', 'forums'].forEach((k) => chrome.storage.local.remove(k));
       M.CARDS.forEach((k) => move(k, 'REFRESH'));
       initDashboard(true);
     });

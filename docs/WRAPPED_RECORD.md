@@ -76,6 +76,13 @@ kept as `wrappedAccount` in `chrome.storage.local`. It is the site's account key
 | `credits` | object or null | `earned` before this term, `inProgress` this term, `required` for the degree. |
 | `home` | string or null | Residence hall code from `src/campus-map.js` (a place with `kind: "home"`, e.g. `"HI"` for Hicks Hall), picked on the walking card. Records made before 2026-12-05 may carry the old names (`HICKS`, `MAP`, ...); `compute` reads them as the registrar codes. |
 | `semester` | integer or null | 1 to 8 when the student picked it on the time card; otherwise estimated from credits. |
+| `next` | object, optional | Next term's courses, from the schedule page's next fall or spring term. Left out when there is none or nothing is registered yet. `compute` does not read it. |
+| `next.label` | string | `"SPRING 'yy"` or `"FALL 'yy"`, always after `term.label`. |
+| `next.start`, `next.end` | `YYYY-MM-DD` | First and last day of classes, from the same calendar as `term`. |
+| `next.courses[]` | array | Up to 15: `code`, `title`, `credits`, `online`, `instructor`, and `meetings` (`[{ days, start, end, room }]`, the same forms as `classes[]`). |
+
+The site keeps only `next.courses[].code`, `.title` and `.credits` (with `next.label`); the
+meeting times, rooms and instructors in `next` are thrown away like this term's.
 
 Unknown fields should be ignored, not rejected: later versions may add some.
 

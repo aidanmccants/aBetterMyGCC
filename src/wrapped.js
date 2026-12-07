@@ -405,7 +405,7 @@
     { theme: 'beat', name: 'compare', plain: true, render: () => `<div class="gw-beat gw-end">
         ${R(esc('See how your semester compares.'), 1, 'gw-beat__line')}
         ${block(`<button class="gw-compare" data-act="compare-online" type="button" aria-describedby="gw-compare-note">Share &amp; compare your stats online</button>
-        <p class="gw-end__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>`, 3)}
+        <p class="gw-end__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers, course sections and next term’s courses are uploaded. Your link holds your full schedule: do not post it.</p>`, 3)}
       </div>` },
   ];
 
@@ -496,6 +496,13 @@
       const n = c.schedule ? c.schedule.courses.length : 0;
       if (!n) throw new Error('No courses on file for this term.');
       return `${n} courses`;
+    });
+    // Next term's courses, for the Compare online site. Never stops Wrapped: no next term
+    // or nothing registered yet just leaves it out.
+    await step('Looking ahead to next term', async () => {
+      c.next = L.nextSchedule ? await L.nextSchedule().catch(() => null) : null;
+      const n = c.next ? (c.next.courses || []).length : 0;
+      return n ? `${n} courses` : 'none yet';
     });
     await step('Reading chapel record', async () => {
       c.chapel = mine(await storageGet('chapel'));

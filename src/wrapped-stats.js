@@ -638,16 +638,40 @@
     // the credits already earned cannot be a total; that one is read as what is left.
     const needed = Number(sg.needed) || 0;
     const required = Number(sg.totalCredits) || (needed <= 0 ? 128 : needed >= earned ? needed : earned + needed);
+    const termOut = label !== 'THIS TERM' ? label : `${Number(start.slice(5, 7)) >= 6 ? 'FALL' : 'SPRING'} '${start.slice(2, 4)}`;
     return {
       student: { first: String(o.first || 'Student') },
       // No term name on the schedule: name it from the first day of classes (Aug -> FALL).
-      term: { label: label !== 'THIS TERM' ? label : `${Number(start.slice(5, 7)) >= 6 ? 'FALL' : 'SPRING'} '${start.slice(2, 4)}`, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : shape ? 'usual shape' : 'usual shape, from course dates' },
+      term: { label: termOut, start, end, breaks, asOf: iso(today), calendar: cal ? 'registrar' : shape ? 'usual shape' : 'usual shape, from course dates' },
       classes,
       courses: courses.map((x) => ({ code: x.code, credits: Number(x.credits) || 0, online: !(x.meetings || []).length, instructor: x.instructor || '' })),
       classLevel: (c && c.standing && c.standing.classLevel) || null,
       chapel: chapel || { attended: 0, required: 16, missing: true },
       credits: { earned, inProgress, required },
+      ...(nextTerm(c && c.next, termOut) ? { next: nextTerm(c.next, termOut) } : {}),
     };
+  }
+
+  // Next term's courses, from the schedule page's next term (content.js loadNextSchedule).
+  // Null unless it is a fall or spring term after this one with at least one course.
+  // Rooms and instructors ride along in the link like this term's; the site keeps only the
+  // course codes, titles and credits (docs/WRAPPED_RECORD.md).
+  const termKey = (label) => { const m = /^(FALL|SPRING) '(\d\d)$/.exec(label || ''); return m ? Number(m[2]) * 2 + (m[1] === 'FALL' ? 1 : 0) : null; };
+  function nextTerm(n, thisLabel) {
+    if (!n || !Array.isArray(n.courses)) return null;
+    const label = termLabel(n.asked || n.term);
+    if (n.term && n.asked && termLabel(n.term) !== label) return null; // the page showed another term
+    const k = termKey(label); const now = termKey(thisLabel);
+    if (k == null || (now != null && k <= now)) return null;
+    const courses = n.courses.filter((x) => x && x.code && !/drop|withdr/i.test(x.status || '')).slice(0, 15).map((x) => ({
+      code: String(x.code), title: String(x.title || '').slice(0, 80), credits: Number(x.credits) || 0, online: !(x.meetings || []).length,
+      meetings: (x.meetings || []).map((m) => ({ days: m.days, start: m.start, end: m.end, room: m.room || x.room || '' })),
+      instructor: x.instructor || '',
+    }));
+    if (!courses.length) return null;
+    const m = /^(FALL|SPRING) '(\d\d)$/.exec(label);
+    const cal = GCC_CALENDAR[label] || gccTerm(m[1], 2000 + Number(m[2]));
+    return { label, start: cal.start, end: cal.lastClass, courses };
   }
 
   // ---- the record: the one JSON every card is drawn from ---------------------------------
@@ -679,6 +703,7 @@
       credits: x.credits || null,
       home: homeCode(x.home),
       semester: x.semester || null,
+      ...(x.next && Array.isArray(x.next.courses) && x.next.courses.length ? { next: x.next } : {}),
     };
   }
   // A number from the record's text, and a small seeded random source (mulberry32) from it.

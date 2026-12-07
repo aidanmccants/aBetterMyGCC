@@ -173,6 +173,32 @@ test('fromCache reads the dashboard records (lib.js parseSchedule / parseChapel 
   assert.equal(s.buildings.top, 'HAL');
 });
 
+test('fromCache adds next term\'s courses, and only a real next term', () => {
+  const schedule = { term: 'Fall 2026 Semester', courses: [{ code: 'ECON 201 A', credits: 3, meetings: [{ days: [1, 3, 5], start: 480, end: 530, room: 'HAL 103' }] }] };
+  const next = { term: 'Spring 2027 Semester', asked: 'Spring 2027 Semester', courses: [
+    { code: 'COMP 220 A', title: 'Data Structures', credits: 3, status: 'Registered', instructor: 'Underhill, Dr. Grace', meetings: [{ days: [2, 4], start: 600, end: 675, room: 'STEM 216' }] },
+    { code: 'WRIT 101 Z', title: 'Writing Online', credits: 3, meetings: [] },
+    { code: 'SPAN 101 B', title: 'Spanish', credits: 3, status: 'Dropped', meetings: [] },
+  ] };
+  const opts = { first: 'Sam', today: '2026-12-02T12:00:00' };
+  const raw = W.fromCache({ schedule, next }, opts);
+  assert.equal(raw.next.label, "SPRING '27");
+  assert.equal(raw.next.start, '2027-01-11');
+  assert.equal(raw.next.end, '2027-04-28');
+  assert.deepEqual(raw.next.courses.map((c) => c.code), ['COMP 220 A', 'WRIT 101 Z']); // dropped left out
+  assert.equal(raw.next.courses[0].title, 'Data Structures');
+  assert.deepEqual(raw.next.courses[0].meetings, [{ days: [2, 4], start: 600, end: 675, room: 'STEM 216' }]);
+  assert.equal(raw.next.courses[1].online, true);
+  const rec = W.record(raw, opts);
+  assert.equal(rec.next.courses.length, 2);
+  assert.deepEqual(W.compute(rec).hours, W.compute(W.record(W.fromCache({ schedule }, opts), opts)).hours); // next term changes no number
+  // Not a next term: the page fell back to another term, the same term, or nothing registered.
+  assert.equal(W.fromCache({ schedule, next: { ...next, term: 'Fall 2026 Semester' } }, opts).next, undefined);
+  assert.equal(W.fromCache({ schedule, next: { ...next, term: 'Fall 2026 Semester', asked: 'Fall 2026 Semester' } }, opts).next, undefined);
+  assert.equal(W.fromCache({ schedule, next: { term: 'Spring 2027 Semester', asked: 'Spring 2027 Semester', courses: [] } }, opts).next, undefined);
+  assert.equal(W.record(W.fromCache({ schedule }, opts), opts).next, undefined);
+});
+
 test('a term not in the calendar table gets the usual shape from its name alone', () => {
   const raw = W.fromCache({ schedule: { term: 'Fall 2031 Semester', courses: [
     { code: 'ECON 201 A', credits: 3, meetings: [{ days: [1], start: 480, end: 530, room: 'HAL 103' }] }, // no course dates at all
