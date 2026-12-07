@@ -1,0 +1,433 @@
+/* GCC Wrapped: built from the extension's own theme tokens (tokens.css: --x-surface, --x-ink,
+   --x-muted, --x-rule, --x-accent, --x-display, --x-sans) so it follows the selected theme.
+   Sizes are in cqw (1% of the card's width) so the card scales as one piece. */
+
+/* ---------- the tab (after D2L) ---------- */
+html.gccx #main-nav > li.gccx-wrapped-tab { display: block; list-style: none; order: 1; margin: 0; padding: 0; height: 40px; }
+html.gccx button.gccx-wrapped-btn {
+  position: relative; display: block; box-sizing: border-box; height: 40px; margin: 0; padding: 9px 12px;
+  border: 0; border-radius: 0; background: transparent !important; box-shadow: none; cursor: pointer;
+  font-family: inherit; font-size: 15px; font-weight: 650; line-height: 20px; white-space: nowrap;
+}
+.gccx-wrapped-label {
+  background: linear-gradient(90deg, #e3342f, #f6993f, #e8c32a, #38c172, #3490dc, #9561e2, #e3342f, #f6993f, #e8c32a, #38c172, #3490dc, #9561e2, #e3342f);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html.gccx button.gccx-wrapped-btn:is(:hover, :focus-visible) .gccx-wrapped-label { animation: gccx-wrapped-shimmer 3s linear infinite; }
+html.gccx button.gccx-wrapped-btn:focus-visible { outline: 2px solid var(--x-accent, #8E1B2B); outline-offset: -2px; }
+html.gccx.gccx-plan-open button.gccx-wrapped-btn { padding-left: 7px !important; padding-right: 7px !important; }
+@keyframes gccx-wrapped-shimmer { to { background-position: -200% 0; } }
+
+html.gw-lock, html.gw-lock body { overflow: hidden !important; }
+
+/* ---------- overlay + card ---------- */
+.gw-overlay {
+  /* Always the light palette, whatever the page's light/dark setting (tokens.css light values). */
+  --x-bg: #f5f5f6; --x-surface: #ffffff; --x-ground-muted: #efeff1;
+  --x-ink: #1e1e1e; --x-muted: #504f54; --x-faint: #6d6c71; --x-rule: #e1e1e4; --x-rule-strong: #cdcdd2;
+  --x-accent: #a60000; --x-accent-hover: #8a0000; --x-accent-ink: #ffffff; --x-accent-soft: #f7e8e8; --x-bad: #cc0000; --x-ok: #53682b;
+  color-scheme: light;
+  --gw-tone: color-mix(in srgb, var(--x-ink, #1e1e1e) 4.5%, var(--x-surface, #fff));
+  --gw-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  position: fixed; inset: 0; z-index: 2147483000;
+  display: grid; place-items: center;
+  background: rgba(16, 16, 18, 0.45);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  font: 400 14px/1.4 var(--x-sans, system-ui, sans-serif); color: var(--x-ink, #1e1e1e); text-align: left;
+  animation: gw-fade .2s ease-out both;
+}
+.gw-overlay *, .gw-overlay *::before, .gw-overlay *::after { box-sizing: border-box; }
+@keyframes gw-fade { from { opacity: 0; } }
+/* theme.css forces --x-sans on every element with !important; headline pieces take the display face. */
+#gccx-wrapped#gccx-wrapped :is(.gw-title, .gw-title *, .gw-hero, .gw-hero *, .gw-tile__v, .gw-pain b, .gw-card__foot b, .gw-bar__code, .gw-room b, .gw-beat__line, .gw-beat__line *, .gw-thanks__menu a, .gw-guess__n b) { font-family: var(--x-display, Georgia, serif) !important; }
+
+.gw-stage {
+  position: relative; overflow: hidden; outline: none;
+  width: min(400px, calc(100vw - 32px), calc((100vh - 164px) * 0.5625)); /* room for the buttons above and the row below */
+  aspect-ratio: 9 / 16;
+  container-type: size;
+  /* the card template: every story card uses these three measures */
+  --gw-pad: 6cqw;   /* card edge to content */
+  --gw-gap: 6cqw;   /* head to body */
+  --gw-step: 2.4cqw; /* between blocks, tiles, and inside panels */
+  background: var(--x-surface, #fff);
+  border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 20px;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25);
+  user-select: none; -webkit-user-select: none; cursor: pointer;
+  animation: gw-rise .35s var(--gw-ease) both;
+}
+@keyframes gw-rise { from { transform: translateY(12px) scale(.985); opacity: 0; } }
+.gw-stage :where(p, dl, dd, ol) { margin: 0; padding: 0; }
+.gw-stage b { font-weight: 600; }
+.gw-stage [data-count], .gw-stage b, .gw-tile__v, .gw-bar__pct { font-variant-numeric: tabular-nums; }
+
+/* progress */
+.gw-progress { position: absolute; z-index: 4; top: 3.4cqw; left: 5cqw; right: 5cqw; display: flex; gap: 1.2cqw; color: var(--x-ink); }
+.gw-stage:is([data-theme="ink"], [data-theme="crimson"]) .gw-progress { color: currentColor; }
+.gw-stage:is([data-theme="ink"], [data-theme="beat"]) .gw-progress { color: var(--x-surface); }
+.gw-stage[data-theme="crimson"] .gw-progress { color: var(--x-accent-ink); }
+.gw-progress span { position: relative; flex: 1 1 0; min-width: 0; transition: flex-grow .4s var(--gw-ease), opacity .25s ease, margin-left .4s var(--gw-ease); height: 3px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); }
+.gw-progress i { position: absolute; inset: 0; border-radius: 3px; background: currentColor; transform: scaleX(0); transform-origin: left center; }
+.gw-progress .is-done i { transform: none; }
+.gw-progress .is-now i { transform: none; transition: transform .6s var(--gw-ease); will-change: transform; }
+/* a data card's story timer: the pill fills over STORY_MS (wrapped.js), paused while held */
+.gw-progress .is-now.is-timed i { transform: scaleX(0); transition: none; animation: gw-story-fill var(--gw-story, 7s) linear forwards; }
+.gw-progress .is-now.is-held i { animation-play-state: paused; }
+@keyframes gw-story-fill { to { transform: none; } }
+
+/* Share (with its menu) and a clear X, floating above the card's top-right corner */
+.gw-col { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.gw-tools { position: relative; z-index: 8; display: flex; justify-content: flex-end; gap: 8px; height: 40px; }
+.gw-share { position: relative; }
+.gw-overlay .gw-tool {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px;
+  border-radius: 10px; border: 1px solid rgba(0, 0, 0, .08); background: var(--x-surface); color: var(--x-ink);
+  font: 600 14px/1 var(--x-sans) !important; cursor: pointer; transition: background-color .15s;
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .35);
+}
+.gw-overlay .gw-tool svg { width: 18px; height: 18px; flex: none; }
+.gw-overlay .gw-tool:hover { background: var(--x-ground-muted); }
+.gw-overlay .gw-tool:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.gw-overlay .gw-tool--close { width: 40px; padding: 0; justify-content: center; }
+.gw-overlay .gw-tool--close svg { width: 20px; height: 20px; }
+.gw-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; min-width: 170px; padding: 6px; border-radius: 12px;
+  background: var(--x-surface); border: 1px solid var(--x-rule); box-shadow: 0 12px 28px -8px rgba(0, 0, 0, .28);
+  display: flex; flex-direction: column;
+}
+.gw-menu[hidden] { display: none; }
+.gw-overlay .gw-menu button {
+  all: unset; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; cursor: pointer;
+  font: 500 14px/1.2 var(--x-sans) !important; color: var(--x-ink); white-space: nowrap;
+}
+.gw-overlay .gw-menu button:hover, .gw-overlay .gw-menu button:focus-visible { background: var(--x-ground-muted); outline: none; }
+.gw-overlay .gw-menu button:disabled { color: var(--x-muted); cursor: progress; }
+.gw-overlay .gw-menu__note { margin: 4px 0 0; padding: 8px 12px 6px; border-top: 1px solid var(--x-rule); max-width: 260px; font-size: 12px; line-height: 1.4; color: var(--x-muted); }
+
+/* the last card: "Share & compare your stats online" and its notice */
+.gw-end { gap: 9cqw; }
+.gw-overlay .gw-compare {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%;
+  min-height: 12cqw; padding: 3.3cqw 5cqw 2.7cqw; border-radius: 999px; cursor: pointer; text-align: center; /* caps sit at the eye's middle */
+  background: var(--x-accent); color: var(--x-accent-ink); font: 600 4.2cqw/1.2 var(--x-sans);
+  transition: opacity .15s;
+}
+.gw-overlay .gw-compare:hover { opacity: .9; }
+.gw-overlay .gw-compare:focus-visible { outline: 2px solid var(--x-surface); outline-offset: 3px; }
+.gw-overlay .gw-compare:disabled { cursor: progress; opacity: .8; }
+.gw-overlay .gw-end__list { list-style: none; margin: 0; padding: 0; font: 400 4.2cqw/1.3 var(--x-sans); }
+.gw-overlay .gw-end__list li { padding: 2.6cqw 0; border-top: 1px solid color-mix(in srgb, var(--x-surface) 16%, transparent); }
+.gw-overlay .gw-end__list li:last-child { border-bottom: 1px solid color-mix(in srgb, var(--x-surface) 16%, transparent); opacity: .62; }
+
+/* back / forward arrows beside the card */
+.gw-frame { position: relative; display: flex; align-items: center; gap: 20px; }
+.gw-overlay .gw-nav {
+  all: unset; box-sizing: border-box; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--x-surface); color: var(--x-ink); border: 1px solid rgba(0, 0, 0, .08);
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .35); cursor: pointer; transition: transform .12s, opacity .15s;
+}
+.gw-overlay .gw-nav svg { width: 22px; height: 22px; }
+.gw-overlay .gw-nav:hover { transform: scale(1.06); }
+.gw-overlay .gw-nav:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.gw-overlay .gw-nav:disabled { opacity: .35; cursor: default; transform: none; }
+@media (max-width: 560px) {
+  .gw-frame { gap: 0; }
+  .gw-overlay .gw-nav { position: absolute; z-index: 7; top: 50%; width: 40px; height: 40px; transform: translateY(-50%); }
+  .gw-overlay .gw-nav:hover { transform: translateY(-50%); }
+  .gw-overlay .gw-nav--prev { left: 6px; } .gw-overlay .gw-nav--next { right: 6px; }
+}
+
+/* ---------- slides ---------- */
+.gw-slides { position: absolute; inset: 0; }
+.gw-slide {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--gw-gap);
+  padding: 13cqw var(--gw-pad) var(--gw-pad); overflow: hidden;
+  visibility: hidden; z-index: 0;
+}
+.gw-slide.is-active { visibility: visible; z-index: 2; animation: gw-in .55s var(--gw-ease) both; }
+.gw-slide.is-active.is-back { animation-name: gw-in-back; }
+.gw-slide.is-prev { visibility: visible; z-index: 1; animation: gw-out .4s ease both; }
+@keyframes gw-in { from { opacity: 0; transform: translateX(4%); } }
+@keyframes gw-in-back { from { opacity: 0; transform: translateX(-4%); } }
+@keyframes gw-out { to { opacity: 0; } }
+
+.gw-slide--surface { background: var(--x-surface); color: var(--x-ink); }
+.gw-slide--ink { background: var(--x-ink); color: var(--x-surface); --gw-tone: color-mix(in srgb, var(--x-surface) 9%, var(--x-ink)); }
+.gw-slide--crimson { background: var(--x-accent); color: var(--x-accent-ink); --gw-tone: color-mix(in srgb, var(--x-accent-ink) 12%, var(--x-accent)); }
+.gw-slide--summary { background: var(--x-bg, #f5f5f6); color: var(--x-ink); padding: 10cqw var(--gw-pad) var(--gw-pad); gap: var(--gw-step); justify-content: space-between; }
+
+/* text-mask reveal */
+.gw-r { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+.gw-r__in { display: block; transform: translateY(100%); }
+.gw-r--block { overflow: visible; }
+.gw-r--block > .gw-r__in { transform: translateY(6cqw); opacity: 0; }
+.is-active .gw-r__in { will-change: transform, opacity; }
+.is-active .gw-r__in, .is-prev .gw-r__in { transform: none; opacity: 1; transition: transform .8s var(--gw-ease) var(--d, 0ms), opacity .5s ease var(--d, 0ms); }
+
+/* ---------- shared pieces ---------- */
+.gw-top { flex: none; display: flex; flex-direction: column; gap: var(--gw-step); }
+/* body: panels and tiles sit on the bottom edge, so every card ends at the same line */
+.gw-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--gw-step); }
+.gw-label { font: 600 3.2cqw/1.2 var(--x-sans); color: var(--x-muted); letter-spacing: 0; }
+.gw-slide--ink .gw-label, .gw-slide--crimson .gw-label { color: inherit; opacity: .88; }
+.gw-title { font: 600 10cqw/1.04 var(--x-display); letter-spacing: -0.02em; }
+.gw-title em, .gw-hero em { font-style: normal; color: var(--x-accent); }
+.gw-title--cover { font-size: 12cqw; }
+.gw-body .gw-cta { flex: none; }
+.gw-sub { font: 400 4.2cqw/1.4 var(--x-sans); color: var(--x-muted); max-width: 32ch; }
+.gw-sub em { font-style: normal; font-weight: 600; color: var(--x-accent); }
+.gw-slide--ink .gw-sub, .gw-slide--crimson .gw-sub { color: inherit; opacity: .94; }
+.gw-slide--ink .gw-sub em { color: #ffffff; opacity: 1; }
+.gw-slide--crimson .gw-sub em { color: inherit; }
+
+.gw-hero .gw-r__in { display: flex; align-items: baseline; gap: 2cqw; }
+.gw-hero .gw-r { padding-bottom: 8cqw; margin-bottom: -8cqw; } /* room for g, p, y below the baseline: in cqw, as the hero type is (em here is the small text around it) */
+.gw-hero { min-height: 24cqw; display: flex; align-items: flex-end; }
+.gw-hero .gw-count, .gw-word { font: 600 24cqw/.9 var(--x-display); letter-spacing: -0.04em; }
+.gw-word { font-size: var(--fs, 24cqw); white-space: nowrap; }
+.gw-unit { font: 600 7cqw/1 var(--x-display); color: var(--x-accent); letter-spacing: -0.02em; }
+.gw-slide--ink .gw-unit, .gw-slide--crimson .gw-unit { color: inherit; opacity: .85; }
+
+.gw-tiles { display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: var(--gw-step); }
+.gw-tile { display: flex; flex-direction: column; gap: 1.2cqw; min-width: 0; padding: 3.4cqw 4cqw; border-radius: 12px; background: var(--gw-tone); }
+.gw-tile__k { font: 500 2.9cqw/1.25 var(--x-sans); color: var(--x-muted); }
+.gw-slide--ink .gw-tile__k, .gw-slide--crimson .gw-tile__k, .gw-slide--ink .gw-tile__n, .gw-slide--crimson .gw-tile__n { color: inherit; opacity: .88; }
+.gw-tile__v { padding-bottom: .12em; font: 600 7cqw/1.05 var(--x-display); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw-tile__v--long { font-size: 5.4cqw; }
+.gw-tiles[style*="--cols:3"] .gw-tile__v { font-size: 4.6cqw; white-space: normal; overflow-wrap: anywhere; }
+.gw-tile__n { font: 500 2.8cqw/1.25 var(--x-sans); color: var(--x-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.gw-panel { display: flex; flex-direction: column; gap: var(--gw-step); padding: 3.4cqw 4cqw; border-radius: 12px; background: var(--gw-tone); }
+.gw-panel__head { display: flex; justify-content: space-between; gap: 2cqw; font: 600 3cqw/1.2 var(--x-sans); }
+.gw-panel__head span + span { color: var(--x-muted); font-weight: 500; text-align: right; }
+.gw-slide--ink .gw-panel__head span + span, .gw-slide--crimson .gw-panel__head span + span { color: inherit; opacity: .78; }
+.gw-slide--ink .gw-note, .gw-slide--crimson .gw-note { color: inherit; opacity: .85; }
+.gw-note { font: 500 3cqw/1.3 var(--x-sans); color: var(--x-muted); }
+
+/* ---------- cover ---------- */
+.gw-rows { display: flex; flex-direction: column; border-radius: 12px; background: var(--gw-tone); padding: .6cqw 4.8cqw; cursor: default; }
+.gw-rows > div { display: flex; justify-content: space-between; align-items: center; gap: 3cqw; min-height: 11cqw; padding: 0; }
+.gw-rows > div + div { border-top: 1px solid var(--x-rule); }
+.gw-rows dt { font: 500 3.3cqw/1.2 var(--x-sans); color: var(--x-muted); }
+.gw-rows dd { font: 600 3.3cqw/1.2 var(--x-sans); font-variant-numeric: tabular-nums; }
+#gccx-wrapped .gw-cta { width: 100%; min-height: 12cqw; font-size: 3.8cqw !important; }
+
+/* ---------- building ---------- */
+.gw-bars { display: flex; flex-direction: column; gap: 2.6cqw; }
+.gw-bar { display: grid; grid-template-columns: 14cqw 1fr 10cqw; align-items: center; gap: 2.6cqw; }
+.gw-bar__code { font: 600 3.6cqw/1 var(--x-display); }
+.gw-bar__track { position: relative; height: 2.6cqw; border-radius: 9999px; background: color-mix(in srgb, var(--x-ink) 9%, transparent); overflow: hidden; }
+.gw-bar__fill { position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: 9999px; background: var(--x-accent); transform: scaleX(0); transform-origin: left center; }
+.is-active .gw-bar__fill { transform: none; transition: transform 1s var(--gw-ease) var(--d); will-change: transform; }
+.gw-bar__pct { font: 600 3.3cqw/1 var(--x-sans); text-align: right; color: var(--x-muted); }
+/* professor names: a wider name column, cut with an ellipsis */
+/* professor rows: name and hours on one line, a full-width bar under them. Every row the
+   same height and every track the same width; a name too long for its line is cut, never wrapped.
+   Spaced by eye: the bar sits just under its own name (clear of g and y) and well away from
+   the next name, so each name and bar read as one row */
+.gw-bars--names { gap: 2.5cqw; }
+.gw-bars--names .gw-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name hrs" "bar bar"; row-gap: .4cqw; column-gap: 3cqw; align-items: baseline; }
+.gw-bars--names .gw-bar__code { grid-area: name; font-size: 3.4cqw; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw-bars--names .gw-bar__pct { grid-area: hrs; }
+.gw-bars--names .gw-bar__track { grid-area: bar; height: 1.5cqw; }
+/* bars on the dark card, as the pain index draws them: white on a faint track, the top (or tied top) crimson */
+.gw-slide--ink .gw-bar__track { background: rgba(255, 255, 255, .2); }
+.gw-slide--ink .gw-bar__fill { background: #ffffff; }
+.gw-slide--ink .gw-bar.is-top .gw-bar__fill { background: var(--x-accent); }
+.gw-slide--ink .gw-bar__pct { color: inherit; opacity: .78; }
+
+/* most frequented room(s) */
+.gw-room { display: flex; justify-content: space-between; align-items: baseline; gap: 3cqw; font: 500 3cqw/1.25 var(--x-sans); color: var(--x-muted); }
+.gw-room b { font: 600 3.6cqw/1 var(--x-display); color: var(--x-ink); white-space: nowrap; }
+.gw-room span { text-align: right; }
+
+/* ---------- walking ---------- */
+.gw-map { display: block; width: 100%; height: auto; border-radius: 8px; background: #f3f2ee; }
+.gw-map__roads path { fill: none; stroke: #e6e4df; stroke-linecap: round; stroke-linejoin: round; }
+.gw-map__paths path { fill: none; stroke: #cfccc4; stroke-linecap: round; stroke-linejoin: round; }
+.gw-map__blds path { fill: #d9d5cc; stroke: #bdb7ab; stroke-width: .7; }
+.gw-map__blds path.is-hot { fill: color-mix(in srgb, var(--x-accent) 28%, #ffffff); stroke: var(--x-accent); stroke-width: 1.2; }
+.gw-map__route { fill: none; stroke: var(--x-accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.is-active .gw-map__route { stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s var(--gw-ease) .35s; }
+.gw-map__pin circle { fill: #fff; stroke: var(--x-accent); stroke-width: 2; }
+.gw-map__pin text { font: 700 10px var(--x-sans); fill: var(--x-ink); text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 3.5px; stroke-linejoin: round; }
+.gw-map__pin { opacity: 0; }
+.is-active .gw-map__pin { opacity: 1; transition: opacity .4s ease var(--d); }
+.gw-map__osm { font: 500 6.5px var(--x-sans); fill: var(--x-ink); opacity: .75; text-anchor: end; }
+
+/* ---------- degree progress ---------- */
+.gw-meter { position: relative; display: flex; height: 3.4cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--x-ink) 9%, transparent); }
+.gw-meter__a { background: var(--x-ink); }
+.gw-meter__b { background: var(--x-accent); }
+.gw-keys { display: flex; flex-wrap: wrap; gap: 1.6cqw 4cqw; }
+.gw-key { display: inline-flex; align-items: center; gap: 1.4cqw; font: 500 2.9cqw/1.2 var(--x-sans); color: var(--x-muted); }
+.gw-key b { color: var(--x-ink); }
+.gw-key i { width: 2.4cqw; height: 2.4cqw; border-radius: 9999px; flex: none; }
+.gw-k-a { background: var(--x-ink); } .gw-k-b { background: var(--x-accent); } .gw-k-c { background: color-mix(in srgb, var(--x-ink) 15%, transparent); }
+.gw-mix { display: flex; gap: .8cqw; height: 3.4cqw; }
+.gw-mix__seg { border-radius: 9999px; min-width: 2cqw; }
+.gw-mix__seg--0 { background: var(--x-accent); }
+.gw-mix__seg--1 { background: var(--x-ink); }
+.gw-mix__seg--2 { background: color-mix(in srgb, var(--x-accent) 45%, var(--x-surface)); }
+.gw-mix__seg--3 { background: color-mix(in srgb, var(--x-ink) 30%, var(--x-surface)); }
+
+/* ---------- summary ---------- */
+.gw-card {
+  display: flex; flex-direction: column; gap: 5cqw; flex: 1; min-height: 0;
+  padding: 4cqw; border-radius: 16px; background: var(--x-surface); border: 1px solid var(--x-rule); cursor: default;
+  --gw-tone: color-mix(in srgb, var(--x-ink) 4.5%, var(--x-surface));
+}
+/* title on top; the stats sit together on the bottom, one gap between every box */
+.gw-card__stats { margin-top: auto; display: flex; flex-direction: column; gap: var(--gw-step); }
+.gw-card__head { display: flex; justify-content: space-between; align-items: center; }
+.gw-card__by { margin: 0; font: 500 2.7cqw/1.2 var(--x-sans); color: var(--x-muted); text-align: center; }
+.gw-card__title { font-size: 8.4cqw; }
+.gw-card .gw-tile__v { font-size: 6.4cqw; }
+.gw-card .gw-tile__v--long { font-size: 5cqw; }
+.gw-pain { display: flex; flex-direction: column; gap: 1.2cqw; padding: 3.4cqw 4cqw; border-radius: 12px; background: var(--x-accent); color: var(--x-accent-ink); }
+/* summary: score and rating on the label's line, the bar under them */
+.gw-pain__row { display: flex; justify-content: space-between; align-items: baseline; gap: 3cqw; }
+.gw-pain__v { display: inline-flex; align-items: baseline; gap: 2cqw; }
+/* summary: professor stacked over degree progress, one panel with a hairline between */
+.gw-card__rows { border-radius: 12px; background: var(--gw-tone); overflow: hidden; }
+.gw-card__rows .gw-card__foot { background: none; border-radius: 0; gap: 3cqw; }
+.gw-card__rows .gw-card__foot + .gw-card__foot { border-top: 1px solid color-mix(in srgb, var(--x-ink) 10%, transparent); }
+.gw-card__rows .gw-card__foot b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* beats: one line in large type on the dark card, or a question and its answers */
+.gw-slide--beat { background: var(--x-ink); color: var(--x-surface); justify-content: center; }
+.gw-beat { display: flex; flex-direction: column; gap: 7cqw; }
+.gw-beat__line { font: 600 9cqw/1.08 var(--x-display); letter-spacing: -0.02em; }
+.gw-beat__line--q { font-size: 7.6cqw; }
+.gw-guess { display: flex; flex-direction: column; gap: 2.4cqw; }
+/* Hours: a 2 x 2 grid of numbers. The button is a grid that centres one span; inside it
+   the figure and "hrs" share a baseline. The span is nudged down a hair because display
+   numerals have no descenders and read high when centred by the box. */
+.gw-guess--num { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4cqw; }
+#gccx-wrapped .gw-guess--num .gw-guess__btn { display: grid !important; place-items: center; min-height: 14cqw; padding: 0 3cqw; border-radius: 3.6cqw; }
+.gw-guess__n { display: inline-flex; align-items: baseline; gap: 1.2cqw; transform: translateY(.35cqw); }
+.gw-guess__n b { font: 600 7.6cqw/1 var(--x-display); letter-spacing: -0.02em; }
+.gw-guess__n small { font: 500 3.4cqw/1 var(--x-sans); opacity: .8; }
+#gccx-wrapped .gw-guess__btn { transition: background-color .25s ease, border-color .25s ease, opacity .25s ease, transform 80ms ease; }
+#gccx-wrapped .gw-guess.is-done .gw-guess__btn { cursor: default; opacity: .38; }
+#gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-right { opacity: 1; background: var(--x-surface) !important; color: var(--x-ink) !important; border-color: var(--x-surface) !important; }
+#gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-wrong { opacity: 1; }
+#gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-wrong :is(.gw-guess__n b, .gw-guess__n small), #gccx-wrapped .gw-guess.is-done .gw-guess__btn.is-wrong:not(:has(.gw-guess__n)) { text-decoration: line-through !important; text-decoration-thickness: 2px !important; }
+.gw-confetti { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; }
+#gccx-wrapped .gw-guess__btn { width: 100%; justify-content: center; display: inline-flex; background: rgba(255, 255, 255, .1) !important; color: var(--x-surface) !important; border: 1px solid rgba(255, 255, 255, .28) !important; }
+#gccx-wrapped :is(.gw-guess__btn, .gw-thanks):hover { background: rgba(255, 255, 255, .2) !important; }
+
+/* the professor card's thank-you button, and the tie menu under it */
+#gccx-wrapped .gw-thanks { width: 100%; justify-content: center; background: rgba(255, 255, 255, .1) !important; color: var(--x-surface) !important; border: 1px solid rgba(255, 255, 255, .28) !important; }
+.gw-thanks-wrap { position: relative; }
+.gw-thanks__menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 1.6cqw); display: flex; flex-direction: column; padding: 1.4cqw; border-radius: 12px; background: var(--x-surface); box-shadow: 0 12px 32px -8px rgba(0, 0, 0, .45); }
+.gw-thanks__menu[hidden] { display: none; }
+.gw-thanks__menu a { padding: 2.4cqw 3cqw; border-radius: 8px; font: 600 3.6cqw/1.2 var(--x-display); color: var(--x-ink); text-decoration: none; }
+.gw-thanks__menu a:hover, .gw-thanks__menu a:focus-visible { background: var(--gw-tone, rgba(0, 0, 0, .06)); }
+.gw-pain .gw-tile__k, .gw-pain .gw-tile__n { color: inherit; opacity: .85; }
+.gw-pain b { font: 600 6.4cqw/1 var(--x-display); letter-spacing: -0.03em; }
+.gw-pain__bar { position: relative; height: 1.6cqw; margin-top: 1cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--x-accent-ink) 28%, transparent); }
+.gw-pain__bar span { position: absolute; inset: 0 auto 0 0; border-radius: 9999px; background: var(--x-accent-ink); }
+.gw-card__foot { display: flex; justify-content: space-between; align-items: center; padding: 3.4cqw 4cqw; border-radius: 12px; background: var(--gw-tone); font: 500 3cqw/1 var(--x-sans); color: var(--x-muted); }
+.gw-card__foot b { font: 600 5.4cqw/1 var(--x-display); color: var(--x-ink); }
+.gw-actions { display: grid; grid-template-columns: 1fr; gap: 2.4cqw; }
+#gccx-wrapped .gw-actions .ux-btn { width: 100%; }
+
+.gw-error b { color: var(--x-bad, #b42318); }
+
+.gw-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gccx-wrapped-label { animation: none; }
+  .gw-overlay *, .gw-overlay *::before, .gw-overlay *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0ms !important; }
+}
+
+/* ---------- pain index ---------- */
+.gw-pp { display: grid; grid-template-columns: 1fr auto; column-gap: 3cqw; row-gap: 1cqw; align-items: end; }
+.gw-pp__k { display: flex; flex-direction: column; gap: .4cqw; font: 600 3cqw/1.2 var(--x-sans); }
+.gw-pp__k small { font: 500 2.6cqw/1.25 var(--x-sans); opacity: .86; }
+.gw-pp__v { font: 600 3.4cqw/1 var(--x-sans); font-variant-numeric: tabular-nums; }
+.gw-pp__v small { font-size: 2.6cqw; font-weight: 500; opacity: .8; }
+.gw-pp__track { grid-column: 1 / -1; position: relative; height: 1.4cqw; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, currentColor 24%, transparent); }
+.gw-pp__you { position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: 9999px; background: currentColor; transform: scaleX(0); transform-origin: left center; }
+.is-active .gw-pp__you { transform: none; transition: transform .9s var(--gw-ease) var(--d); will-change: transform; }
+.gw-slide--ink .gw-pp__track { background: rgba(255, 255, 255, .2); }
+.gw-slide--ink .gw-pp__you { background: #ffffff; }
+
+.gw-pain b small { font: 500 3cqw/1 var(--x-sans); opacity: .8; }
+
+/* chapel ranks */
+.gw-ladder { display: flex; flex-direction: column; margin: 0 -2cqw; }
+.gw-ladder__row { display: flex; align-items: baseline; justify-content: space-between; gap: 3cqw; padding: 1.9cqw 2cqw; border-radius: 8px; font: 500 2.8cqw/1.2 var(--x-sans); }
+.gw-ladder__row b { font-weight: 600; font-size: 3.2cqw; }
+.gw-ladder__row span { opacity: .78; text-align: right; }
+.gw-ladder__row.is-you { background: var(--x-accent-ink); color: var(--x-accent); }
+.gw-ladder__row.is-you span { opacity: 1; }
+
+/* a card whose when() says no: its progress segment folds away, the card is never shown */
+.gw-progress span.is-skip { flex-grow: 0; opacity: 0; margin-left: -1.2cqw; }
+.gw-slides .gw-slide.is-skip { display: none; }
+
+/* The card takes focus when it opens (for the arrow keys); the theme's focus ring is not wanted on it. */
+#gccx-wrapped .gw-stage:focus, #gccx-wrapped .gw-stage:focus-visible { outline: none !important; box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25) !important; }
+
+/* where you live (walking card) */
+.gw-pick { display: flex; align-items: center; justify-content: space-between; gap: 3cqw; cursor: default; }
+.gw-pick > span { font: 600 3cqw/1.2 var(--x-sans); color: var(--x-ink); }
+#gccx-wrapped .gw-pick__select {
+  appearance: auto; min-width: 0; max-width: 58%; height: 8.4cqw; padding: 0 2.4cqw; border-radius: 8px;
+  border: 1px solid var(--x-rule-strong); background: var(--x-surface); color: var(--x-ink);
+  font: 500 3.1cqw/1 var(--x-sans) !important; cursor: pointer;
+}
+#gccx-wrapped .gw-pick__select:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 1px; }
+.gw-map__pin.is-home circle { fill: var(--x-ink); stroke: #fff; }
+
+/* four-year plan (time card) */
+.gw-sems { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1cqw; }
+.gw-sems i { height: 2.4cqw; border-radius: 9999px; background: color-mix(in srgb, var(--x-ink) 12%, transparent); }
+.gw-sems i.is-done { background: var(--x-ink); }
+.gw-sems i.is-now { background: var(--x-accent); }
+
+/* pain index: plain stats, fullest row first; the top bar is crimson, the rest recede */
+.gw-slide--ink .gw-pp__k small { opacity: .62; }
+.gw-slide--ink .gw-pp__v small { opacity: .5; }
+.gw-slide--ink .gw-pp.is-top .gw-pp__you { background: var(--x-accent); }
+.gw-slide--ink .gw-pp.is-top .gw-pp__track { background: rgba(255, 255, 255, .26); }
+.gw-pp.is-zero { opacity: .45; }
+
+/* summary footer: Chrome Web Store line */
+.gw-card__by span { display: inline-block; margin-top: .8cqw; opacity: .85; }
+
+/* chapel card in the colour of the rank (Grandmaster keeps the crimson card) */
+.gw-slide[data-tier], .gw-stage[data-tier] .gw-progress { color: var(--tier-ink); }
+.gw-slide[data-tier] {
+  --x-accent: var(--tier-mid); --x-accent-ink: var(--tier-ink);
+  --gw-tone: color-mix(in srgb, var(--tier-ink) 9%, transparent);
+  background: var(--tier-bg);
+}
+:is(.gw-slide, .gw-stage)[data-tier="diamond"] { --tier-bg: linear-gradient(160deg, #e6f5fc, #a6d3ea); --tier-mid: #c3e4f3; --tier-ink: #0c2f45; }
+:is(.gw-slide, .gw-stage)[data-tier="gold"] { --tier-bg: linear-gradient(160deg, #f4da84, #c8982c); --tier-mid: #deb655; --tier-ink: #2d2004; }
+:is(.gw-slide, .gw-stage)[data-tier="silver"] { --tier-bg: linear-gradient(160deg, #f3f4f6, #b5bac2); --tier-mid: #d5d8dd; --tier-ink: #22252a; }
+:is(.gw-slide, .gw-stage)[data-tier="bronze"] { --tier-bg: linear-gradient(160deg, #e6ae84, #a9663b); --tier-mid: #c8875a; --tier-ink: #2a1306; }
+:is(.gw-slide, .gw-stage)[data-tier="unranked"] { --tier-bg: #e4e4e7; --tier-mid: #e4e4e7; --tier-ink: #1e1e1e; }
+
+/* ---------- intro: the tab flies in and becomes the card (wrapped.js flyIn) ---------- */
+.gw-overlay.is-flying { animation-duration: .6s; }
+/* the intro brings the card in itself: its own rise must not replay when the intro ends */
+.gw-overlay:is(.is-flying, .is-flown) .gw-stage { animation: none; }
+.gw-overlay.is-flying .gccx-wrapped-label { animation: gccx-wrapped-shimmer 1.2s linear infinite; }
+.gw-flyer {
+  position: fixed; left: 0; top: 0; z-index: 9; display: grid; place-items: center; pointer-events: none; line-height: 1;
+  font: 650 15px/1 var(--x-sans); white-space: nowrap; /* no will-change: it would keep the text at its small raster size */
+}
+/* the lights behind the cards (wrapped.js startLights): a small canvas scaled up and softened */
+.gw-lights { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; filter: blur(26px) saturate(1.15); opacity: .9; transform: scale(1.05); }
+/* cover while the record compiles: a pulsing placeholder for the one value not known yet,
+   and a greyed Loading button; both are filled in place when it is done (fillCover) */
+.gw-wait { display: inline-block; width: 9cqw; height: 3.3cqw; vertical-align: middle; border-radius: 6px;
+  background: color-mix(in srgb, var(--x-ink) 12%, transparent); animation: gw-pulse 1.1s ease-in-out infinite alternate; }
+@keyframes gw-pulse { from { opacity: .45; } to { opacity: 1; } }
+.gw-filled { animation: gw-fade .35s ease both; }
+#gccx-wrapped .gw-cta { transition: background-color .35s ease, color .35s ease, border-color .35s ease; }
+#gccx-wrapped .gw-cta.is-loading { background: var(--x-ground-muted) !important; color: var(--x-muted) !important; border-color: transparent !important; cursor: progress; opacity: 1; }

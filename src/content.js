@@ -7,7 +7,7 @@
   const root = document.documentElement;
 
   const DEFAULTS = { enabled: true, theme: 'auto', designTheme: 'gcc', holidayThemes: true, dashboard: true, hidePromos: true, hideGpa: true, hall: 'hicks-cafe' };
-  const TTL = { schedule: 6 * 3600e3, degree: 24 * 3600e3, chapel: 3 * 3600e3, balance: 6 * 3600e3, nav: 24 * 3600e3, pageIndex: 24 * 3600e3, standing: 24 * 3600e3, registration: 6 * 3600e3 };
+  const TTL = { schedule: 6 * 3600e3, degree: 24 * 3600e3, chapel: 3 * 3600e3, balance: 6 * 3600e3, nav: 24 * 3600e3, pageIndex: 24 * 3600e3, standing: 24 * 3600e3, registration: 6 * 3600e3, nextSchedule: 6 * 3600e3 };
 
   // Pages the redesign does not handle well fall back to stock myGCC: no `gccx` class means
   // every theme rule and every page script (GCCX.onLook) stays out of the way.
@@ -172,6 +172,31 @@
     }
     return first;
   }, f);
+  // Next term's schedule: the soonest term that has not started yet and whose name says
+  // "Semester" (so not May or summer sessions). Null when there is none, or when nothing is
+  // registered for it yet.
+  const loadNextSchedule = (f) => cached('nextSchedule', async () => {
+    const doc = await getDoc(SCHEDULE_URL);
+    const sel = [...doc.querySelectorAll('select')].find((s) => [...s.options].some((o) => /semester|term|summer|winter/i.test(o.textContent)));
+    if (!sel || !sel.name) return null;
+    const now = new Date();
+    const next = [...sel.options].map((o) => ({ o, t: termStart(o) }))
+      .filter((x) => x.t && x.t.start > now && /semester/i.test(x.o.textContent) && /fall|spring/i.test(x.o.textContent))
+      .sort((a, b) => a.t.start - b.t.start)[0];
+    if (!next) return null;
+    let s = null;
+    if (next.o.selected) s = X.parseSchedule(doc);
+    else {
+      const btn = doc.querySelector('.portlet input[type=submit][name$="btnSearch"]');
+      const extra = btn ? { [sel.name]: next.o.value, [btn.name]: btn.value, __EVENTTARGET: '', __EVENTARGUMENT: '' } : { [sel.name]: next.o.value, __EVENTTARGET: sel.name, __EVENTARGUMENT: '' };
+      const d = await postForm(doc, SCHEDULE_URL, extra);
+      s = d ? X.parseSchedule(d) : null;
+    }
+    // `asked` is the term asked for: fromCache drops a schedule whose own term differs (the
+    // page can fall back to another term when the asked-for one is empty).
+    const label = X.clean(next.o.textContent);
+    return s ? { ...s, asked: label } : { term: label, asked: label, courses: [] };
+  }, f);
   const loadDegree = (f) => cached('degree', async () => X.parseDegree(await getDoc(DEGREE_URL)), f);
 
   // GPA, credits earned and hours needed for the command-center hero bar.
@@ -189,7 +214,7 @@
     const grab = (re) => num((re.exec(text) || [])[1]);
     const gpa = grab(/Overall GPA:\s*([\d.]+)/i);
     const earned = grab(/Credits Earned:\s*([\d.]+)/i);
-    let needed = null, inProgress = null;
+    let needed = null, inProgress = null, totalCredits = null;
     const tbl = doc.querySelector('[id$="dgRequirementSummary"]');
     const rows = tbl ? [...tbl.querySelectorAll('tr')] : [];
     const total = rows.filter((r) => /^Total Credits/i.test(X.clean(r.cells[0]?.textContent))).pop();
@@ -198,11 +223,20 @@
       const H = hdr ? [...hdr.cells].map((c) => X.clean(c.textContent)) : [];
       const col = (re, dflt) => { const i = H.findIndex((h) => re.test(h)); return i >= 0 ? i : dflt; };
       needed = num(X.clean(total.cells[col(/hours needed/i, 3)]?.textContent));
+      // The row says the program total itself: "Total Credits = 128".
+      totalCredits = num((/=\s*([\d.]+)/.exec(X.clean(total.cells[0]?.textContent)) || [])[1]);
       inProgress = num(X.clean(total.cells[col(/in progress/i, 5)]?.textContent));
     }
+    // Class level, when the page labels it ("Classification: Junior", "Class Level: Junior").
+    // UNVERIFIED on live myGCC: Wrapped falls back to an estimate from credits without it.
+    const lvl = /Class(?:ification)?(?:\s+Level)?:\s*(Freshman|Sophomore|Junior|Senior)\b/i.exec(text);
+    const classLevel = lvl ? lvl[1][0].toUpperCase() + lvl[1].slice(1).toLowerCase() : null;
     if (gpa == null && earned == null && needed == null) return null;
-    return { gpa, earned, needed, inProgress };
+    return { gpa, earned, needed, inProgress, classLevel, totalCredits };
   }, f);
+  // GCC Wrapped (wrapped.js) uses the same loaders, so it gets the right term and a fresh
+  // GPA even when the dashboard has not run. Each returns the data or null; same cache.
+  X.loaders = { schedule: (force) => loadSchedule(force), nextSchedule: (force) => loadNextSchedule(force), standing: (force) => loadStanding(force) };
 
   // Registration is open when the Add/Drop portlet for a later term says "Add Period Open".
   const findOpenTerm = async () => {
@@ -377,7 +411,7 @@
       const pt = document.querySelector('#PageBar_pageTitle'); if (pt) { pt.hidden = true; pt.setAttribute('data-gccx-hidden', ''); }
     }
     el.querySelector('[data-refresh]')?.addEventListener('click', () => {
-      ['schedule', 'degree', 'standing', 'registration', 'chapel', 'balance', 'forums'].forEach((k) => chrome.storage.local.remove(k));
+      ['schedule', 'nextSchedule', 'degree', 'standing', 'registration', 'chapel', 'balance', 'forums'].forEach((k) => chrome.storage.local.remove(k));
       M.CARDS.forEach((k) => move(k, 'REFRESH'));
       initDashboard(true);
     });
@@ -458,17 +492,15 @@
 
   function dashboardHTML() {
     const now = new Date();
-    const user = X.parseUser(document);
-    const hour = now.getHours();
-    const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
     const dateStr = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     // registration open -> the one primary action; "could not check" is reported by the footer, not a card
     const r = state.registration;
     const actions = (r ? `<a class="ux-btn is-primary" href="${REG_URL}">Plan ${esc(r.term)}</a>` : '')
       + `<a class="ux-btn" href="${CASHNET_URL}" target="_blank" rel="noopener">CashNet</a>`;
+    const lead = heroLead(now);
     const hero = `<header class="ux-hero"><div class="ux-hero-text"><div class="ux-hero-eyebrow">${esc(dateStr)}</div>
-      <h2 class="ux-hero-title">${greet}${user && user.first ? ', ' + esc(user.first) : ''}</h2>
-      <p class="ux-hero-lead" data-gccx-state="${cards.schedule.state}">${heroLead(now)}</p></div><div class="ux-hero-actions">${actions}</div></header>`;
+      <h2 class="ux-hero-title">${lead.title}</h2>
+      ${lead.lead ? `<p class="ux-hero-lead" data-gccx-state="${cards.schedule.state}">${lead.lead}</p>` : ''}</div><div class="ux-hero-actions">${actions}</div></header>`;
 
     const today = todayCard(now), dining = diningCard(now);
     const dayHTML = [today.html, dining].filter(Boolean);
@@ -477,7 +509,14 @@
     const campusSection = sectionHTML('Around campus', `<div class="ux-grid${campus.length > 1 ? ' is-even' : ''}">${campus.join('')}</div>`);
     const degree = degreeSection();
     return `${hero}${statsHTML(now)}${daySection}${campusSection}${degree}
-      <p class="ux-note me-foot" data-gccx-state="${st(...M.CARDS)}"><span>${{ loading: 'Updating…', problem: 'Some info couldn\'t be refreshed', ok: 'Up to date' }[M.cardsFooter(M.CARDS.map((k) => cards[k].state))]}</span><button type="button" class="ux-link" data-refresh>Refresh</button></p>`;
+      ${footHTML()}`;
+  }
+
+  // Says nothing while everything is current; shows progress, or a way to retry after a failure.
+  function footHTML() {
+    const f = M.cardsFooter(M.CARDS.map((k) => cards[k].state));
+    const say = { loading: 'Updating…', problem: 'Some info couldn\'t be refreshed' }[f];
+    return say ? `<p class="ux-note me-foot" data-gccx-state="${st(...M.CARDS)}"><span>${say}</span>${f === 'problem' ? '<button type="button" class="ux-link" data-refresh>Refresh</button>' : ''}</p>` : '';
   }
 
   // Degree: what is still open (met ones are counted, not listed), plus the "Academic progress" disclosure.
@@ -534,27 +573,29 @@
     return a ? a.href : parts.length >= 2 ? null : null;
   }
 
-  // Which class is on, which is next, and what to say about it. One sentence, most urgent first.
+  // Which class is on, which is next, and what to say about it, most urgent first. The heading
+  // carries the answer; the lead gives the course, time and room.
   function heroLead(now) {
     const s = state.schedule, c = cards.schedule.state;
-    if (!s) return c === 'error' ? "Couldn't load your schedule from myGCC." : c === 'loading' ? 'Checking your schedule…' : 'No schedule found for this term.';
-    if (!s.courses.length) return 'No classes on your schedule yet.';
+    if (!s) return c === 'loading' ? { title: 'Today', lead: 'Checking your schedule…' }
+      : { title: 'Today', lead: c === 'error' ? "Couldn't load your schedule from myGCC." : 'No schedule found for this term.' };
+    if (!s.courses.length) return { title: 'No classes on your schedule yet', lead: '' };
     const mins = now.getHours() * 60 + now.getMinutes();
     const items = classesOn(now);
     const at = (m) => (m.room ? ` in ${esc(m.room)}` : '');
     const cur = items.find((x) => x.m.start <= mins && mins < x.m.end);
-    if (cur) return `<strong>${esc(cur.c.title)}</strong> is in session until ${esc(X.fmtTime(cur.m.end))}${at(cur.m)}.`;
+    if (cur) return { title: `In class until ${esc(X.fmtTime(cur.m.end))}`, lead: `<strong>${esc(cur.c.title)}</strong>${at(cur.m)}.` };
     const nxt = items.find((x) => x.m.start > mins);
-    if (nxt) return `Next: <strong>${esc(nxt.c.title)}</strong> at ${esc(X.fmtTime(nxt.m.start))}${at(nxt.m)}, in ${dur(nxt.m.start - mins)}.`;
+    if (nxt) return { title: `Next class in ${dur(nxt.m.start - mins)}`, lead: `<strong>${esc(nxt.c.title)}</strong> at ${esc(X.fmtTime(nxt.m.start))}${at(nxt.m)}.` };
     for (let i = 1; i <= 7; i++) {
       const d = new Date(now); d.setDate(d.getDate() + i);
       const l = classesOn(d);
       if (l.length) {
         const when = i === 1 ? 'tomorrow' : 'on ' + d.toLocaleDateString(undefined, { weekday: 'long' });
-        return `${items.length ? 'No more classes today.' : 'No classes today.'} <strong>${esc(l[0].c.title)}</strong> at ${esc(X.fmtTime(l[0].m.start))} ${when}${at(l[0].m)}.`;
+        return { title: items.length ? 'No more classes today' : 'No classes today', lead: `<strong>${esc(l[0].c.title)}</strong> at ${esc(X.fmtTime(l[0].m.start))} ${when}${at(l[0].m)}.` };
       }
     }
-    return 'No classes scheduled this week.';
+    return { title: 'No classes this week', lead: '' };
   }
 
   function todayCard(now) {
@@ -633,7 +674,8 @@
     const row = ({ b, f, rank }) => {
       const { day, min } = easternNow(now);
       const restricted = b.name === 'Pew Fine Arts Center' && day === 0 && min >= hm(13, 30) && min < hm(16, 30);
-      const badge = rank <= 1 ? '<span class="ux-badge is-ok">Open</span>' + (rank === 1 ? KEYCARD_TAG : '')
+      // Open is the normal state and gets no badge; only keycard-only, closed and unknown are marked.
+      const badge = rank === 0 ? '' : rank === 1 ? KEYCARD_TAG
         : f ? '<span class="ux-badge is-plain">Closed</span>' : '<span class="ux-badge is-plain">Hours vary</span>';
       const subs = [];
       if (rank === 1) {
@@ -647,7 +689,7 @@
         + (f ? '' : `<div class="ux-row-sub"><a class="ux-link" href="${esc(b.url)}" target="_blank" rel="noopener">Check hours</a></div>`)
         + (b.accessNote ? `<div class="ux-row-sub">${esc(b.accessNote)}</div>` : '');
       const res = b.reserve ? `<div class="ux-row-end"><a class="ux-link" href="${esc(b.reserve)}" target="_blank" rel="noopener" aria-label="Reserve a room in ${esc(b.name)}">Reserve a room</a></div>` : '';
-      return `<div class="ux-row"><div class="ux-row-lead">${badge}</div><div class="ux-row-main"><a class="ux-row-title" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.name)}</a>${sub}</div>${res}</div>`;
+      return `<div class="ux-row is-flat"><div class="ux-row-main"><a class="ux-row-title" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.name)}</a>${badge ? ` ${badge}` : ''}${sub}</div>${res}</div>`;
     };
     const all = BUILDINGS.map(info);
     const openCount = all.filter(x => x.rank <= 1).length; // keycard-only counts as open
@@ -662,7 +704,7 @@
     return kcard('Buildings', { aside: `<a class="ux-link" href="${FAC_URL}" target="_blank" rel="noopener">All hours</a>`, state: 'ready',
       body: `<div class="ux-list">${top.map(row).join('')}</div>
         <details class="ux-more"><summary>All campus facility hours (${BUILDINGS.length}) &middot; ${openCount} open now</summary><div><p class="ux-note">Open places are listed first in each group.</p>${more}</div></details>
-        <p class="ux-note">Normal in-session hours, published July 17, 2026. Breaks and athletic events may change access. Official hours require GCC sign-in.</p>` });
+        <p class="ux-note">Breaks and athletic events may change access.</p>` });
   }
 
   // ---- stats row: what changes during a day (next class, dining, chapel, library). Term-long numbers

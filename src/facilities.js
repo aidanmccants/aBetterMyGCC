@@ -186,7 +186,7 @@ window.GCCXFacilities = {
         null,
         null
       ],
-      "accessNote": "Sunday card entry: doors facing Breen (public facility-page restriction)."
+      "accessNote": "Sunday card entry: doors facing Breen."
     },
     {
       "name": "Pew Fine Arts Center",

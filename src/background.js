@@ -3,7 +3,7 @@
 // the AI service you chose for "Plan with AI".
 // Firefox runs this as an event page with no importScripts; its manifest (scripts/pack.js
 // --firefox) loads the same files first instead.
-if (typeof importScripts === 'function') importScripts('lib.js', 'ai.js', 'devreload.js', 'theme-engine/loader.js'); // lib.js: GCCX.handoff for devreload.js
+if (typeof importScripts === 'function') importScripts('lib.js', 'ai.js', 'devreload.js', 'theme-engine/loader.js', 'wrapped-stats.js'); // lib.js: GCCX.handoff for devreload.js
 const API = 'https://gcc.api.nutrislice.com/menu/api';
 
 // Meal windows (Eastern time), student-facing campus hours published 2026-07-17. Weekend MAP is closed.
@@ -117,6 +117,21 @@ const AI_NOT_READY = {
   'needs-model': 'Your AI key is saved, but no model is chosen yet. Open aBetterMyGCC Settings, AI, and choose Continue setup.',
 };
 
+// ----- Compare online (Wrapped) ----------------------------------------------------------
+const PENDING_LINK = 'wrappedPendingLink'; // storage.session: the record waiting for Firefox consent
+async function linkKey() {
+  const res = await fetch(chrome.runtime.getURL('link-key.json')).catch(() => null);
+  return res && res.ok ? ((await res.json().catch(() => ({}))).key || '') : '';
+}
+const signedLink = (rec, key) => globalThis.GCCXWrappedStats.compareLink(rec, chrome.runtime.getManifest().version, key);
+// True only in Firefox without the optional data collection granted. Chrome has no
+// data_collection permission and rejects the key, which counts as "nothing to ask".
+async function needsDataConsent() {
+  try {
+    return !(await chrome.permissions.contains({ data_collection: globalThis.GCCXWrappedStats.COMPARE_DATA }));
+  } catch (e) { return false; }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg && msg.type === 'open-options') {
     chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#ai') });
@@ -125,6 +140,46 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg && msg.type === 'log') {
     emitLog(msg.level, msg.source || 'content', msg.message, msg.data);
     return false;
+  }
+  // Share images (wrapped.js) embed the fonts the card uses. A content script cannot read
+  // the extension's own fonts.css (manifest-injected CSS is not in document.styleSheets),
+  // so this worker reads it and hands the text back. Fixed path, no input from the page.
+  // Compare online: signs the Wrapped record into a link. The key stays in this worker; it is
+  // link-key.json at the package root, added by scripts/pack.js and never committed. A build
+  // without it (a developer's unpacked copy) answers { error: 'unavailable' }.
+  // The record is held in storage.session and src/compare/consent.html opens, in every
+  // browser: it says what is sent, and in Firefox it also asks for the optional data
+  // collection permission (scripts/pack.js), which a content script cannot do. When the
+  // student agrees there, the page sends wrapped-link-pending.
+  if (msg && msg.type === 'wrapped-link') {
+    (async () => {
+      if (!(await linkKey())) return { error: 'unavailable' };
+      const rec = globalThis.GCCXWrappedStats.record(msg.record || {});
+      await chrome.storage.session.set({ [PENDING_LINK]: rec });
+      await chrome.tabs.create({ url: chrome.runtime.getURL('src/compare/consent.html') });
+      return { consent: true };
+    })().then(reply, (e) => reply({ error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === 'wrapped-link-pending') {
+    (async () => {
+      if (await needsDataConsent()) return { error: 'consent' };
+      const rec = (await chrome.storage.session.get(PENDING_LINK))[PENDING_LINK];
+      if (!rec) return { error: 'expired' };
+      const key = await linkKey();
+      if (!key) return { error: 'unavailable' };
+      await chrome.storage.session.remove(PENDING_LINK);
+      return { url: await signedLink(rec, key) };
+    })().then(reply, (e) => reply({ error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === 'wrapped-link-cancel') {
+    chrome.storage.session.remove(PENDING_LINK).then(() => reply(true), () => reply(false));
+    return true;
+  }
+  if (msg && msg.type === 'font-css') {
+    fetch(chrome.runtime.getURL('src/theme-engine/fonts.css')).then((r) => r.text()).then(reply, () => reply(''));
+    return true;
   }
   if (msg && msg.type === 'menu') {
     // only known halls reach the URL and cache key

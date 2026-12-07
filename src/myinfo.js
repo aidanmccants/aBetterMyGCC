@@ -1,6 +1,6 @@
 // aBetterMyGCC My Info, part 2: myGCC's own cards below the dashboard (content.js draws the dashboard).
-// Built with the page kit (src/ui.js): a "My records" section, one tiles card for the one-link cards
-// (residence, vehicle, directories) and "More from myGCC" for whatever is left. Portal cards are MOVED
+// Built with the page kit (src/ui.js): a "My records" section when there is more than one record card,
+// bare link tiles for the one-link cards (residence, vehicle, directories) and "More from myGCC" for whatever is left. Portal cards are MOVED
 // (never copied), so forms, frames and postbacks keep working; switching the extension off puts them back.
 (function () {
   'use strict';
@@ -29,6 +29,7 @@
     const all = $$('.portlet', grid).filter((p) => !p.parentElement.closest('.portlet'));
     if (!all.length) { c.warn('no portal cards found'); return; }
     const used = new Set();
+    const lead = []; // cards that open "More from myGCC"
     const portlets = (...nodes) => nodes.filter(Boolean).map((n) => { used.add(n); return n; });
 
     const page = ui.page('me-records', 'Your records');
@@ -48,15 +49,6 @@
         find(grid, { id: 'pg3_FinancialDocumentCenter', cls: 'pt_FinancialDocumentCenter', title: /financial document/i }),
         find(grid, { id: 'pg1_ResourcesPortlet', cls: 'pt_ResourcesPortlet', title: /^resources/i }));
       if (!chapel) c.warn('chapel attendance card not found');
-      if (!mine.length) return;
-      const sec = ui.section('My records');
-      // two columns, so a folded card (chapel) does not leave a hole beside a tall one
-      const colA = ui.col(), colB = ui.col();
-      const body = ui.el('div', 'ux-portlets', [colA, colB]);
-      sec.body.append(body);
-      page.append(sec.root);
-      mine.forEach((p) => c.move(p, p === chapel || /financial/i.test(p.className) ? colA : colB));
-      if (chapel) c.collapse(chapel); // the Chapel tile above already states the number
       // The college's contact app (custom.gcc.edu emergency-info) stays on "Please wait..." even with the
       // extension off, so fold it like Chapel; Resources sits under it in the same column and moves up.
       if (contact) {
@@ -69,6 +61,16 @@
         }
         c.collapse(contact);
       }
+      // One card is not a group: it leads "More from myGCC" instead of getting a section to itself.
+      if (mine.length < 2) { mine.forEach((p) => used.delete(p)); lead.push(...mine); if (chapel) c.collapse(chapel); return; }
+      const sec = ui.section('My records');
+      // two columns, so a folded card (chapel) does not leave a hole beside a tall one
+      const colA = ui.col(), colB = ui.col();
+      const body = ui.el('div', 'ux-portlets', [colA, colB]);
+      sec.body.append(body);
+      page.append(sec.root);
+      mine.forEach((p) => c.move(p, p === chapel || /financial/i.test(p.className) ? colA : colB));
+      if (chapel) c.collapse(chapel); // the Chapel tile above already states the number
       c.fitFrames(page);
     }, () => {});
 
@@ -97,9 +99,9 @@
       });
       if (!tiles.length) return;
       const sec = ui.section('Housing, vehicle and directories');
-      const card = ui.card('Your information');
-      card.body.append(ui.tiles(tiles));
-      sec.body.append(card.root);
+      const list = ui.tiles(tiles);
+      list.classList.add('is-bare');
+      sec.body.append(list);
       page.append(sec.root);
       hide.forEach((p) => { used.add(p); c.hide(p); });
     }, () => {});
@@ -107,9 +109,10 @@
     // 3. Everything else, sorted by what it holds
     c.safe('more from myGCC', () => {
       const welcome = (p) => /pi_Welcome|pi_Free_form_Content\b/.test(p.className) && /welcome|instagram/i.test(titleOf(p));
-      const left = all.filter((p) => !used.has(p) && !p.hidden && !welcome(p));
+      const left = [...lead, ...all.filter((p) => !lead.includes(p) && !used.has(p) && !p.hidden && !welcome(p))];
       const shown = [];
       left.forEach((p) => {
+        if (lead.includes(p)) { shown.push(p); return; } // already folded above
         const kind = ui.triage(p);
         if (kind === 'empty') { c.hide(p); return; }
         if (kind === 'decor') c.collapse(p);
@@ -122,6 +125,7 @@
       sec.body.append(body);
       page.append(sec.root);
       shown.forEach((p) => { c.move(p, body); c.repairImages(p); });
+      if (lead.length) c.fitFrames(page);
     }, () => {});
 
     // the stock grid is now empty (or holds only hidden cards): take it out of the flow

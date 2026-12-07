@@ -20,6 +20,12 @@
     "page": "options/options.html",
     "open_in_tab": true
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["manifest.json"],
+      "matches": ["https://gccwrapped.mccants.link/*"]
+    }
+  ],
   "background": {
     "service_worker": "src/background.js"
   },
@@ -65,7 +71,8 @@
         "src/academics.css",
         "src/myinfo.css",
         "src/advsearch.css",
-        "src/searchnote.css"
+        "src/searchnote.css",
+        "src/wrapped.css"
       ],
       "js": [
         "src/theme-engine/default-theme.js",
@@ -93,7 +100,10 @@
         "src/forums.js",
         "src/home-portlets.js",
         "src/home.js",
-        "src/feedback.js"
+        "src/feedback.js",
+        "src/campus-map.js",
+        "src/wrapped-stats.js",
+        "src/wrapped.js"
       ],
       "run_at": "document_start"
     },

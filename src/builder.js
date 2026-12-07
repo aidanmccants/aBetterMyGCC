@@ -264,8 +264,10 @@
     const search = byEnd('tabSearch_btnSearch', p);
     if (search && !search.parentNode.querySelector('.gccx-ai-btn')) search.insertAdjacentElement('afterend', make('is-inline'));
   }
+  let aiAsked = false; // Plan with AI pressed this page view
   async function openAI() {
     drawerOpen = true;
+    aiAsked = true;
     await renderDrawer(true);
     if (!on) return;
     const box = document.querySelector('#gccx-plan .x-ai');
@@ -652,7 +654,7 @@
           ${/full|closed/i.test(i.status || '') ? `<div class="x-conflict">Section is ${esc(i.status.toLowerCase())}</div>` : ''}
           ${job && job.results && job.results[i.code] && !job.results[i.code].ok ? `<div class="x-conflict">${esc(job.results[i.code].msg)}</div>` : ''}
         </li>`).join('')}</ul><p class="x-sub x-ref-help">Ref # is the registrar's 5-digit number for a section. You need it to register. Get course number opens the section on myGCC and saves it here.</p>`
-        : `<p class="x-empty">Search for courses below, then press Save to plan on the sections you want. They'll collect here so you can add them all at once.</p>`}
+        : ''}
       ${items.length ? `<p class="x-total">${planned} credits planned${reg ? `, ${regCredits} already registered` : ''}</p>
         <p class="x-export"><button type="button" class="x-link" data-copy>Copy plan as text</button><button type="button" class="x-link" data-csv>Download CSV</button>${items.some((i) => !i.ref) && !running ? '<button type="button" class="x-link" data-lookup-refs>Look up reference numbers</button>' : ''}</p>` : ''}
       ${jobHTML(job, items, termLabel)}
@@ -1228,6 +1230,8 @@ How myGCC labels courses:
   function aiHTML(termLabel) {
     const ready = aiInfo && aiInfo.ready;
     const run = aiRun || {};
+    // Without a key the section is only setup text: show it when Plan with AI was pressed, not in every drawer.
+    if (!ready && !aiAsked && !run.state) return '';
     const busy = aiBusy();
     const lastStep = (run.log || [])[(run.log || []).length - 1]; // only the latest step, with a pulse while working
     const log = busy ? X.pulseHTML(run.state === 'stopping' ? 'Stopping after this step…' : lastStep ? lastStep.text : 'Working…', esc) : '';

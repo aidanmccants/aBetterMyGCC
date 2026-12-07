@@ -76,6 +76,8 @@ html.gccx .ux-card.is-accent { border-color: color-mix(in srgb, var(--x-accent) 
 /* ---------- rows: any list of dated or labelled things (classes, events, posts, buildings) ---------- */
 html.gccx .ux-list { display: grid; }
 html.gccx .ux-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--x-s1) var(--x-s4); align-items: baseline; padding: var(--x-s3) 0; border-top: 1px solid var(--x-rule); }
+html.gccx .ux-row.is-flat { grid-template-columns: minmax(0, 1fr) auto; } /* no lead column */
+html.gccx .ux-row-main > .ux-badge { margin-left: var(--x-s1); vertical-align: 1px; }
 html.gccx .ux-list > .ux-row:first-child { border-top: 0; padding-top: 0; }
 html.gccx .ux-list > .ux-row:last-child { padding-bottom: 0; }
 html.gccx .ux-row-lead { min-width: 76px; color: var(--x-muted); font-size: var(--x-fs-small); font-variant-numeric: lining-nums tabular-nums; }
@@ -148,6 +150,11 @@ html.gccx :is(a, button).ux-tile {
 }
 html.gccx :is(a, button).ux-tile:hover { border-color: var(--x-accent); background: color-mix(in srgb, var(--x-accent) 5%, var(--x-surface)); }
 html.gccx :is(a, button).ux-tile:focus-visible { outline: 2px solid var(--x-accent) !important; outline-offset: 2px !important; }
+/* Bare tiles sit straight in a section: a rule above each link, no box (no card inside a card). */
+html.gccx .ux-tiles.is-bare { gap: 0 var(--x-s6); }
+html.gccx .ux-tiles.is-bare > :is(a, button).ux-tile { padding: var(--x-s3) 0; border: 0; border-top: 1px solid var(--x-rule); border-radius: 0; background: none; }
+html.gccx .ux-tiles.is-bare > :is(a, button).ux-tile:hover { background: none; }
+html.gccx .ux-tiles.is-bare > :is(a, button).ux-tile:hover .ux-tile-title { color: var(--x-accent); }
 html.gccx .ux-tile-title { font-weight: 600; font-size: var(--x-fs-body); }
 html.gccx .ux-tile-title::after { content: " \203A"; color: var(--x-accent); }
 html.gccx .ux-tile-desc { color: var(--x-muted); font-size: var(--x-fs-micro); line-height: 1.4; }

@@ -23,12 +23,16 @@ const ROOT = path.join(__dirname, '..');
 const INCLUDE = ['manifest.json', 'src', 'options', 'popup', 'logs', 'icons', 'themes', 'demo'];
 // Notes for developers inside those folders (e.g. demo/HANDOFF.md) stay out.
 const EXCLUDE = [/\.md$/i];
+const LINK_KEY = 'link-key.json';
 
 // The add-on's permanent ID on addons.mozilla.org. Never change it after the first
 // signed upload: Firefox treats a new ID as a different add-on.
 const GECKO_ID = 'dev@aidanmccants.com';
-// 140 is the ESR that first understands data_collection_permissions.
+// 140 is the ESR that first understands data_collection_permissions on desktop; Firefox for
+// Android first understands it in 142.
 const GECKO_MIN_VERSION = '140.0';
+const GECKO_ANDROID_MIN_VERSION = '142.0';
+const { COMPARE_DATA } = require('../src/wrapped-stats.js');
 
 function zipName(version, target) { return `abettermygcc-${version}${target === 'firefox' ? '-firefox' : ''}.zip`; }
 
@@ -55,10 +59,13 @@ function firefoxManifest(manifest, readFile) {
     gecko: {
       id: GECKO_ID,
       strict_min_version: GECKO_MIN_VERSION,
-      // Nothing is sent to the developer. AI requests go only to the provider the user
-      // picks, with the user's own key.
-      data_collection_permissions: { required: ['none'] },
+      // Nothing is required. AI requests go only to the provider the user picks, with the
+      // user's own key. Compare online sends the Wrapped record to the developer's site
+      // (gccwrapped.mccants.link), so its data types are optional: Firefox asks first
+      // (src/compare/consent.html).
+      data_collection_permissions: { required: ['none'], optional: COMPARE_DATA },
     },
+    gecko_android: { strict_min_version: GECKO_ANDROID_MIN_VERSION },
   };
   return m;
 }
@@ -71,6 +78,9 @@ function packFiles() {
   }
   const files = r.stdout.split('\0').filter(Boolean).filter((f) => !EXCLUDE.some((re) => re.test(f))).sort();
   if (!files.includes('manifest.json')) throw new Error('manifest.json is not tracked by git');
+  // The Compare online signing key: never committed (.gitignore), added to the zip when present.
+  if (fs.existsSync(path.join(ROOT, LINK_KEY))) files.push(LINK_KEY);
+  else console.warn(`pack: ${LINK_KEY} not found, so Compare online will say "Not available in this build". See docs/WRAPPED_RECORD.md.`);
   const gone = files.filter((f) => !fs.existsSync(path.join(ROOT, f)));
   if (gone.length) throw new Error(`tracked files missing from the working tree: ${gone.join(', ')}`);
   return files;

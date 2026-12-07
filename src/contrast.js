@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const root = document.documentElement;
-  const SKIP = 'img, svg, video, canvas, iframe, picture, object, embed, [id^="gccx-"], [class*="gccx-"], [class^="ux-"], [class*=" ux-"], #gccx-dash *, #gccx-plan *, #gccx-palette *';
+  const SKIP = 'img, svg, video, canvas, iframe, picture, object, embed, [id^="gccx-"], [class*="gccx-"], [class^="ux-"], [class*=" ux-"], #gccx-dash *, #gccx-plan *, #gccx-palette *, #gccx-wrapped, #gccx-wrapped *';
   const touched = new Map(); // element -> { prop: [oldValue, oldPriority] }
   const done = new WeakSet();
 

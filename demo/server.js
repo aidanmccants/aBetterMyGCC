@@ -259,7 +259,7 @@
     if (m && REQS[+m[1]] && REQS[+m[1]].rows) return degreeDetail(url, REQS[+m[1]]);
     const overview = `<table class="groupedGrid"><thead><tr><th>Name</th><th>Status</th></tr></thead><tbody>
       ${REQS.map((q) => `<tr><td>${h(q.name)}</td><td>${q.met ? 'Met' : 'Not Met'}</td></tr>`).join('')}</tbody></table>`;
-    const summary = `<p>Overall GPA: 3.47 &nbsp; Credits Earned: ${TOTAL.earned}.00 &nbsp; Major: Computer Science (B.S.) &nbsp; Minor: Mathematics</p>
+    const summary = `<p>Overall GPA: 3.47 &nbsp; Credits Earned: ${TOTAL.earned}.00 &nbsp; Classification: Junior &nbsp; Major: Computer Science (B.S.) &nbsp; Minor: Mathematics</p>
       <table id="pg0_V_dgRequirementSummary" class="groupedGrid">
       <tr><th>Requirement</th><th>Hours Needed</th><th>Hours Earned</th><th>In Progress</th><th>Status</th></tr>
       ${REQS.map((q, i) => `<tr><td>${q.met ? h(q.name) : `<a id="pg0_V_dgRequirementSummary_ctl${i}_lnkRequirement" href="javascript:__doPostBack('pg0$V$dgRequirementSummary$ctl${i}$lnkRequirement','')">${h(q.name)}</a>`}</td>
