@@ -521,5 +521,5 @@ test('record fields match the consent page', () => {
   assert.deepEqual(Object.keys(full).sort(), ['account', 'chapel', 'classLevel', 'classes', 'courses', 'credits', 'home', 'next', 'semester', 'student', 'term', 'version']);
   assert.deepEqual(Object.keys(full.student).sort(), ['classYear', 'first', 'last', 'lastInitial']);
   const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src/compare/consent.html'), 'utf8');
-  for (const words of ['first and last name', 'class year', 'credits', 'chapel', 'rooms, meeting times and instructors', 'Next term', 'residence hall', 'random ID']) assert.ok(page.includes(words), words);
+  for (const words of ['first and last name', 'class year', 'credits', 'chapel', 'rooms, meeting times and instructors', 'Next term', 'residence hall', 'random ID', 'class days and times', 'does not keep your rooms or instructor list']) assert.ok(page.includes(words), words);
 });

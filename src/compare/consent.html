@@ -13,7 +13,7 @@
        last card, in every browser. Firefox also asks here for the optional data collection. -->
   <main class="card" data-gccx-state="ask">
     <h1>Compare online</h1>
-    <p>This opens gccwrapped.mccants.link, an independent student site, with a link that holds your Wrapped:</p>
+    <p>This opens gccwrapped.mccants.link, an independent student site, with a link that holds:</p>
     <!-- Keep in step with record() in src/wrapped-stats.js: everything the link carries. -->
     <ul>
       <li>Your first and last name (no middle name)</li>
@@ -23,7 +23,16 @@
       <li>The residence hall and year you picked in Wrapped, if you picked them</li>
       <li>A random ID for this browser, so the site knows you next time</li>
     </ul>
-    <p>If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
+    <!-- Keep in step with what the site keeps: CONSENT in the site's src/consent.mjs (version 4). -->
+    <p>If you agree there, the site keeps:</p>
+    <ul>
+      <li>Your name and this browser’s ID</li>
+      <li>Your course sections and class days and times, this term and next</li>
+      <li>Next term’s course titles and credits</li>
+      <li>Your Wrapped numbers, including your main building and most-seen professor</li>
+    </ul>
+    <p>It does not keep your rooms or instructor list. The site shows all of this again before anything is uploaded.</p>
+    <p>Your link holds your full schedule: do not post it.</p>
     <p class="fine" id="firefox-note" hidden>Firefox asks you to allow this once. You can turn it off later in Add-ons and themes, aBetterMyGCC, Permissions.</p>
     <div class="row">
       <button type="button" id="allow" class="primary">Allow and open</button>

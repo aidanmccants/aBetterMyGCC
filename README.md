@@ -1,6 +1,6 @@
 # aBetterMyGCC
 
-**[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/lnaeejdgpffaicnohajhhkpfkbfekkja)**
+**[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/lnaeejdgpffaicnohajhhkpfkbfekkja)** · **[Install for Firefox](https://addons.mozilla.org/en-US/firefox/addon/a-better-mygcc/)**
 
 An unofficial Chrome extension that gives Grove City College's myGCC portal a cleaner look and puts the things students check most in one place. It is not affiliated with or endorsed by Grove City College.
 
