@@ -173,6 +173,18 @@ jobs:
             exit 1
           fi
 
+      # ---- Compare online key (docs/WRAPPED_RECORD.md) ----
+      # pack.js adds link-key.json to both zips; without it Compare online says "Not available in this build".
+      - name: Write link-key.json from the LINK_KEY secret
+        env:
+          LINK_KEY: ${{ secrets.LINK_KEY }}
+        run: |
+          if [ -z "$LINK_KEY" ]; then
+            echo "::warning::LINK_KEY is not set: Compare online will say \"Not available in this build\". Add it under Settings > Secrets and variables > Actions (the site's Worker secret of the same name)."
+            exit 0
+          fi
+          node -e "require('fs').writeFileSync('link-key.json', JSON.stringify({ key: process.env.LINK_KEY }))"
+
       # ---- Chrome ----
       - name: Build Chrome zip
         if: env.CHROME == 'true'
