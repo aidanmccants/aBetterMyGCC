@@ -90,6 +90,16 @@ To release from GitHub without a local checkout: Actions > Release > Run workflo
 
 It runs the tests and checks, bumps the version, commits `Release vX.Y.Z`, tags and pushes both, then builds and publishes the release. Tick **Dry run** to see the plan without changing anything. A tag pushed by hand always releases both browsers. Branches are named `release-X.Y`, never `vX.Y.Z`, so they can't clash with tags.
 
+### Theme and Wrapped dates
+
+Holiday themes (`holiday.start` / `end` in `themes/<id>/theme.json`) and the Wrapped windows (`AVAILABILITY` in `src/wrapped.js`) turn on and off by date every year. To change one from GitHub: Actions > Change dates > Run workflow, on `master`:
+
+- **What to change**: a holiday theme, `wrapped-fall` or `wrapped-spring`. `show dates` lists them all and changes nothing.
+- **Start** and **End**: `MM-DD`, both days included. An end before the start runs across New Year (`12-01` to `01-09`).
+- **Release afterwards**: `patch` starts the Release workflow (both browsers) once the change is pushed.
+
+It checks the dates, runs the tests and checks, then commits `Dates: <what> <start> to <end>`. The dates are built into the extension, so students only get them in a release. Locally: `node scripts/dates.js` lists them; `node scripts/dates.js <what> <start> <end>` changes one. A new holiday theme also goes in the workflow's **What to change** list (a test checks they match).
+
 ### Firefox
 
 The Release workflow builds the Firefox version alongside the Chrome one (unless you pick `chrome` only). It builds the Firefox zip, lints it with Mozilla's `web-ext lint`, and attaches it to the GitHub release. CI builds and lints it on every pull request too.

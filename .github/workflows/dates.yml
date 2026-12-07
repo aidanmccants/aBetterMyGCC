@@ -1,0 +1,110 @@
+name: Change dates
+
+# Actions tab > Change dates > Run workflow: pick the branch (master), then
+#   What:     a holiday theme or a Wrapped window ("show dates" changes nothing)
+#   Start:    MM-DD, first day on
+#   End:      MM-DD, last day on (before the start = runs across New Year)
+#   Release:  no, or patch to start the Release workflow afterwards (both browsers)
+# The run checks the dates, runs the tests and checks, commits "Dates: ..." and pushes.
+# Students only get new dates in a release: the dates are built into the extension.
+# The run's summary lists every date before and after. Script: scripts/dates.js.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'What to change'
+        type: choice
+        options: [show dates, christmas-pixels, autumn-pixels, wrapped-fall, wrapped-spring]
+        required: true
+        default: show dates
+      start:
+        description: 'Start, MM-DD (both days included)'
+        type: string
+        required: false
+      end:
+        description: 'End, MM-DD (earlier than start = across New Year)'
+        type: string
+        required: false
+      release:
+        description: 'Release afterwards'
+        type: choice
+        options: ['no', patch]
+        required: true
+        default: 'no'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dates
+  cancel-in-progress: false
+
+jobs:
+  dates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Only from a branch
+        if: github.ref_type != 'branch'
+        run: |
+          echo "::error::Run this workflow from a branch, not a tag."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Dates before
+        run: |
+          { echo '### Before'; echo '```'; node scripts/dates.js; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          node scripts/dates.js
+
+      - name: Change
+        id: change
+        if: inputs.target != 'show dates'
+        env:
+          TARGET: ${{ inputs.target }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: |
+          START="$(echo "$START" | tr -d '[:space:]')"
+          END="$(echo "$END" | tr -d '[:space:]')"
+          node scripts/dates.js "$TARGET" "$START" "$END"
+          if git diff --quiet; then
+            echo "::notice::$TARGET already runs $START to $END. Nothing to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "message=Dates: $TARGET $START to $END" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tests
+        if: steps.change.outputs.changed == 'true'
+        run: npm test
+      - name: Repository checks
+        if: steps.change.outputs.changed == 'true'
+        run: npm run check
+
+      - name: Commit and push
+        if: steps.change.outputs.changed == 'true'
+        env:
+          MESSAGE: ${{ steps.change.outputs.message }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "$MESSAGE"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          { echo '### After'; echo '```'; node scripts/dates.js; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start the Release workflow
+        if: inputs.release != 'no' && steps.change.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.release }}
+        run: |
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f browsers=both -f bump="$BUMP" -f dry_run=false
+          echo "Release ($BUMP, both browsers) started: see the Release workflow in the Actions tab." >> "$GITHUB_STEP_SUMMARY"
