@@ -509,3 +509,17 @@ test('compareLink: signed, decodes back to the record', async () => {
   await assert.rejects(W.compareLink(W.record(base), '1.2.3', 'test-key'), /account/);
   await assert.rejects(W.compareLink(rec, '1.2.3', ''), /key/);
 });
+
+// The consent page (src/compare/consent.html) lists everything the Compare online link carries.
+// A new field in the record fails here: add it to that page's list, then to this test.
+test('record fields match the consent page', () => {
+  const full = W.record({
+    student: { first: 'Jordan', last: 'Van Dyke', lastInitial: 'V', classYear: 2028 }, account: 'Qm9vbXNoYWthbGFrYWxh0w',
+    term, classes: [], courses: [], classLevel: 'Sophomore', chapel: { attended: 1, required: 16 }, credits: { earned: 1 },
+    home: 'HI', semester: 3, next: { label: "SPRING '27", courses: [{ code: 'ECON 301 A' }] },
+  }, { today: '2026-09-11' });
+  assert.deepEqual(Object.keys(full).sort(), ['account', 'chapel', 'classLevel', 'classes', 'courses', 'credits', 'home', 'next', 'semester', 'student', 'term', 'version']);
+  assert.deepEqual(Object.keys(full.student).sort(), ['classYear', 'first', 'last', 'lastInitial']);
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src/compare/consent.html'), 'utf8');
+  for (const words of ['first and last name', 'class year', 'credits', 'chapel', 'rooms, meeting times and instructors', 'Next term', 'residence hall', 'random ID']) assert.ok(page.includes(words), words);
+});
