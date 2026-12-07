@@ -147,7 +147,7 @@ Not handoffs, left as they are:
 
 ## Data cleared at sign-out
 
-When `signedout.js` sees myGCC's signed-out page it removes `schedule`, `degree`, `standing`, `balance`, `chapel`, `registration`, `nav`, `pageIndex`, `job`, `degreeMap`, `registered`, `homeFeed` and `forums`, and logs the list. It keeps `settings`, `ai`, `onboarding`, `whatsnewSeen`, `menu:*`, and `plans`, `planTerm`, `termOptions`.
+When `signedout.js` sees myGCC's signed-out page it removes `schedule`, `degree`, `standing`, `balance`, `chapel`, `registration`, `nav`, `navDraft`, `pageIndex`, `pageIndexDraft`, `job`, `degreeMap`, `registered`, `homeFeed` and `forums`, and logs the list. It keeps `settings`, `ai`, `onboarding`, `whatsnewSeen`, `menu:*`, and `plans`, `planTerm`, `termOptions`.
 
 ## Known limitations
 

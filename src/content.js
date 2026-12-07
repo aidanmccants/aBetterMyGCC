@@ -7,7 +7,8 @@
   const root = document.documentElement;
 
   const DEFAULTS = { enabled: true, theme: 'auto', designTheme: 'gcc', holidayThemes: true, dashboard: true, hidePromos: true, hideGpa: true, hall: 'hicks-cafe' };
-  const TTL = { schedule: 6 * 3600e3, degree: 24 * 3600e3, chapel: 3 * 3600e3, balance: 6 * 3600e3, nav: 24 * 3600e3, pageIndex: 24 * 3600e3, standing: 24 * 3600e3, registration: 6 * 3600e3, nextSchedule: 6 * 3600e3 };
+  const TTL = { schedule: 6 * 3600e3, degree: 24 * 3600e3, chapel: 3 * 3600e3, balance: 6 * 3600e3, nav: 7 * 24 * 3600e3, pageIndex: 7 * 24 * 3600e3, // the search index: menus and page text rarely change
+    standing: 24 * 3600e3, registration: 6 * 3600e3, nextSchedule: 6 * 3600e3 };
 
   // Pages the redesign does not handle well fall back to stock myGCC: no `gccx` class means
   // every theme rule and every page script (GCCX.onLook) stays out of the way.
@@ -797,13 +798,26 @@
 
   // ---------------- search palette (Ctrl/Cmd+K or /) ----------------
   let navIndex = null;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Set the moment you click to another page, so background reading stops and your page goes first.
+  let leaving = false;
+  addEventListener('beforeunload', () => { leaving = true; });
+  addEventListener('pagehide', () => { leaving = true; });
+  addEventListener('pageshow', () => { leaving = false; }); // back button can restore this page
+  addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('a[href]')) leaving = true; }, true); // a link press comes just before the click
   async function buildIndex() {
     if (navIndex) return navIndex;
     const base = X.parseNav(document, location.href);
     const extra = await cached('nav', async () => {
       const tabs = [...document.querySelectorAll('#main-nav > li > a')].map((a) => ({ href: a.href, label: a.textContent.trim() }));
-      const all = [];
-      await Promise.all(tabs.map(async (t) => {
+      // Tabs read so far are kept under 'navDraft', so the next page carries on from there.
+      const user = currentUserKey();
+      const draft = await store.get('navDraft');
+      const resume = draft && draft.user === user && Date.now() - draft.ts < TTL.nav && draft.total === tabs.length;
+      const all = resume ? draft.all : [];
+      for (let i = resume ? draft.next : 0; i < tabs.length; i++) { // one tab at a time, not all 11 at once
+        if (leaving) throw new Error('left the page; progress saved'); // don't save a half list of tabs as the index
+        const t = tabs[i];
         try {
           const d = await getDoc(t.href);
           d.querySelectorAll('#this-context-pages a, #contextPages a').forEach((a) => {
@@ -812,8 +826,11 @@
             const href = raw && label && !raw.startsWith('#') ? X.safeUrl(raw, 'nav', location.origin) : null; // http(s) only
             if (href) all.push({ label, href, group: t.label });
           });
-        } catch (e) { /* skip tab */ }
-      }));
+        } catch (e) { if (leaving) throw e; /* skip tab */ }
+        await store.set('navDraft', { ts: resume ? draft.ts : Date.now(), user, total: tabs.length, next: i + 1, all });
+        await pause(250);
+      }
+      await store.set('navDraft', null);
       return all;
     });
     const seen = new Set();
@@ -839,6 +856,8 @@
     c.querySelectorAll('script, style, noscript, template, select').forEach((n) => n.remove());
     return (c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, max);
   }
+  // Saved progress lives under 'pageIndexDraft' so clicking to another page resumes instead of starting over.
+  // Pages are read one at a time, and reading stops as soon as you click a link, so your page never waits in line.
   async function crawlPages(nav) {
     const seen = new Set();
     const list = [];
@@ -850,24 +869,30 @@
       list.push({ title: l.label, href: k, group: l.group || '' });
       if (list.length >= PAGE_MAX) break;
     }
-    idxState.running = true; idxState.done = 0; idxState.total = list.length;
+    const user = currentUserKey();
+    const draft = await store.get('pageIndexDraft');
+    const resume = draft && draft.user === user && Date.now() - draft.ts < TTL.pageIndex && draft.total === list.length;
+    let next = resume ? draft.next : 0;
+    const out = resume ? draft.out : [];
+    let bytes = resume ? draft.bytes : 0;
+    idxState.running = true; idxState.done = next; idxState.total = list.length;
     refreshPalette();
-    const out = [];
-    let bytes = 0, next = 0;
-    const worker = async () => {
-      while (next < list.length) {
-        const it = list[next++];
-        try {
-          if (bytes < PAGE_BYTES) {
-            const text = pageText(await getDoc(it.href), PAGE_TEXT);
-            if (text) { out.push({ ...it, text }); bytes += text.length + it.title.length + it.href.length; }
-          }
-        } catch (e) { /* skip page */ }
-        idxState.done++;
-        refreshPalette();
-      }
-    };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    while (next < list.length) {
+      if (leaving) throw new Error('left the page; progress saved'); // nothing new starts once you click away
+      const it = list[next];
+      try {
+        if (bytes < PAGE_BYTES) {
+          const text = pageText(await getDoc(it.href), PAGE_TEXT);
+          if (text) { out.push({ ...it, text }); bytes += text.length + it.title.length + it.href.length; }
+        }
+      } catch (e) { if (leaving) throw e; /* skip page */ }
+      next++;
+      idxState.done = next;
+      await store.set('pageIndexDraft', { ts: resume ? draft.ts : Date.now(), user, total: list.length, next, out, bytes });
+      refreshPalette();
+      await pause(250); // a short breather so myGCC is free if you click
+    }
+    await store.set('pageIndexDraft', null);
     return out.length ? out : null;
   }
   function ensurePageIndex() {
@@ -1285,11 +1310,14 @@ Known resources (official; you may link these without searching, but read_page c
     initDashboard(false);
     scheduleIndex();
   }
-  // Build the search index quietly after install / when the cache has expired (no-op when cached)
+  // Build the search index quietly after install / when the cache has expired (no-op when cached).
+  // Only once the student has stayed on a page for a while: myGCC handles one request per student
+  // at a time, so a read still running when they click makes their next page wait for it.
+  const INDEX_AFTER = 15000;
   function scheduleIndex() {
     if (!document.body.classList.contains('logged-in')) return;
-    const go = () => { if (settings.enabled) ensurePageIndex().catch((e) => X.log('error', 'content', 'Page index failed: ' + (e.message || e))); };
-    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 15000 }) : go()), 4000);
+    const go = () => { if (settings.enabled && !leaving) ensurePageIndex().catch((e) => X.log('error', 'content', 'Page index failed: ' + (e.message || e))); };
+    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 15000 }) : go()), INDEX_AFTER);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

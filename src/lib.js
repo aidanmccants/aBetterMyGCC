@@ -452,10 +452,13 @@
   // ---------- campus building hours (src/facilities.js) ----------
   // Hours are minutes after midnight, Eastern time, one entry per weekday (Sunday first): null, [open, close]
   // or a list of those. A close past 1440 runs into the next morning.
+  // One formatter for every call: building one costs far more than using it, and the
+  // Buildings card asks for the time once per building on every redraw.
+  let easternFmt = null;
   function easternNow(d) {
     const p = {};
-    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
-      .formatToParts(d).forEach((x) => { p[x.type] = x.value; });
+    easternFmt = easternFmt || new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+    easternFmt.formatToParts(d).forEach((x) => { p[x.type] = x.value; });
     return { day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), min: (+p.hour % 24) * 60 + +p.minute };
   }
   function fmtMin(m) {
