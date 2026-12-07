@@ -9,13 +9,19 @@
   <link rel="stylesheet" href="consent.css">
 </head>
 <body>
-  <!-- Firefox only: asks for the optional data collection Compare online needs. Opened by the
-       background worker (wrapped-link) when the permission is not granted yet. -->
+  <!-- Opened by the background worker (wrapped-link) when Compare online is clicked on Wrapped's
+       last card, in every browser. Firefox also asks here for the optional data collection. -->
   <main class="card" data-gccx-state="ask">
     <h1>Compare online</h1>
-    <p>This opens gccwrapped.mccants.link, an independent student site, with a link that holds your Wrapped: your first name and last initial, your courses, rooms, meeting times and instructors, chapel and credits.</p>
+    <p>This opens gccwrapped.mccants.link, an independent student site, with a link that holds your Wrapped:</p>
+    <ul>
+      <li>Your first name and last initial</li>
+      <li>Your courses, rooms, meeting times and instructors</li>
+      <li>Your chapel and credits</li>
+      <li>Next term’s courses, when myGCC lists them</li>
+    </ul>
     <p>If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
-    <p class="fine">Firefox asks you to allow this once. You can turn it off later in Add-ons and themes, aBetterMyGCC, Permissions.</p>
+    <p class="fine" id="firefox-note" hidden>Firefox asks you to allow this once. You can turn it off later in Add-ons and themes, aBetterMyGCC, Permissions.</p>
     <div class="row">
       <button type="button" id="allow" class="primary">Allow and open</button>
       <button type="button" id="cancel">Cancel</button>

@@ -147,20 +147,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   // Compare online: signs the Wrapped record into a link. The key stays in this worker; it is
   // link-key.json at the package root, added by scripts/pack.js and never committed. A build
   // without it (a developer's unpacked copy) answers { error: 'unavailable' }.
-  // Firefox also needs the optional data collection permission (scripts/pack.js). A content
-  // script cannot ask for it, so without it the record is held in storage.session and
-  // src/compare/consent.html opens; that page asks, then sends wrapped-link-pending.
+  // The record is held in storage.session and src/compare/consent.html opens, in every
+  // browser: it says what is sent, and in Firefox it also asks for the optional data
+  // collection permission (scripts/pack.js), which a content script cannot do. When the
+  // student agrees there, the page sends wrapped-link-pending.
   if (msg && msg.type === 'wrapped-link') {
     (async () => {
-      const key = await linkKey();
-      if (!key) return { error: 'unavailable' };
+      if (!(await linkKey())) return { error: 'unavailable' };
       const rec = globalThis.GCCXWrappedStats.record(msg.record || {});
-      if (await needsDataConsent()) {
-        await chrome.storage.session.set({ [PENDING_LINK]: rec });
-        await chrome.tabs.create({ url: chrome.runtime.getURL('src/compare/consent.html') });
-        return { consent: true };
-      }
-      return { url: await signedLink(rec, key) };
+      await chrome.storage.session.set({ [PENDING_LINK]: rec });
+      await chrome.tabs.create({ url: chrome.runtime.getURL('src/compare/consent.html') });
+      return { consent: true };
     })().then(reply, (e) => reply({ error: String((e && e.message) || e) }));
     return true;
   }

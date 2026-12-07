@@ -401,11 +401,18 @@
       </div>`;
     } },
 
-    // The last card: one line and the way to the site. Not a share image (plain: no Share).
-    { theme: 'beat', name: 'compare', plain: true, render: () => `<div class="gw-beat gw-end">
-        ${R(esc('See how your semester compares.'), 1, 'gw-beat__line')}
-        ${block(`<button class="gw-compare" data-act="compare-online" type="button" aria-describedby="gw-compare-note">Share &amp; compare your stats online</button>
-        <p class="gw-end__note" id="gw-compare-note">Opens gccwrapped.mccants.link, an independent student site. If you agree there, your numbers, course sections and next term’s courses are uploaded. Your link holds your full schedule: do not post it.</p>`, 3)}
+    // The last card: what the site offers and the way there. The button opens the extension's
+    // consent page (src/compare/consent.html), which says what is sent. Not a share image
+    // (plain: no Share).
+    { theme: 'beat', name: 'compare', plain: true, render: (vm) => `<div class="gw-beat gw-end">
+        ${R(esc('Compare your semester.'), 1, 'gw-beat__line')}
+        ${block(`<ul class="gw-end__list">
+          <li>Chapel leaderboard</li>
+          <li>Friends</li>
+          <li>${esc(vm.nextTitle)} schedules, side by side</li>
+          <li>And more</li>
+        </ul>`, 2)}
+        ${block('<button class="gw-compare" data-act="compare-online" type="button">Share &amp; compare your stats online</button>', 3)}
       </div>` },
   ];
 
@@ -442,6 +449,16 @@
     SLIDES.splice(at, 0, { ...b, theme: 'beat', beat: true, when: (vm) => (!card.when || card.when(vm)) && (!b.when || b.when(vm)) });
   });
 
+  // The term after this one: the record's next term when the schedule page had it, else the
+  // one after the current label (FALL '26 -> Spring '27). "Next term" when neither is known.
+  function nextTitle(raw, label) {
+    const nice = (l) => l.toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+    if (raw && raw.next && /^(FALL|SPRING) '\d\d$/.test(raw.next.label || '')) return nice(raw.next.label);
+    const m = /^(FALL|SPRING) '(\d\d)$/.exec(label || '');
+    if (!m) return 'Next term';
+    const yy = Number(m[2]) + (m[1] === 'FALL' ? 1 : 0);
+    return nice(`${m[1] === 'FALL' ? 'SPRING' : 'FALL'} '${String(yy % 100).padStart(2, '0')}`);
+  }
   function viewModel(raw, opts = {}) {
     const s = window.GCCXWrappedStats.compute(raw);
     const m = /'(\d\d)/.exec(s.term.label);
@@ -450,6 +467,7 @@
     return {
       s,
       termTitle: s.term.label.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()), // FALL '26 -> Fall '26, THIS TERM -> This term
+      nextTitle: nextTitle(raw, s.term.label), // Spring '27, for the last card
       fileId: `${season}-${year}`.toLowerCase(),
       buildingGuess: s.guess.building,
       walkLine: s.marathon.home ? `Includes walks to and from ${s.marathon.homeName}.`
@@ -1305,22 +1323,14 @@
   async function compareOnline(btn) {
     const text = btn.textContent;
     btn.disabled = true; btn.textContent = 'Preparing…';
-    const tab = window.open('about:blank', '_blank'); // opened now, while the click still counts
     try {
+      // The worker holds the record and opens the consent page in a new tab; nothing leaves the
+      // browser until the student agrees there.
       const res = await new Promise((r) => chrome.runtime.sendMessage({ type: 'wrapped-link', record: state.record }, (x) => r(chrome.runtime.lastError ? { error: chrome.runtime.lastError.message } : x)));
-      if (res && res.consent) { // Firefox: its consent page opened in a tab of its own
-        if (tab) tab.close();
-        btn.textContent = 'Opened';
-        log('compare online', { ok: true, consent: true });
-        setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; } }, 1600);
-        return;
-      }
-      if (!res || !res.url) throw new Error(res && res.error === 'unavailable' ? 'Not available in this build' : 'Could not make the link');
-      if (tab) { tab.opener = null; tab.location.href = res.url; } else window.open(res.url, '_blank', 'noopener');
+      if (!res || !res.consent) throw new Error(res && res.error === 'unavailable' ? 'Not available in this build' : 'Could not open');
       btn.textContent = 'Opened';
       log('compare online', { ok: true });
     } catch (err) {
-      if (tab) tab.close();
       btn.textContent = err.message;
       log('compare online failed', { message: err && err.message });
     }
