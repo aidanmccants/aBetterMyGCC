@@ -492,17 +492,15 @@
 
   function dashboardHTML() {
     const now = new Date();
-    const user = X.parseUser(document);
-    const hour = now.getHours();
-    const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
     const dateStr = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     // registration open -> the one primary action; "could not check" is reported by the footer, not a card
     const r = state.registration;
     const actions = (r ? `<a class="ux-btn is-primary" href="${REG_URL}">Plan ${esc(r.term)}</a>` : '')
       + `<a class="ux-btn" href="${CASHNET_URL}" target="_blank" rel="noopener">CashNet</a>`;
+    const lead = heroLead(now);
     const hero = `<header class="ux-hero"><div class="ux-hero-text"><div class="ux-hero-eyebrow">${esc(dateStr)}</div>
-      <h2 class="ux-hero-title">${greet}${user && user.first ? ', ' + esc(user.first) : ''}</h2>
-      <p class="ux-hero-lead" data-gccx-state="${cards.schedule.state}">${heroLead(now)}</p></div><div class="ux-hero-actions">${actions}</div></header>`;
+      <h2 class="ux-hero-title">${lead.title}</h2>
+      ${lead.lead ? `<p class="ux-hero-lead" data-gccx-state="${cards.schedule.state}">${lead.lead}</p>` : ''}</div><div class="ux-hero-actions">${actions}</div></header>`;
 
     const today = todayCard(now), dining = diningCard(now);
     const dayHTML = [today.html, dining].filter(Boolean);
@@ -511,7 +509,14 @@
     const campusSection = sectionHTML('Around campus', `<div class="ux-grid${campus.length > 1 ? ' is-even' : ''}">${campus.join('')}</div>`);
     const degree = degreeSection();
     return `${hero}${statsHTML(now)}${daySection}${campusSection}${degree}
-      <p class="ux-note me-foot" data-gccx-state="${st(...M.CARDS)}"><span>${{ loading: 'Updating…', problem: 'Some info couldn\'t be refreshed', ok: 'Up to date' }[M.cardsFooter(M.CARDS.map((k) => cards[k].state))]}</span><button type="button" class="ux-link" data-refresh>Refresh</button></p>`;
+      ${footHTML()}`;
+  }
+
+  // Says nothing while everything is current; shows progress, or a way to retry after a failure.
+  function footHTML() {
+    const f = M.cardsFooter(M.CARDS.map((k) => cards[k].state));
+    const say = { loading: 'Updating…', problem: 'Some info couldn\'t be refreshed' }[f];
+    return say ? `<p class="ux-note me-foot" data-gccx-state="${st(...M.CARDS)}"><span>${say}</span>${f === 'problem' ? '<button type="button" class="ux-link" data-refresh>Refresh</button>' : ''}</p>` : '';
   }
 
   // Degree: what is still open (met ones are counted, not listed), plus the "Academic progress" disclosure.
@@ -568,27 +573,29 @@
     return a ? a.href : parts.length >= 2 ? null : null;
   }
 
-  // Which class is on, which is next, and what to say about it. One sentence, most urgent first.
+  // Which class is on, which is next, and what to say about it, most urgent first. The heading
+  // carries the answer; the lead gives the course, time and room.
   function heroLead(now) {
     const s = state.schedule, c = cards.schedule.state;
-    if (!s) return c === 'error' ? "Couldn't load your schedule from myGCC." : c === 'loading' ? 'Checking your schedule…' : 'No schedule found for this term.';
-    if (!s.courses.length) return 'No classes on your schedule yet.';
+    if (!s) return c === 'loading' ? { title: 'Today', lead: 'Checking your schedule…' }
+      : { title: 'Today', lead: c === 'error' ? "Couldn't load your schedule from myGCC." : 'No schedule found for this term.' };
+    if (!s.courses.length) return { title: 'No classes on your schedule yet', lead: '' };
     const mins = now.getHours() * 60 + now.getMinutes();
     const items = classesOn(now);
     const at = (m) => (m.room ? ` in ${esc(m.room)}` : '');
     const cur = items.find((x) => x.m.start <= mins && mins < x.m.end);
-    if (cur) return `<strong>${esc(cur.c.title)}</strong> is in session until ${esc(X.fmtTime(cur.m.end))}${at(cur.m)}.`;
+    if (cur) return { title: `In class until ${esc(X.fmtTime(cur.m.end))}`, lead: `<strong>${esc(cur.c.title)}</strong>${at(cur.m)}.` };
     const nxt = items.find((x) => x.m.start > mins);
-    if (nxt) return `Next: <strong>${esc(nxt.c.title)}</strong> at ${esc(X.fmtTime(nxt.m.start))}${at(nxt.m)}, in ${dur(nxt.m.start - mins)}.`;
+    if (nxt) return { title: `Next class in ${dur(nxt.m.start - mins)}`, lead: `<strong>${esc(nxt.c.title)}</strong> at ${esc(X.fmtTime(nxt.m.start))}${at(nxt.m)}.` };
     for (let i = 1; i <= 7; i++) {
       const d = new Date(now); d.setDate(d.getDate() + i);
       const l = classesOn(d);
       if (l.length) {
         const when = i === 1 ? 'tomorrow' : 'on ' + d.toLocaleDateString(undefined, { weekday: 'long' });
-        return `${items.length ? 'No more classes today.' : 'No classes today.'} <strong>${esc(l[0].c.title)}</strong> at ${esc(X.fmtTime(l[0].m.start))} ${when}${at(l[0].m)}.`;
+        return { title: items.length ? 'No more classes today' : 'No classes today', lead: `<strong>${esc(l[0].c.title)}</strong> at ${esc(X.fmtTime(l[0].m.start))} ${when}${at(l[0].m)}.` };
       }
     }
-    return 'No classes scheduled this week.';
+    return { title: 'No classes this week', lead: '' };
   }
 
   function todayCard(now) {
@@ -667,7 +674,8 @@
     const row = ({ b, f, rank }) => {
       const { day, min } = easternNow(now);
       const restricted = b.name === 'Pew Fine Arts Center' && day === 0 && min >= hm(13, 30) && min < hm(16, 30);
-      const badge = rank <= 1 ? '<span class="ux-badge is-ok">Open</span>' + (rank === 1 ? KEYCARD_TAG : '')
+      // Open is the normal state and gets no badge; only keycard-only, closed and unknown are marked.
+      const badge = rank === 0 ? '' : rank === 1 ? KEYCARD_TAG
         : f ? '<span class="ux-badge is-plain">Closed</span>' : '<span class="ux-badge is-plain">Hours vary</span>';
       const subs = [];
       if (rank === 1) {
@@ -681,7 +689,7 @@
         + (f ? '' : `<div class="ux-row-sub"><a class="ux-link" href="${esc(b.url)}" target="_blank" rel="noopener">Check hours</a></div>`)
         + (b.accessNote ? `<div class="ux-row-sub">${esc(b.accessNote)}</div>` : '');
       const res = b.reserve ? `<div class="ux-row-end"><a class="ux-link" href="${esc(b.reserve)}" target="_blank" rel="noopener" aria-label="Reserve a room in ${esc(b.name)}">Reserve a room</a></div>` : '';
-      return `<div class="ux-row"><div class="ux-row-lead">${badge}</div><div class="ux-row-main"><a class="ux-row-title" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.name)}</a>${sub}</div>${res}</div>`;
+      return `<div class="ux-row is-flat"><div class="ux-row-main"><a class="ux-row-title" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.name)}</a>${badge ? ` ${badge}` : ''}${sub}</div>${res}</div>`;
     };
     const all = BUILDINGS.map(info);
     const openCount = all.filter(x => x.rank <= 1).length; // keycard-only counts as open
@@ -696,7 +704,7 @@
     return kcard('Buildings', { aside: `<a class="ux-link" href="${FAC_URL}" target="_blank" rel="noopener">All hours</a>`, state: 'ready',
       body: `<div class="ux-list">${top.map(row).join('')}</div>
         <details class="ux-more"><summary>All campus facility hours (${BUILDINGS.length}) &middot; ${openCount} open now</summary><div><p class="ux-note">Open places are listed first in each group.</p>${more}</div></details>
-        <p class="ux-note">Normal in-session hours, published July 17, 2026. Breaks and athletic events may change access. Official hours require GCC sign-in.</p>` });
+        <p class="ux-note">Breaks and athletic events may change access.</p>` });
   }
 
   // ---- stats row: what changes during a day (next class, dining, chapel, library). Term-long numbers
