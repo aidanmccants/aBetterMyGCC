@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare online · aBetterMyGCC</title>
+  <link rel="stylesheet" href="../theme-engine/fonts.css">
+  <link rel="stylesheet" href="consent.css">
+</head>
+<body>
+  <!-- Firefox only: asks for the optional data collection Compare online needs. Opened by the
+       background worker (wrapped-link) when the permission is not granted yet. -->
+  <main class="card" data-gccx-state="ask">
+    <h1>Compare online</h1>
+    <p>This opens gccwrapped.mccants.link, an independent student site, with a link that holds your Wrapped: your first name and last initial, your courses, rooms, meeting times and instructors, chapel and credits.</p>
+    <p>If you agree there, your numbers and course sections are uploaded. Your link holds your full schedule: do not post it.</p>
+    <p class="fine">Firefox asks you to allow this once. You can turn it off later in Add-ons and themes, aBetterMyGCC, Permissions.</p>
+    <div class="row">
+      <button type="button" id="allow" class="primary">Allow and open</button>
+      <button type="button" id="cancel">Cancel</button>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script src="consent.js"></script>
+</body>
+</html>

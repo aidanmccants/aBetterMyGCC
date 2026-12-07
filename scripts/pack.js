@@ -32,6 +32,7 @@ const GECKO_ID = 'dev@aidanmccants.com';
 // Android first understands it in 142.
 const GECKO_MIN_VERSION = '140.0';
 const GECKO_ANDROID_MIN_VERSION = '142.0';
+const { COMPARE_DATA } = require('../src/wrapped-stats.js');
 
 function zipName(version, target) { return `abettermygcc-${version}${target === 'firefox' ? '-firefox' : ''}.zip`; }
 
@@ -58,9 +59,11 @@ function firefoxManifest(manifest, readFile) {
     gecko: {
       id: GECKO_ID,
       strict_min_version: GECKO_MIN_VERSION,
-      // Nothing is sent to the developer. AI requests go only to the provider the user
-      // picks, with the user's own key.
-      data_collection_permissions: { required: ['none'] },
+      // Nothing is required. AI requests go only to the provider the user picks, with the
+      // user's own key. Compare online sends the Wrapped record to the developer's site
+      // (gccwrapped.mccants.link), so its data types are optional: Firefox asks first
+      // (src/compare/consent.html).
+      data_collection_permissions: { required: ['none'], optional: COMPARE_DATA },
     },
     gecko_android: { strict_min_version: GECKO_ANDROID_MIN_VERSION },
   };

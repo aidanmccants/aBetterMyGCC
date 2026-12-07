@@ -26,7 +26,13 @@ test('the worker only calls importScripts where it exists', () => {
 
 test('gecko settings are present and the rest of the manifest is unchanged', () => {
   assert.equal(ff.browser_specific_settings.gecko.id, GECKO_ID);
-  assert.deepEqual(ff.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'] });
+  // Compare online's data types are optional: Firefox asks first (src/compare/consent.html).
+  const W = require('../src/wrapped-stats.js');
+  assert.deepEqual(ff.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'], optional: W.COMPARE_DATA });
+  assert.equal(ff.browser_specific_settings.gecko_android.strict_min_version, '142.0');
+  // the consent page asks for exactly the manifest's optional types
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src/compare/consent.js'), 'utf8');
+  assert.deepEqual(JSON.parse(/const DATA = (\[[^\]]*\])/.exec(page)[1].replace(/'/g, '"')), W.COMPARE_DATA);
   const { background: _a, browser_specific_settings: _b, ...rest } = ff;
   const { background: _c, ...orig } = manifest;
   assert.deepEqual(rest, orig);

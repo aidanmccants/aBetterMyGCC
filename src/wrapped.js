@@ -1308,6 +1308,13 @@
     const tab = window.open('about:blank', '_blank'); // opened now, while the click still counts
     try {
       const res = await new Promise((r) => chrome.runtime.sendMessage({ type: 'wrapped-link', record: state.record }, (x) => r(chrome.runtime.lastError ? { error: chrome.runtime.lastError.message } : x)));
+      if (res && res.consent) { // Firefox: its consent page opened in a tab of its own
+        if (tab) tab.close();
+        btn.textContent = 'Opened';
+        log('compare online', { ok: true, consent: true });
+        setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = text; } }, 1600);
+        return;
+      }
       if (!res || !res.url) throw new Error(res && res.error === 'unavailable' ? 'Not available in this build' : 'Could not make the link');
       if (tab) { tab.opener = null; tab.location.href = res.url; } else window.open(res.url, '_blank', 'noopener');
       btn.textContent = 'Opened';

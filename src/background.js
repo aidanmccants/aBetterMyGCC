@@ -117,6 +117,21 @@ const AI_NOT_READY = {
   'needs-model': 'Your AI key is saved, but no model is chosen yet. Open aBetterMyGCC Settings, AI, and choose Continue setup.',
 };
 
+// ----- Compare online (Wrapped) ----------------------------------------------------------
+const PENDING_LINK = 'wrappedPendingLink'; // storage.session: the record waiting for Firefox consent
+async function linkKey() {
+  const res = await fetch(chrome.runtime.getURL('link-key.json')).catch(() => null);
+  return res && res.ok ? ((await res.json().catch(() => ({}))).key || '') : '';
+}
+const signedLink = (rec, key) => globalThis.GCCXWrappedStats.compareLink(rec, chrome.runtime.getManifest().version, key);
+// True only in Firefox without the optional data collection granted. Chrome has no
+// data_collection permission and rejects the key, which counts as "nothing to ask".
+async function needsDataConsent() {
+  try {
+    return !(await chrome.permissions.contains({ data_collection: globalThis.GCCXWrappedStats.COMPARE_DATA }));
+  } catch (e) { return false; }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg && msg.type === 'open-options') {
     chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#ai') });
@@ -132,15 +147,37 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   // Compare online: signs the Wrapped record into a link. The key stays in this worker; it is
   // link-key.json at the package root, added by scripts/pack.js and never committed. A build
   // without it (a developer's unpacked copy) answers { error: 'unavailable' }.
+  // Firefox also needs the optional data collection permission (scripts/pack.js). A content
+  // script cannot ask for it, so without it the record is held in storage.session and
+  // src/compare/consent.html opens; that page asks, then sends wrapped-link-pending.
   if (msg && msg.type === 'wrapped-link') {
     (async () => {
-      const res = await fetch(chrome.runtime.getURL('link-key.json')).catch(() => null);
-      const key = res && res.ok ? ((await res.json().catch(() => ({}))).key || '') : '';
+      const key = await linkKey();
       if (!key) return { error: 'unavailable' };
-      const W = globalThis.GCCXWrappedStats;
-      const rec = W.record(msg.record || {});
-      return { url: await W.compareLink(rec, chrome.runtime.getManifest().version, key) };
+      const rec = globalThis.GCCXWrappedStats.record(msg.record || {});
+      if (await needsDataConsent()) {
+        await chrome.storage.session.set({ [PENDING_LINK]: rec });
+        await chrome.tabs.create({ url: chrome.runtime.getURL('src/compare/consent.html') });
+        return { consent: true };
+      }
+      return { url: await signedLink(rec, key) };
     })().then(reply, (e) => reply({ error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === 'wrapped-link-pending') {
+    (async () => {
+      if (await needsDataConsent()) return { error: 'consent' };
+      const rec = (await chrome.storage.session.get(PENDING_LINK))[PENDING_LINK];
+      if (!rec) return { error: 'expired' };
+      const key = await linkKey();
+      if (!key) return { error: 'unavailable' };
+      await chrome.storage.session.remove(PENDING_LINK);
+      return { url: await signedLink(rec, key) };
+    })().then(reply, (e) => reply({ error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === 'wrapped-link-cancel') {
+    chrome.storage.session.remove(PENDING_LINK).then(() => reply(true), () => reply(false));
     return true;
   }
   if (msg && msg.type === 'font-css') {

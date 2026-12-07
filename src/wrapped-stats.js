@@ -782,6 +782,10 @@
   // "w1.<release>.<payload>" with the build's link key, first 16 bytes, base64url.
   // Runs in the background worker, which holds the key (link-key.json, never committed).
   const LINK_ORIGIN = 'https://gccwrapped.mccants.link';
+  // Firefox's data collection types for what the link carries: the student's name, and course,
+  // room and schedule details read from myGCC. Optional in the Firefox manifest (scripts/pack.js),
+  // asked for on src/compare/consent.html. Chrome has no such permission.
+  const COMPARE_DATA = ['personallyIdentifyingInfo', 'websiteContent'];
   const b64url = (bytes) => { let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   async function linkToken(rec, release, key) {
     if (!rec || rec.version !== RECORD_VERSION || !ACCOUNT_RE.test(rec.account || '')) throw new Error('record has no account');
@@ -798,7 +802,7 @@
   // 16 random bytes, base64url: 22 characters.
   function newAccountId() { return b64url(crypto.getRandomValues(new Uint8Array(16))); }
 
-  const api = { record, compareLink, linkToken, newAccountId, LINK_ORIGIN, RECORD_VERSION, hoursGuess, HOURS_GUESS_SPREAD, buildingGuess, thanksEmail, GCC_CALENDAR, gccTerm, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
+  const api = { record, compareLink, linkToken, newAccountId, LINK_ORIGIN, COMPARE_DATA, RECORD_VERSION, hoursGuess, HOURS_GUESS_SPREAD, buildingGuess, thanksEmail, GCC_CALENDAR, gccTerm, calendarRules, easter, semesterName, buildingName, homes, HOME_GAP_MIN, isAvailable, CHAPEL_TIERS, compute, fromCache, termLabel, PAIN_PARTS, building, distance, minutes, daysOf, teachingDays };
   root.GCCXWrappedStats = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
