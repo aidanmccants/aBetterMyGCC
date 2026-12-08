@@ -26,3 +26,17 @@
   --press-groove: inset 1px 1.5px 2px oklch(var(--shade) / 0.16), inset -1px -1px 0 oklch(var(--lit) / 0.9), 0 0 0 0.5px oklch(var(--shade) / 0.2);
   --tracking-display: -0.03em; --display-weight: 600;
 }
+
+/* Dark: theme.js sets data-theme from the visitor's pick, or from their system until they pick.
+   The board stays the opposite of the paper, so the close band and the primary button turn light. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: oklch(17% 0.008 50); --color-paper-2: oklch(20.5% 0.009 50); --color-paper-3: oklch(24% 0.01 50);
+  --color-ink: oklch(94% 0.006 70); --color-ink-2: oklch(84% 0.008 65); --color-muted: oklch(70% 0.01 60);
+  --color-rule: oklch(30% 0.01 50); --color-rule-2: oklch(40% 0.012 50);
+  --color-accent: oklch(68% 0.16 25); --color-accent-ink: oklch(17% 0.008 50); --color-accent-2: oklch(72% 0.14 25); --color-focus: oklch(72% 0.14 25);
+  --color-cotton: oklch(23% 0.009 55); --color-desk: oklch(15% 0.008 55); --color-print: oklch(93% 0.006 70);
+  --color-board: oklch(93% 0.006 70); --color-board-type: oklch(20% 0.012 38);
+  --shade: 0% 0 0; --lit: 38% 0.01 60; --deep: 0% 0 0;
+  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.3);
+}
