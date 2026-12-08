@@ -70,6 +70,7 @@ Click the extension's icon to turn the look, the dashboard or the promo banners 
 
 - [AGENTS.md](AGENTS.md): how to run the tests, the rules that are easy to break, and how to test in the demo.
 - [docs/STATE_MACHINES.md](docs/STATE_MACHINES.md): every state machine (registration job, dashboard data, AI setup, AI runs), the handoff keys and their expiry times, and known limitations.
+- [docs/LOADING.md](docs/LOADING.md): how the extension loads myGCC data (only when the student asks, with Load and Refresh buttons) and keeps pages fast.
 - Tests: `npm test`.
 
 ## Development / Releasing

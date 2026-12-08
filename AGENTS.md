@@ -13,6 +13,10 @@ Plain JavaScript, no build step, no runtime dependencies. Each file in `src/` is
 - The Logs page (`logs/log.html`, Settings > Help > Open live log) shows every state change under **State changes**.
 - Tables and diagrams: `docs/STATE_MACHINES.md`.
 
+## Read when needed
+- Adding anything that reads myGCC data, a stylesheet rule that depends on other elements, or a change to theme painting: read `docs/LOADING.md` first. It covers lazy loading with Load/Refresh buttons, the style-cost rules, the theme's early paint, measuring speed and live testing.
+- Changing a state machine: `docs/STATE_MACHINES.md`.
+
 ## Rules that are easy to break
 - **`DEFAULTS` is duplicated in four files**: `src/content.js`, `src/onboarding.js`, `options/options.js`, `popup/popup.js`. Change all four together.
 - **Script lists must match**: `manifest.json` `content_scripts`, `demo/index.html`, and `FILES` in `src/devreload.js`.
