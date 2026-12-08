@@ -3,29 +3,114 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>aBetterMyGCC: an unofficial upgrade for myGCC</title>
-<meta name="description" content="aBetterMyGCC is an unofficial browser extension for Grove City College students that makes myGCC easier to use.">
+<title>aBetterMyGCC: myGCC, rearranged around your day</title>
+<meta name="description" content="A free browser extension for Grove City College students: your classes, dining, chapel and degree on one page, a course planner, and search for every myGCC page.">
 <link rel="canonical" href="https://abettermygcc.mccants.link/">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png">
-<link rel="stylesheet" href="/site.css?v=1">
+<link rel="stylesheet" href="/site.css?v=2">
 </head>
 <body>
-<header class="top"><a href="/"><img src="/icon-48.png" alt="" width="28" height="28">aBetterMyGCC</a></header>
+<header class="nav">
+  <div class="container">
+    <a class="mark" href="/"><img src="/icon-48.png" alt="" width="28" height="28">aBetterMyGCC</a>
+    <div class="nav-links">
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a class="btn btn--ink" href="/chrome">Add to Chrome</a>
+    </div>
+  </div>
+</header>
 <main>
-  <h1>aBetterMyGCC</h1>
-  <p class="lead">A browser extension for Grove City College students. It puts today's classes, dining, chapel and degree progress on one page in myGCC, adds a search box for every page, and helps you plan and register for courses.</p>
-  <ul class="get">
-    <li><a href="/chrome">Add to Chrome</a></li>
-    <li><a class="plain" href="/firefox">Add to Firefox</a></li>
-  </ul>
-  <picture>
-    <source srcset="/dashboard.webp" type="image/webp">
-    <img class="shot" src="/dashboard.png" width="1280" height="800" alt="My Info with the extension: today's classes, dining, chapel attendance, degree requirements and building hours. The student shown is made up.">
-  </picture>
-  <hr>
-  <p class="small"><a href="/privacy">Privacy policy</a> · Questions: <a href="mailto:abettergcc@aidanmccants.com">abettergcc@aidanmccants.com</a></p>
-  <p class="small">aBetterMyGCC is not made by, affiliated with, or endorsed by Grove City College.</p>
+<section class="hero desk">
+  <div class="container">
+    <div>
+      <h1>myGCC, rearranged around your day</h1>
+      <p class="lead">A free browser extension for Grove City College students.</p>
+      <div class="actions">
+        <a class="btn btn--ink" href="/chrome">Add to Chrome</a>
+        <a class="btn btn--card" href="/firefox">Add to Firefox</a>
+      </div>
+    </div>
+    <div class="sheet stock"><img src="/shots/dashboard.png" width="1280" height="800" alt="My Info with the extension, half light and half dark: today's classes, dining, chapel attendance, degree requirements and building hours." fetchpriority="high"></div>
+  </div>
+</section>
+
+<section class="features" aria-labelledby="features-h">
+  <div class="container">
+    <div class="pane">
+      <h2 id="features-h">Less clicking around</h2>
+      <p class="lead">The pages you open every week, rebuilt around what you came for.</p>
+    </div>
+    <ol class="moments">
+      <li class="moment">
+        <h3>Plan next semester</h3>
+        <p>Save sections from Add/Drop, see clashes on a week calendar, then register for all of them together.</p>
+        <div class="shot stock"><img src="/shots/planner.png" width="1280" height="800" alt="Add/Drop search results with the My plan drawer open: two saved sections on a week calendar beside registered courses." loading="lazy" decoding="async"></div>
+      </li>
+      <li class="moment">
+        <h3>Find any page</h3>
+        <p>Press Ctrl K on any myGCC page, type a few letters, press Enter.</p>
+        <div class="shot stock"><img src="/shots/search.png" width="1280" height="800" alt="The search box open over Home, showing Parking, Campus Safety, Student Handbook and Student Account for the word park." loading="lazy" decoding="async"></div>
+      </li>
+      <li class="moment">
+        <h3>Know where you stand</h3>
+        <p>Academics opens on your term, your advisor and the degree requirements still open.</p>
+        <div class="shot stock"><img src="/shots/academics.png" width="1280" height="800" alt="Academics: Spring Semester 2027 with add and drop open, 2 of 5 degree requirements met, the advisor and the major." loading="lazy" decoding="async"></div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="themes" aria-labelledby="themes-h">
+  <div class="container">
+    <div class="head">
+      <h2 id="themes-h">Light, dark or seasonal</h2>
+      <p class="lead">Pick a theme from the toolbar. Holiday themes switch on for their dates.</p>
+    </div>
+    <div class="shot stock"><img src="/shots/themes.png" width="1280" height="800" alt="Home in three themes side by side: Christmas pixels, Grove City College and Autumn pixels." loading="lazy" decoding="async"></div>
+  </div>
+</section>
+
+<section class="needs" aria-labelledby="needs-h">
+  <div class="container">
+    <h2 id="needs-h">What it needs</h2>
+    <dl class="rows">
+      <div><dt>A browser</dt><dd>Chrome, or Firefox on a computer or Android.</dd></div>
+      <div><dt>Your myGCC sign-in</dt><dd>You sign in to myGCC as usual. The extension never sees your password.</dd></div>
+      <div><dt>Nothing to pay</dt><dd>It is free. Plan with AI and Ask AI are optional and use your own AI key.</dd></div>
+      <div><dt>Nothing to hand over</dt><dd>What it saves stays in your browser unless you choose to share your Wrapped stats. <a href="/privacy">Privacy policy</a></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="close board" aria-labelledby="close-h">
+  <div class="container">
+    <div>
+      <h2 id="close-h">Add it to your browser</h2>
+      <p class="lead">Install it, then open myGCC as usual.</p>
+      <div class="actions">
+        <a class="btn btn--card" href="/chrome">Add to Chrome</a>
+        <a class="btn btn--card" href="/firefox">Add to Firefox</a>
+      </div>
+    </div>
+    <div class="shot stock"><img src="/shots/home.png" width="1280" height="800" alt="Home with the extension: announcements and a week calendar of classes and campus events." loading="lazy" decoding="async"></div>
+  </div>
+</section>
 </main>
+<footer class="foot">
+  <div class="container">
+    <p class="word">aBetterMyGCC</p>
+    <nav aria-label="Footer">
+      <a href="/chrome">Add to Chrome</a>
+      <a href="/firefox">Add to Firefox</a>
+      <a href="/privacy">Privacy policy</a>
+      <a href="/terms">Terms of use</a>
+      <a href="https://github.com/aidanmccants/aBetterMyGCC">Source code</a>
+      <a href="mailto:abettergcc@aidanmccants.com">abettergcc@aidanmccants.com</a>
+    </nav>
+    <p class="legal">aBetterMyGCC is not made by, affiliated with, or endorsed by Grove City College. The screenshots show a made-up student.</p>
+  </div>
+</footer>
 </body>
 </html>

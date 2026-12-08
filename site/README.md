@@ -1,15 +1,18 @@
 # abettermygcc.mccants.link
 
-The extension's home page and privacy policy. A Cloudflare Worker with static files only (`public/`), no Worker script. It is not part of the extension: `scripts/pack.js` zips only `manifest.json src options popup logs icons themes demo`.
+The extension's promo site: what it does, where to get it, the terms and the privacy policy. A Cloudflare Worker with static files only (`public/`), no Worker script. It is not part of the extension: `scripts/pack.js` zips only `manifest.json src options popup logs icons themes demo`.
 
 | Path | File |
 |---|---|
-| `/` | `public/index.html` |
+| `/` | `public/index.html`: hero, three features, themes, what it needs, download |
+| `/terms` | `public/terms.html` (`/terms-of-use` redirects here) |
 | `/privacy` | `public/privacy.html` (`/privacy.html`, `/privacypolicy` and `/privacy-policy` redirect here) |
 | `/chrome`, `/firefox` | redirects to the store pages (`public/_redirects`) |
 | anything else | `public/404.html` |
 
-`public/_headers` sets a strict CSP: no inline `<style>` or `<script>`, no outside fonts or images. Put styles in `public/site.css` and bump its `?v=` in every page when it changes.
+`public/_headers` sets a strict CSP: no inline `<style>` or `<script>`, no scripts at all, no outside fonts or images. Styles: `public/tokens.css` (colours, type, spacing), `public/base.css` and `public/site.css`; bump `site.css?v=` in every page when any of them changes. Colours and fonts only through the tokens. Faces are the system sans stack because the CSP blocks web fonts.
+
+Screenshots are `public/shots/*.png` (1280 x 800, from `store/screenshots/`, demo data only). Replace a file with a new capture of the same name and size. Never publish a screenshot of a real student's myGCC.
 
 ## Deploy
 Cloudflare Workers Builds deploys on every push to `master`. One-time setup in the Cloudflare dashboard:
