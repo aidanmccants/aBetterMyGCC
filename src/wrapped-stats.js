@@ -500,7 +500,7 @@
 
   // ---- dashboard cache -> input ---------------------------------------------------------
   // schedule: lib.js parseSchedule() { term, courses: [{ code, title, credits, meetings: [{ days: [1,3,5], start, end, room }], start, end }] }
-  // chapel:   lib.js parseChapel()   { required, attended, special, rollover, remaining }
+  // chapel:   chapel.js (the frame)  { required, attended, special, rollover, remaining }
   // standing: content.js loadStanding { earned, needed, inProgress, totalCredits }
   // FALL '26 -> Fall '26
   const termTitleOf = (label) => String(label || '').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());

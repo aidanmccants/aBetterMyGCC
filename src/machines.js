@@ -122,7 +122,7 @@
     if (key === 'menu' && !data) return 'FAILED'; // the background answers null when the menu request failed
     return info.failed ? 'FAILED' : 'EMPTY';
   }
-  // One status for a card drawn from several sources, and for the footer.
+  // One status for a card drawn from several sources.
   function cardsStatus(list) {
     if (list.includes('loading')) return 'loading';
     if (list.includes('stale')) return 'stale';
@@ -130,7 +130,6 @@
     if (list.includes('error')) return 'error';
     return 'empty';
   }
-  const cardsFooter = (list) => (list.includes('loading') ? 'loading' : list.some((s) => s === 'stale' || s === 'error') ? 'problem' : 'ok');
   // "2 h ago" for the stale note
   function ago(ts, now) {
     const min = Math.max(0, Math.round(((now || Date.now()) - ts) / 60000));
@@ -180,5 +179,5 @@
     return run;
   }
 
-  X.machines = { JOB_MODES, jobStates, jobActive, upgradeJob, jobCourse, aiSetup, AI_BACKGROUND_STATES, CARDS, card, cardEvent, cardsStatus, cardsFooter, ago, pageIndex, aiRun, aiBusy, restoreAiRun };
+  X.machines = { JOB_MODES, jobStates, jobActive, upgradeJob, jobCourse, aiSetup, AI_BACKGROUND_STATES, CARDS, card, cardEvent, cardsStatus, ago, pageIndex, aiRun, aiBusy, restoreAiRun };
 })(typeof window !== 'undefined' ? window : globalThis);

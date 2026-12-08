@@ -158,38 +158,6 @@
     return reqs.length ? { reqs } : null;
   }
 
-  // ---------- Chapel (custom.gcc.edu frame) ----------
-  function parseChapel(doc) {
-    const table = findTable(doc, 'required', 'remaining');
-    if (!table) return null;
-    const H = headerCells(table);
-    const rows = bodyRows(table);
-    if (!rows.length) return null;
-    const r = rows[rows.length - 1];
-    const get = (n) => {
-      const i = H.indexOf(n);
-      return i >= 0 ? parseFloat(clean(r.cells[i]?.textContent)) : null;
-    };
-    return {
-      term: clean(r.cells[H.indexOf('term')]?.textContent),
-      required: get('required'),
-      rollover: get('rollover'),
-      attended: get('attended'),
-      special: get('special'),
-      remaining: get('remaining'),
-    };
-  }
-
-  // ---------- Account balances ----------
-  function parseBalances(doc) {
-    const text = clean((doc.querySelector('#portlets') || doc.body || doc).textContent);
-    const out = [];
-    const re = /(Accounts Receivable|Financial Aid|[A-Z][A-Za-z ]{2,40}?)\s+\$([\d,]+\.\d{2})\s+(Credit|Due)/g;
-    let m;
-    while ((m = re.exec(text))) out.push({ label: clean(m[1]), amount: parseFloat(m[2].replace(/,/g, '')), kind: m[3] });
-    return out.length ? out : null;
-  }
-
   // ---------- Navigation index for search ----------
   function parseNav(doc, baseHref) {
     const links = [];
@@ -206,7 +174,7 @@
     return links;
   }
 
-  // ---------- user / courses from chrome ----------
+  // ---------- user from chrome ----------
   function parseUser(doc) {
     const bar = doc.querySelector('#welcomeBackBar');
     if (!bar || !doc.body.classList.contains('logged-in')) return null;
@@ -214,12 +182,6 @@
     const m = /Welcome back\s+(.+?)\s+My profile/i.exec(txt);
     const full = m ? m[1] : '';
     return { name: full, first: full.split(' ')[0] || '' };
-  }
-  function parseCourseLinks(doc) {
-    return [...doc.querySelectorAll('a[href*="/ICS/Academics/"]')]
-      .filter((a) => /\/ICS\/Academics\/[A-Z]+\/[A-Z]+_\d+\/[^/]+\/?$/.test(a.getAttribute('href') || ''))
-      .map((a) => ({ label: clean(a.textContent), href: a.href }))
-      .filter((v, i, arr) => arr.findIndex((x) => x.href === v.href) === i);
   }
 
   // ---------- live log (nothing is stored; the background only forwards to an open log page) ----------
@@ -569,8 +531,8 @@
   root.GCCX = {
     demo: !!demo, loc, go, alive, fitFrame, onLook, mark,
     log, aiErrorText, aiSetupText, pulseHTML, machine, safeUrl, handoff,
-    clean, parseRange, parseDays, fmtTime, parseSchedule, parseDegree, parseChapel,
-    parseBalances, parseNav, parseUser, parseCourseLinks, titleCase, prettyRoom,
+    clean, parseRange, parseDays, fmtTime, parseSchedule, parseDegree,
+    parseNav, parseUser, titleCase, prettyRoom,
     easternNow, buildingStatus, facilityStatus, readPage, slowPage,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

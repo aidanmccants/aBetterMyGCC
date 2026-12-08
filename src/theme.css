@@ -453,8 +453,6 @@ html.gccx.gccx-dark iframe { color-scheme: light; }
 
 /* ===================== aBetterMyGCC components ===================== */
 
-#gccx-chapel-frame { position: absolute; width: 1px; height: 1px; left: -9999px; top: 0; border: 0; visibility: hidden; }
-
 /* ---------- search (Ctrl+K) ---------- */
 html.gccx #siteNavBar_searchBox_SearchButton { visibility: hidden; }
 #gccx-search-btn {
@@ -699,9 +697,6 @@ html.gccx select.gccx-term-select { font-weight: 600 !important; border-color: c
 }
 #gccx-plan .x-ai .x-primary[disabled] { background: var(--x-ground-muted); color: var(--x-faint); cursor: not-allowed; }
 #gccx-plan .x-ai-note { margin-top: 8px; font-size: 13px !important; }
-#gccx-plan .x-ai-log { list-style: none; margin: 12px 0 0; padding: 0; font-size: 14px; color: var(--x-muted); }
-#gccx-plan .x-ai-log li { padding: 2px 0; }
-#gccx-plan .x-ai-log li.x-bad { color: var(--x-accent); }
 #gccx-plan .x-ai-summary { margin-top: 12px; padding: 10px 12px; background: var(--x-bg); border-radius: var(--x-radius-control); font-size: 14.5px; line-height: 1.5; }
 html.gccx .gccx-ai-btn {
   all: unset; cursor: pointer; display: inline-block; box-sizing: border-box;

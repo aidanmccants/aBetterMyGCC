@@ -3,7 +3,7 @@
 // While a myGCC tab is open, it re-reads the extension's own files every 1.5s.
 // When any of them changes it reloads the extension, then the myGCC tabs.
 (function () {
-  // Off switch: set to true to bring auto-reload back, then reload the extension once.
+  // Off switch: set to false to stop auto-reload, then reload the extension once.
   const AUTO_RELOAD = true;
   const FILES = [
     'manifest.json', 'themes/index.json', 'themes/gcc/theme.json', 'themes/autumn-pixels/theme.json', 'src/theme-engine/default-theme.js', 'src/theme-engine/runtime.js', 'src/theme-engine/settings.js', 'src/theme-engine/loader.js', 'src/theme-engine/tokens.css', 'src/theme-engine/fonts.css', 'src/facilities.js', 'src/theme-engine/shell.css',

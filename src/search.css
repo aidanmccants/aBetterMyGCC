@@ -27,9 +27,6 @@ html.gccx-dark #gccx-palette li.x-ask .x-t { color: var(--x-accent); }
 #gccx-palette .x-answer p:last-child { margin-bottom: 0; }
 #gccx-palette .x-answer p.x-err { font-size: 15px; color: var(--x-accent); }
 html.gccx-dark #gccx-palette .x-answer p.x-err { color: var(--x-accent); }
-#gccx-palette .x-answer ul.x-steps { list-style: none; margin: 0; padding: 0; max-height: none; overflow: visible; }
-#gccx-palette .x-answer ul.x-steps li { font-size: 14.5px; line-height: 1.7; color: var(--x-muted); font-style: italic; }
-#gccx-palette .x-answer ul.x-steps li:last-child { color: var(--x-ink); }
 
 /* Stop for a running Ask AI question */
 #gccx-palette .x-answer .x-ask-stop { all: unset; cursor: pointer; font-size: 14px; color: var(--x-muted); text-decoration: underline; text-underline-offset: 2px; padding: 4px 0; }

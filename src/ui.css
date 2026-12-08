@@ -183,7 +183,7 @@ html.gccx .ux-state[data-kind="stale"] { font-size: var(--x-fs-micro); margin-to
 /* Two per row at one height. A collapsed card, or one left alone on the last row, takes the full width. */
 html.gccx .ux-portlets { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--x-gap); min-width: 0; }
 html.gccx .ux-portlets > * { flex: 1 1 calc(50% - var(--x-gap) / 2); min-width: 0; }
-html.gccx :is(.ux-portlets.is-single > *, .ux-portlets > .ux-collapsed, .ux-portlets > .is-span) { flex-basis: 100%; }
+html.gccx :is(.ux-portlets.is-single > *, .ux-portlets > .ux-collapsed) { flex-basis: 100%; }
 @container uxpage (max-width: 760px) { html.gccx .ux-portlets > * { flex-basis: 100%; } }
 html.gccx .ux-page .portlet { margin: 0 !important; width: auto !important; max-width: 100%; min-width: 0; float: none !important; padding: var(--x-pad) !important; }
 html.gccx .ux-page .portlet .portlet-header-bar { display: flex !important; align-items: center; gap: var(--x-s2); padding: 0 0 var(--x-s2) !important; margin: 0 !important; min-height: 0 !important; }

@@ -330,7 +330,8 @@
   // ---------------- dashboard ----------------
   // Data per source, plus one status machine per source: loading | ready | empty | stale | error
   // (table GCCX.machines.card in machines.js; docs/STATE_MACHINES.md). The dashboard reads saved
-  // copies only, so a card goes loading -> ready or empty; only the menu (Nutrislice) can fail.
+  // copies on open, so a card goes loading -> ready or empty; the menu (Nutrislice) can fail, and the
+  // schedule and degree cards go stale or error when a Load or Refresh the student pressed fails.
   const state = { schedule: null, degree: null, standing: null, registration: null, chapel: null, balance: null, menu: null, forums: null };
   const M = X.machines;
   const cards = Object.fromEntries(M.CARDS.map((k) => [k, X.machine('card ' + k, { initial: 'loading', states: M.card })]));
