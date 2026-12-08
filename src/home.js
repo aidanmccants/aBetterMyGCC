@@ -40,7 +40,7 @@
     const byTime = (a, b) => (a.start == null ? -1 : a.start) - (b.start == null ? -1 : b.start);
     const todays = campus.filter((e) => e.date === today).sort(byTime);
     const upcoming = todays.filter((e) => e.allDay || e.start == null || e.start >= nowMin);
-    const place = (e) => (where(e) ? [', ' + where(e)] : []);
+    const place = (e) => (where(e) ? [', ' + where(e).replace(/\.$/, '')] : []); // the sentence adds its own period ("Beaver Falls, Pa.")
     if (upcoming.length) {
       const timed = upcoming.filter((e) => !e.allDay && e.start != null);
       const nx = timed[0] || upcoming[0];
@@ -120,6 +120,10 @@
     if (eventsPortlet) seg.append(bl);
     tools.append(chips, nav, seg);
     head.append(title, range, tools);
+    // The week comes from myGCC's events API (about 60 ms). It is asked for only once Home has
+    // finished loading, so it never stands in line ahead of the page itself (readPage in lib.js);
+    // until then the board shows the portal's own list and says it is loading.
+    let asked = false;
     const weekBox = el('div', 'gccx-hm-weekbox');
     const listBox = el('div', 'gccx-hm-listbox');
     card.append(head, weekBox, listBox);
@@ -129,10 +133,10 @@
     const monday = (d) => wc.weekDays(d)[0];
     function load(weekOf) {
       const m = monday(weekOf), key = wc.ymd(m);
-      if (weeks.has(key) || !feed.calendarEvents) return;
+      if (!asked || weeks.has(key) || !feed.calendarEvents) return;
       weeks.set(key, 'loading');
       const to = new Date(m.getFullYear(), m.getMonth(), m.getDate() + 7);
-      feed.calendarEvents(document, m, to).then((list) => {
+      feed.calendarEvents(document, m, to, 'Home calendar').then((list) => {
         if (myGen !== gen) return;
         weeks.set(key, list); // null: no ids on the page or the call failed; the listed events stay
         if (list == null && !warned) { warned = true; warn('calendar events API unavailable; showing the portal list only'); }
@@ -148,7 +152,7 @@
       const got = weeks.get(wc.ymd(days[0]));
       const events = Array.isArray(got) ? got : listed;
       range.textContent = `${fmt(days[0], { month: 'short', day: 'numeric' })} – ${fmt(days[6], { month: 'short', day: 'numeric' })}`;
-      card.setAttribute('aria-busy', String(got === 'loading'));
+      card.setAttribute('aria-busy', String(got === 'loading' || (!asked && !!feed.calendarIds(document))));
       weekBox.innerHTML = wc.render(events.filter((e) => !hide.includes(e.kind === 'class' ? 'class' : 'event')), { weekOf, today: now, days: 7, layout: 'board', maxPerDay: 6, collapsePast: true, openPast: [...openPast], label: 'Calendar for the week' });
       const root = weekBox.querySelector('.gccx-wk');
       if (root) root.dataset.hide = hide;
@@ -169,7 +173,10 @@
       const cur = weeks.get(wc.ymd(monday(now)));
       heroUpdate(Array.isArray(cur) ? cur : listed, cur === 'loading' && !listed.length);
     }
-    const go = (d) => { sel = d; paint(); };
+    const go = (d) => { sel = d; asked = true; paint(); };
+    const afterLoad = () => { if (myGen !== gen || asked) return; asked = true; paint(); };
+    const idle = () => (window.requestIdleCallback ? requestIdleCallback(afterLoad, { timeout: 2000 }) : setTimeout(afterLoad, 0));
+    if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
     const shift = (n) => go(new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() + n));
     prev.addEventListener('click', () => shift(-7));
     next.addEventListener('click', () => shift(7));

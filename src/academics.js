@@ -155,29 +155,15 @@
     get: (k) => new Promise((r) => { try { chrome.storage.local.get(k, (o) => r(o ? o[k] : undefined)); } catch (e) { r(undefined); } }),
     set: (k, v) => new Promise((r) => { try { chrome.storage.local.set({ [k]: v }, () => r()); } catch (e) { r(); } }),
   };
-  const TERM_URL = '/ICS/Academics/Home.jnz?portlet=AddDrop_Courses';
   async function addPlanTerm(acts, g) {
     const user = window.GCCX && GCCX.parseUser && (GCCX.parseUser(document) || {}).name;
     if (!user || !acts || $('#gccx-acad-planterm-select')) return;
     let opts = (((await store.get('termOptions')) || {})[user]) || [];
     if (g !== gen) return;
-    if (opts.length < 2) {
-      try { // one background read of the Add/Drop page for its Term list; cached for next time
-        const res = await fetch(TERM_URL, { credentials: 'same-origin' });
-        const html = res.ok ? await res.text() : '';
-        if (g !== gen) return;
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        const sel = doc.querySelector('select[id$="tabSearch_ddlTermSearch"]');
-        opts = sel ? [...sel.options].filter((o) => o.value && !o.disabled).map((o) => ({ value: o.value, label: (o.textContent || '').replace(/\s+/g, ' ').trim() })) : [];
-        if (opts.length > 1) {
-          const all = (await store.get('termOptions')) || {};
-          all[user] = opts;
-          await store.set('termOptions', all);
-          if (g !== gen) return;
-        }
-      } catch (e) { opts = []; }
-    }
-    if (opts.length < 2) { warn('planning term: no term list'); return; }
+    // The term list is saved when the student opens Add/Drop (content.js scrapeCurrentPage). Reading
+    // it from here would make the student's next page wait (readPage in lib.js), so until then
+    // there is no picker.
+    if (opts.length < 2) { warn('planning term: no term list yet (open Add/Drop once)'); return; }
     if ($('#gccx-acad-planterm-select') || !acts.isConnected) return;
     const stored = ((await store.get('planTerm')) || {})[user];
     if (g !== gen) return;
@@ -468,6 +454,7 @@
     $$('tr', host).forEach((r) => {
       if (!txt(r) && !r.querySelector('input, select, a, button, img')) r.classList.add('gccx-acad-hidden');
     });
+    window.GCCX.mark(); // the record parts exist now (academics.css styles their form rows by class)
     // Every record link becomes a kit button.
     $$('.gccx-rec-part', host).forEach((part) => {
       const links = $$('a[href]', part).filter((a) => txt(a) && !a.closest('.portlet-header-bar'));

@@ -1,11 +1,11 @@
 // Campus feed: announcements, public events and forum posts read from the student's own myGCC
-// pages (same origin, their own sign-in). Parsers are pure (they take a Document); load() caches
-// the result in chrome.storage.local. Used by Home and My Info. Nothing here changes a page.
+// pages (same origin, their own sign-in). Parsers are pure (they take a Document); load() saves
+// what the open page shows in chrome.storage.local and returns the saved copy. Used by Home and
+// My Info. Nothing here changes a page, and nothing reads another page in the background.
 (function (root) {
   'use strict';
   const X = root.GCCX || (root.GCCX = {});
 
-  const TTL = 30 * 60 * 1000;
   const FORUMS_FALLBACK = '/ICS/Campus_Life/Forums.jnz?portlet=Forums';
   const clean = (s) => (X.clean ? X.clean(s) : String(s || '').replace(/\s+/g, ' ').trim());
   // myGCC double-encodes some titles ("Men&amp;#39;s" arrives as the text "Men&#39;s"): decode one
@@ -190,6 +190,17 @@
         const m = /^by\s+(.+?)\s+on\s+(.+)$/i.exec(line);
         out.push({ forum: text(fa), forumHref: link(fa, doc), title: text(pa), href: link(pa, doc), by: m ? m[1] : line.replace(/^by\s+/i, ''), when: m ? m[2] : '' });
       });
+      // The Forums card on My Info lists recent posts instead: a title link, then
+      // "in <forum link> by <name>" with "on <date>" in a span (live markup, 2026-12-08).
+      if (!out.length) [...doc.querySelectorAll('.recent-post .forum-post-info')].forEach((row) => {
+        const pa = row.querySelector('.post-link > a');
+        if (!pa || !text(pa)) return;
+        const attr = row.querySelector('.post-attribution');
+        const fa = attr && attr.querySelector('a');
+        const span = attr && attr.querySelector('span');
+        const by = attr ? clean([...attr.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')).replace(/^in\b\s*/i, '').replace(/^by\s+/i, '') : '';
+        out.push({ forum: fa ? text(fa) : '', forumHref: fa ? link(fa, doc) : '', title: text(pa), href: link(pa, doc), by, when: span ? clean(span.textContent).replace(/^on\s+/i, '') : '' });
+      });
     } catch (e) { X.log && X.log('warn', 'feed', 'parseForums failed: ' + (e.message || e)); }
     return out.slice(0, 8);
   }
@@ -255,14 +266,15 @@
     };
   }
   // Events from `from` (inclusive) to `to` (exclusive), or null when the page has no calendar ids or the call fails.
-  async function calendarEvents(doc, from, to) {
+  // Called only after the student moves the Home calendar (`why` goes to the live log).
+  async function calendarEvents(doc, from, to, why) {
     try {
       const ids = calendarIds(doc || document);
       if (!ids) return null;
       const q = new URLSearchParams({ portletId: ids.portletId, settingsPortletId: ids.settingsPortletId, fullCalendar: 'true', start: mdy(from), end: mdy(to) });
       const safe = X.safeUrl('/ICS/api/calendarevents/?' + q, 'crawl');
       if (!safe) return null;
-      const res = await fetch(safe, { credentials: 'include', headers: { Accept: 'application/json' } });
+      const res = await X.readPage(safe, { headers: { Accept: 'application/json' } }, why || 'Home calendar');
       if (!res.ok) { X.log && X.log('warn', 'feed', `calendar events answered ${res.status}`); return null; }
       const arr = await res.json();
       return (Array.isArray(arr) ? arr : []).map(mapApiEvent).filter(Boolean).slice(0, 300);
@@ -279,28 +291,6 @@
       return /^\/ics(\/(portal_homepage\.jnz|default\.aspx))?\/?$/i.test(u.pathname) && !u.searchParams.has('portlet') && !u.searchParams.has('tool');
     } catch (e) { return false; }
   };
-  let warnedForums = false;
-
-  async function fetchDoc(url, what) {
-    const safe = X.safeUrl(url, 'crawl');
-    if (!safe) throw new Error('blocked url');
-    const res = await fetch(safe, { credentials: 'include' });
-    if (!res.ok) {
-      if (what === 'forums' && !warnedForums) { warnedForums = true; X.log && X.log('warn', 'feed', `Forums page not found (${res.status}); the address is unverified`, { url: safe }); }
-      throw new Error('HTTP ' + res.status);
-    }
-    return new DOMParser().parseFromString(await res.text(), 'text/html');
-  }
-
-  async function fresh(key) {
-    if (key === 'homeFeed') {
-      const doc = isHome() ? document : await fetchDoc('/ICS/', 'home');
-      const now = new Date();
-      return { announcements: parseAnnouncements(doc), events: parseEvents(doc, now) };
-    }
-    return parseForums(await fetchDoc(forumsUrl(document), 'forums'));
-  }
-
   const getSaved = (key) => new Promise((resolve) => {
     try { chrome.storage.local.get(key, (r) => { void chrome.runtime.lastError; resolve(r && r[key] ? r[key] : null); }); } catch (e) { resolve(null); }
   });
@@ -308,23 +298,25 @@
     try { chrome.storage.local.set({ [key]: val }, () => { void chrome.runtime.lastError; resolve(); }); } catch (e) { resolve(); }
   });
 
-  async function load(key, force) {
+  // Saves what the open page shows (Home: announcements and events; the Forums page: latest posts)
+  // and returns it, or else the copy saved on the last visit. Never reads myGCC: a read the student
+  // did not ask for makes their next page wait (readPage in lib.js).
+  async function load(key) {
     try {
       if (key !== 'homeFeed' && key !== 'forums') return { data: null, info: { failed: true } };
       const user = X.parseUser && X.parseUser(document);
       const name = user && user.name;
       if (!name) return { data: null, info: { failed: true } };
+      let data = null;
+      if (key === 'homeFeed' && isHome()) data = { announcements: parseAnnouncements(document), events: parseEvents(document, new Date()) };
+      if (key === 'forums') { const f = parseForums(document); if (f.length) data = f; }
       const saved = await getSaved(key);
       const mine = saved && saved.user === name && saved.data != null ? saved : null;
-      if (!force && mine && Date.now() - mine.ts < TTL) return { data: mine.data, info: {} };
-      try {
-        const data = await fresh(key);
-        await setSaved(key, { ts: Date.now(), user: name, data });
+      if (data != null) {
+        if (!mine || JSON.stringify(mine.data) !== JSON.stringify(data)) await setSaved(key, { ts: Date.now(), user: name, data });
         return { data, info: {} };
-      } catch (e) {
-        X.log && X.log('warn', 'feed', `${key} refresh failed: ${e.message || e}`);
-        return mine ? { data: mine.data, info: { stale: true, ts: mine.ts } } : { data: null, info: { failed: true } };
       }
+      return { data: mine ? mine.data : null, info: {} };
     } catch (e) {
       return { data: null, info: { failed: true } };
     }

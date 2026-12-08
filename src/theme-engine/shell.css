@@ -1,6 +1,6 @@
 ﻿/* Popup/options aliases use the exact same selected theme as the portal. */
 html[data-gccx-theme] { accent-color: var(--x-accent); scrollbar-color: var(--x-faint) var(--x-bg); scrollbar-width: auto; }
-html[data-gccx-theme] ::selection { background: var(--x-selection-bg); color: var(--x-selection-ink); }
+html[data-gccx-theme]::selection { background: var(--x-selection-bg); color: var(--x-selection-ink); }
 html[data-gccx-theme] input, html[data-gccx-theme] textarea { caret-color: var(--x-accent); }
 html[data-gccx-theme] body { background-color: var(--x-bg); background-image: var(--x-page-art, none); background-size: 192px 192px; }
 .theme-tools { margin: 24px 0 40px; padding-top: 18px; border-top: 1px solid var(--rule); }

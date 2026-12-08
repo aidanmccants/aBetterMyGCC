@@ -96,12 +96,14 @@
   const AI_BACKGROUND_STATES = ['none', 'needs-permission', 'needs-model', 'ready'];
 
   // ---------- dashboard data (content.js): one of these per data source ----------
-  //   loading  being fetched
-  //   ready    fresh data (or a saved copy still within its time limit)
-  //   empty    myGCC answered and there is nothing to show (no classes, registration not open...)
-  //   stale    the refresh failed, so a saved copy is shown, with a note saying how old it is
-  //   error    the refresh failed and there is no saved copy
-  // ARRIVED: data that turns up outside the loader (chapel numbers come from a frame, via storage).
+  //   loading  the saved copy is being read (or, for the menu, fetched from Nutrislice)
+  //   ready    a saved copy is shown
+  //   empty    nothing saved yet (the card offers Load, or links to the page that fills it in), or nothing to show
+  //   stale    a saved copy shown after a failed refresh (a Refresh button, or GCC Wrapped's loaders)
+  //   error    a load failed with nothing saved to show (the menu, or a Load button)
+  // Opening My Info reads nothing from myGCC: copies are saved when the student opens the page they come
+  // from. The schedule and degree cards read their page only when the student presses Load or Refresh.
+  // ARRIVED: data that turns up after the dashboard was drawn (chapel numbers come from a frame, via storage).
   const CARDS = ['schedule', 'degree', 'standing', 'registration', 'chapel', 'balance', 'menu', 'forums'];
   const card = {
     loading: { LOADED: 'ready', EMPTY: 'empty', STALE: 'stale', FAILED: 'error', ARRIVED: 'ready' },
@@ -139,6 +141,18 @@
     return `${Math.round(h / 24)} days ago`;
   }
 
+  // ---------- search index (content.js "Index all pages") ----------
+  //   none     never built: search matches page names only, Ask AI waits
+  //   running  reading pages one at a time, with a progress bar in the palette
+  //   paused   stopped part way (Stop, a link pressed, an error); progress is saved, Continue resumes
+  //   built    finished; never refreshed on its own (Refresh in the palette)
+  const pageIndex = {
+    none: { START: 'running' },
+    running: { DONE: 'built', PAUSE: 'paused' },
+    paused: { START: 'running' },
+    built: { START: 'running' },
+  };
+
   // ---------- AI runs: Plan with AI (builder.js) and Ask AI (content.js) ----------
   //   idle      nothing has run
   //   running   the model is working (between turns it checks for Stop)
@@ -166,5 +180,5 @@
     return run;
   }
 
-  X.machines = { JOB_MODES, jobStates, jobActive, upgradeJob, jobCourse, aiSetup, AI_BACKGROUND_STATES, CARDS, card, cardEvent, cardsStatus, cardsFooter, ago, aiRun, aiBusy, restoreAiRun };
+  X.machines = { JOB_MODES, jobStates, jobActive, upgradeJob, jobCourse, aiSetup, AI_BACKGROUND_STATES, CARDS, card, cardEvent, cardsStatus, cardsFooter, ago, pageIndex, aiRun, aiBusy, restoreAiRun };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -7,6 +7,10 @@
 (function () {
   'use strict';
   const X = window.GCCX;
+  // GCCX.mark() reads the whole page; a results list calls for it once per row, so run it once,
+  // before the next paint (a microtask), however many rows asked.
+  let markQueued = false;
+  const markSoon = () => { if (markQueued) return; markQueued = true; queueMicrotask(() => { markQueued = false; X.mark(); }); };
   if (!X || !X.machines) return;
   const M = X.machines; // state tables (machines.js)
 
@@ -311,6 +315,7 @@
               lbl.htmlFor = cb.id;
               lbl.textContent = 'Add course';
               cb.insertAdjacentElement('afterend', lbl);
+              markSoon();
             }
           }
         }
@@ -368,6 +373,7 @@
           renderDrawer(true);
         });
         anchor.parentNode.insertBefore(b, anchor);
+        markSoon();
       }
     }
     if (sc === 'main') {
@@ -1263,9 +1269,9 @@ How myGCC labels courses:
   }
 
   // Search myGCC without touching the page on screen: fetch the Add/Drop
-  // form, fill in the Course Search fields, and post it.
-  async function fetchDoc(url, init) {
-    const res = await fetch(url, { credentials: 'include', ...init });
+  // form, fill in the Course Search fields, and post it. Only Plan with AI searches this way.
+  async function fetchDoc(url, init, why = 'Plan with AI') {
+    const res = await X.readPage(url, init, why);
     if (!res.ok) throw new Error(`myGCC returned ${res.status}`);
     return new DOMParser().parseFromString(await res.text(), 'text/html');
   }
@@ -1473,7 +1479,7 @@ How myGCC labels courses:
     bgRefBusy.add(key);
     renderDrawer();
     try {
-      const doc = await fetchDoc(MAIN_URL);
+      const doc = await fetchDoc(MAIN_URL, undefined, 'Look up course number');
       const form = doc.querySelector('form');
       const field = (suffix) => doc.querySelector(`[id$="${suffix}"]`);
       if (!form || !field('tabSearch_btnSearch')) throw new Error('no search form');
@@ -1489,7 +1495,7 @@ How myGCC labels courses:
       const dept = field('tabSearch_ddlDept'); if (dept && dept.options[0]) body.set(dept.name, dept.options[0].value);
       const btn = field('tabSearch_btnSearch'); body.set(btn.name, btn.value || 'Search');
       body.set('__EVENTTARGET', ''); body.set('__EVENTARGUMENT', '');
-      const post = (f, b) => fetchDoc(new URL(f.getAttribute('action') || MAIN_URL, location.origin + MAIN_URL).href, { method: 'POST', body: b, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const post = (f, b) => fetchDoc(new URL(f.getAttribute('action') || MAIN_URL, location.origin + MAIN_URL).href, { method: 'POST', body: b, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 'Look up course number');
       const res = await post(form, body);
       const row = resultRows(res).find((r) => r.code === code);
       if (!row || !row.link) throw new Error('section not in results');
@@ -1513,34 +1519,9 @@ How myGCC labels courses:
     } finally { bgRefBusy.delete(key); renderDrawer(); }
   }
 
-  // Registered classes used to be read only off the Add/Drop main screen, so on
-  // search results / details (or a first visit) the calendar was empty until you
-  // went there. Read them in the background from the Student Schedule portlet
-  // (a plain GET of a read-only page; nothing is submitted). Its term box uses
-  // the same values as Add/Drop's.
-  async function loadRegisteredBackground() {
-    const g = gen;
-    const me = userKey();
-    if (!on || !me || screen() === 'main') return; // the main screen scrapes itself
-    try {
-      const r = await fetch('/ICS/Academics/Home.jnz?portlet=Student_Schedule', { credentials: 'same-origin' });
-      if (!r.ok) return;
-      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
-      if (!alive(g)) return;
-      const sel = [...doc.querySelectorAll('select')].find((s) => /ddlTerm$/.test(s.id) && !/Search/.test(s.id));
-      const sched = X.parseSchedule(doc);
-      if (!sel || !sel.value || !sched) return;
-      const courses = sched.courses.filter((c) => !/^(drop|withdr)/i.test(c.status || '')).map((c) => ({
-        code: c.code, title: c.title, schedule: '', meetings: c.meetings.map((m) => ({ days: m.days, start: m.start, end: m.end })), credits: c.credits,
-      }));
-      const reg = (await store.get('registered')) || {};
-      const key = me + '|' + sel.value;
-      const old = reg[key];
-      if (old && JSON.stringify(old.courses) === JSON.stringify(courses)) return;
-      reg[key] = { ts: Date.now(), courses };
-      await store.set('registered', reg);
-    } catch (e) { X.log('warn', 'plan', 'Could not load registered schedule', { err: String(e) }); }
-  }
+  // Registered classes come from the Add/Drop main screen (scraped here) and from Student Schedule
+  // (content.js scrapeCurrentPage saves them on each visit). Nothing is read in the background:
+  // myGCC serves one request per student at a time, so it would slow the student's next page.
 
   function onStorage(ch) {
     if (!on) return;
@@ -1626,7 +1607,6 @@ How myGCC labels courses:
         .then(() => renderDrawer()).catch((e) => blog('renderDrawer failed: ' + (e && e.message), { stack: e && e.stack }))
         .then(runSafe);
     });
-    safe('registered schedule', () => { loadRegisteredBackground(); }); // fills the calendar on results/details screens and on a first visit
     safe('fit results', fitResults);
     safe('search form', () => tidySearch(g));
     safe('advanced search term', () => presetAdvancedTerm(g));

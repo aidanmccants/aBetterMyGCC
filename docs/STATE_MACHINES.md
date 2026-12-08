@@ -62,18 +62,24 @@ Abandoned jobs are kept, not deleted. The drawer lists each course as added, not
 
 ## 2. Dashboard data
 
-Owner: `src/content.js`. Table: `GCCX.machines.card`. One machine per source: `schedule`, `degree`, `standing`, `registration`, `chapel`, `balance`, `menu`, `forums`. Storage: the cache keys of the same names (`menu:*` for dining; `forums` is written by `campusfeed.js`). The dashboard is on My Info only. Element: each `.x-card`, plus `.x-progress-wrap` and `.x-foot`, show the combined status.
+Owner: `src/content.js`. Table: `GCCX.machines.card`. One machine per source: `schedule`, `degree`, `standing`, `registration`, `chapel`, `balance`, `menu`, `forums`. Storage: the keys of the same names (`menu:*` for dining; `forums` is written by `campusfeed.js`). The dashboard is on My Info only. Element: each `.ux-card` shows its status.
+
+Opening My Info reads nothing from myGCC. Each copy is saved when the student opens the page it comes from (`scrapeCurrentPage` in `content.js`, `chapel.js`, `campusfeed.js`). The schedule (hero and Classes card) and the Requirements card show **Load schedule** / **Load degree information** when nothing is saved and a small **Refresh** when something is; pressing one reads that page once and saves it (`loadCard`: the card goes loading, then ready, empty, stale or error). Only one such read runs at a time, and the other buttons are disabled meanwhile. Copies older than three days say "Last updated …". Besides those buttons, only the dining menu (Nutrislice, through the background worker) is fetched. Chapel numbers stay current without a read of our own: myGCC puts the chapel frame (custom.gcc.edu) on My Info itself, and `chapel.js` saves its numbers on every visit. The Home calendar's week also loads from myGCC's events API, but only after Home has finished loading.
 
 ```
-loading --LOADED--> ready
-loading --EMPTY--> empty
-loading --STALE--> stale        (refresh failed, saved copy shown with its age)
-loading --FAILED--> error       (refresh failed, nothing saved)
-ready / empty / stale / error --REFRESH--> loading
+loading --LOADED--> ready       (a saved copy)
+loading --EMPTY--> empty        (nothing saved yet)
+loading --STALE--> stale        (a Refresh, or GCC Wrapped's loaders, failed: the saved copy stays)
+loading --FAILED--> error       (the menu, or a Load with nothing saved, failed)
+ready / empty / stale / error --REFRESH--> loading   (Load or Refresh pressed; switching dining hall)
 loading / empty / stale / error --ARRIVED--> ready   (chapel numbers arrive from a frame)
 ```
 
-`cached()` returns the same data as before and records how it got it in `cached.info[key]`: `{}`, `{ stale, ts }` or `{ failed }`.
+GCC Wrapped still calls `cached()` (`X.loaders`) while the student watches its compiling screen; `cached.info[key]` records `{}`, `{ stale, ts }` or `{ failed }`.
+
+### Why nothing reads in the background
+
+myGCC serves one request per signed-in student at a time. Measured on the live site (December 2026): Home takes 0.4 s alone but 5 s when sent behind a course page, and a read the browser has abandoned still holds the line for about 5 s. So any read the student did not ask for can make their next click wait. Every myGCC read goes through `GCCX.readPage(url, init, why)` (`src/lib.js`), which writes `myGCC read: <path> · <ms> · <why>` to the live log, and `tests/pageindex.test.js` fails if a script fetches myGCC any other way. Reads happen only right after the student asks: Index all pages, Ask AI, Plan with AI, Look up course number, Show requirement details, Load or Refresh on the My Info schedule and degree cards, GCC Wrapped, and the Home calendar's week once Home has finished loading (one events API call, about 60 ms).
 
 ## 3. AI key setup
 
@@ -116,7 +122,20 @@ Owners: Plan with AI in `src/builder.js` (machine `plan-ai`, element `#gccx-plan
 
 A Plan with AI run read back after a page load that still says `running` or `stopping` is shown as `error` with an "interrupted" note and the list of sections it had added.
 
-## 5. Smaller states
+## 5. Search index
+
+Owner: `src/content.js` (machine `page index`, element `#gccx-palette .x-index`). Table: `GCCX.machines.pageIndex`. Storage: `nav` (menu pages seen so far), `pageIndex` (`{ built, pages }`; 1.3.0 saved the page list itself and is converted when read), `pageIndexDraft` (`{ list, next, out, bytes }` while a run is part done).
+
+| State | Meaning | Allowed moves |
+|---|---|---|
+| `none` | never built: search matches page names only; Ask AI waits | START |
+| `running` | reading pages one at a time; progress bar in the palette | DONE, PAUSE |
+| `paused` | stopped part way (Stop, a link pressed, an error); progress saved | START (Continue) |
+| `built` | finished; never refreshed on its own | START (Refresh) |
+
+Every page visit also saves that tab's side menu and, for a menu page, its text. "Index all pages" skips slow pages (`GCCX.slowPage`: My Info and course pages); their text comes from visits.
+
+## 6. Smaller states
 
 | Thing | Where | State |
 |---|---|---|
@@ -147,7 +166,7 @@ Not handoffs, left as they are:
 
 ## Data cleared at sign-out
 
-When `signedout.js` sees myGCC's signed-out page it removes `schedule`, `degree`, `standing`, `balance`, `chapel`, `registration`, `nav`, `navDraft`, `pageIndex`, `pageIndexDraft`, `job`, `degreeMap`, `registered`, `homeFeed` and `forums`, and logs the list. It keeps `settings`, `ai`, `onboarding`, `whatsnewSeen`, `menu:*`, and `plans`, `planTerm`, `termOptions`.
+When `signedout.js` sees myGCC's signed-out page it removes `schedule`, `degree`, `standing`, `balance`, `chapel`, `registration`, `nav`, `navDraft`, `pageIndex`, `pageIndexDraft`, `job`, `degreeMap`, `registered`, `homeFeed`, `forums`, `nextSchedule` and `wrappedRecord`, and logs the list. It keeps `wrappedAccount` (a random ID, no name), `settings`, `ai`, `onboarding`, `whatsnewSeen`, `menu:*`, and `plans`, `planTerm`, `termOptions`.
 
 ## Known limitations
 

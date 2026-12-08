@@ -350,7 +350,7 @@
   //   'nav'       search-palette links, opened only when the student picks one: any http(s) or
   //               same-origin link; javascript:, data:, mailto: and the like are dropped.
   //   'prerender' hover prerender (links.js)        } same-origin /ICS/ pages only, no files,
-  //   'crawl'     background page index (content.js)} no sign-out/delete/drop/register... words
+  //   'crawl'     Index all pages (content.js)      } no sign-out/delete/drop/register... words
   //   'ai'        Ask AI's read_page: as above, plus no financial or GPA pages, and only URLs the
   //               run has already seen (search results or links on a page it read), so page text
   //               written by someone else cannot steer the model to an arbitrary address.
@@ -488,6 +488,36 @@
     }
     return { open: false, text: 'closed' };
   }
+  // ---------- reading myGCC pages ----------
+  // myGCC answers one request per student at a time, and finishes a request even after the browser
+  // drops it. A page read the student did not ask for therefore makes their next click wait for it
+  // (measured 2026-12-07: Home 0.5 s alone, 5 s behind one course page). So the extension reads a
+  // myGCC page only when the student has just asked for something that needs it (Ask AI, Plan with
+  // AI, Look up course number, Wrapped, Index all pages, Show requirement details, Load or Refresh on
+  // a My Info card), plus the Home calendar's week once Home has finished loading (one events API
+  // call). Everything else comes from pages the student opens. Every read goes through here, so the live log lists each one.
+  async function readPage(url, init, why) {
+    const t0 = Date.now();
+    let status = 'failed';
+    try {
+      const res = await fetch(url, { credentials: 'include', ...init });
+      status = res.status;
+      return res;
+    } finally {
+      const ms = Date.now() - t0;
+      let path = String(url);
+      try { const u = new URL(path, typeof location !== 'undefined' ? location.origin : undefined); path = u.pathname + u.search; } catch (e) { /* keep as given */ }
+      log('info', 'read', `myGCC read: ${path} · ${ms} ms · ${why || 'unlabeled'}`, { status, ms, why });
+      try { console.debug('[aBetterMyGCC] read', path, ms + ' ms', why || 'unlabeled', status); } catch (e) { /* no console */ }
+    }
+  }
+  // Pages myGCC takes seconds to build (course pages about 5 s, My Info about 3.5 s): the page index
+  // leaves them out, and picks up their text when the student opens them.
+  const SLOW_PAGES = [/^\/ics\/my_info(\/|$)/i, /^\/ics\/academics\/[a-z]{2,5}\/[a-z]{2,5}_\d/i];
+  function slowPage(href) {
+    try { return SLOW_PAGES.some((re) => re.test(new URL(href, 'https://my.gcc.edu').pathname)); } catch (e) { return false; }
+  }
+
   // What a student sees: public hours and keycard hours together. A keycard-only period is open
   // (students have cards), flagged keycard: true. Shape: { open, keycard, text, pub, card }, where
   // text describes the period that decides the status and pub / card are each schedule's own
@@ -501,11 +531,46 @@
     return { open: false, keycard: false, text: (pub || card).text, pub, card };
   }
 
+  // ---------- classes that stand in for :has() on an ancestor ----------
+  // A stylesheet rule like `A:has(x) B` makes Chrome recheck large parts of the page every time
+  // any element is inserted, on every myGCC page, and myGCC inserts many while it loads (its
+  // dialogs): on My Info that was about a second of extra style work. So the stylesheets use
+  // these classes instead, and mark() sets them from the same selectors. It runs when the page
+  // has been parsed and at load; code that adds one of the elements a selector looks for calls
+  // it again. The `gxh-` prefix keeps contrast.js (which skips `gccx-` classes) working.
+  // A :has() on the element being styled itself is cheap and stays in the CSS.
+  const MARKS = [
+    ['gxh-adv', '.pt_CourseSchedules div:has(> .row [id$="ddlCourseFrom"])'], // advsearch.css
+    ['gxh-adv-actions', '.pt_CourseSchedules div:has(> .row [id$="ddlCourseFrom"]) > .row:has([id$="btnSearch"])'],
+    ['gxh-detail-row', '.row:has(> .col-xs-2 > .gccx-save-detail)'], // theme.css, Add/Drop details
+    ['gxh-detail-col', '.col-xs-2:has(> .gccx-save-detail)'],
+    ['gxh-addcell', '.pt_CourseSchedules td:has(> .gccx-addlbl)'],
+    ['gxh-submitrow', '.pt_CourseSchedules .tabbox > .row:has(input[type="submit"])'],
+    ['gxh-reftab', '.pt_CourseSchedules .tabbox:has([id$="tbRefNum1"])'],
+    ['gxh-again', '.pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"])'],
+    ['gxh-topicrow', '.pt_ForumPortlet .pSection > .row:has(.topic-options)'], // forums.css
+    ['gxh-selectrow', '.gccx-acad-records .gccx-rec-part tr:has(select)'], // academics.css
+  ];
+  function mark() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    for (const [cls, sel] of MARKS) {
+      try {
+        document.querySelectorAll('.' + cls).forEach((el) => { if (!el.matches(sel)) el.classList.remove(cls); });
+        document.querySelectorAll(sel).forEach((el) => el.classList.add(cls));
+      } catch (e) { log('warn', 'content', `mark ${cls} failed: ${e.message || e}`); }
+    }
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.addEventListener) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark);
+    else mark();
+    window.addEventListener('load', mark);
+  }
+
   root.GCCX = {
-    demo: !!demo, loc, go, alive, fitFrame, onLook,
+    demo: !!demo, loc, go, alive, fitFrame, onLook, mark,
     log, aiErrorText, aiSetupText, pulseHTML, machine, safeUrl, handoff,
     clean, parseRange, parseDays, fmtTime, parseSchedule, parseDegree, parseChapel,
     parseBalances, parseNav, parseUser, parseCourseLinks, titleCase, prettyRoom,
-    easternNow, buildingStatus, facilityStatus,
+    easternNow, buildingStatus, facilityStatus, readPage, slowPage,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -38,3 +38,26 @@ html.gccx-dark #gccx-palette .x-answer p.x-err { color: var(--x-accent); }
 #gccx-palette .x-answer .x-ask-stop:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; border-radius: 2px; }
 
 #gccx-palette .x-hint { line-height: 1.4; }
+
+/* Page index: what search covers, and the Index all pages job with its progress bar (content.js indexBarHTML) */
+#gccx-palette .x-index {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  padding: 10px 20px; border-top: 1px solid var(--x-rule); font-size: 14px; line-height: 1.4; color: var(--x-muted);
+}
+#gccx-palette .x-index:empty { display: none; }
+#gccx-palette .x-index span { flex: 1 1 16em; }
+#gccx-palette .x-index progress {
+  flex: 1 1 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; overflow: hidden;
+  background: var(--x-ground-muted); accent-color: var(--x-accent);
+}
+#gccx-palette .x-index progress::-webkit-progress-bar { background: var(--x-ground-muted); }
+#gccx-palette .x-index progress::-webkit-progress-value { background: var(--x-accent); transition: width .2s; }
+#gccx-palette .x-index progress::-moz-progress-bar { background: var(--x-accent); }
+#gccx-palette .x-index button {
+  font: 500 14px/1 var(--x-sans); color: var(--x-ink); cursor: pointer; white-space: nowrap;
+  padding: 7px 12px; border-radius: var(--x-radius-chip, 6px); border: 1px solid var(--x-rule); background: var(--x-surface);
+}
+#gccx-palette .x-index button:hover { background: var(--x-ground-muted); }
+#gccx-palette .x-index button:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+#gccx-palette .x-index[data-gccx-state="none"] button { border-color: var(--x-accent); color: var(--x-accent); }
+@media (prefers-reduced-motion: reduce) { #gccx-palette .x-index progress::-webkit-progress-value { transition: none; } }

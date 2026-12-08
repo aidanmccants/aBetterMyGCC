@@ -140,6 +140,16 @@ parsers('forums: latest post per forum, attribution split, rows without a post s
   assert.equal(F.parseForums(dom(forumPage(lots))).length, 8);
 });
 
+// The Forums card on My Info (live markup, 2026-12-08): no forum grid, a list of recent posts.
+parsers('forums: the recent-posts card on My Info', () => {
+  const post = (t, forum, by, when) => `<div class="forum-post-info postLinkLarge"><div role="gridcell"><span class="forum-post-icon" role="img"></span><div class="post-link"><a class="unRead" href="/ICS/My_Info/Student.jnz?portlet=Forums&amp;screen=PostView&amp;p=${t.length}">${t}</a><div class="post-attribution">in <a href="/ICS/My_Info/Student.jnz?portlet=Forums&amp;screen=TopicView&amp;t=${forum}">${forum}</a> by ${by}<span class="d-block">on ${when}</span></div></div></div></div>`;
+  const d = dom(`<div class="styled-box recent-post" role="grid"><div class="styled-box-title" role="row"><div role="gridcell"><a href="/ICS/My_Info/Student.jnz?portlet=Forums">More recent posts</a><h4>Recent posts:</h4></div></div>${post('Selling HUMA 100 Book!', 'Books', 'Abigail Anna Hollinshead', 'Tue 12/8/2026 at 9:58 AM')}${post('Ride home', 'Rides', 'Jo Public', 'Mon 12/7/2026 at 8:00 PM')}</div>`);
+  const f = F.parseForums(d);
+  assert.equal(f.length, 2);
+  assert.deepEqual(f[0], { forum: 'Books', forumHref: O + '/ICS/My_Info/Student.jnz?portlet=Forums&screen=TopicView&t=Books', title: 'Selling HUMA 100 Book!', href: O + '/ICS/My_Info/Student.jnz?portlet=Forums&screen=PostView&p=22', by: 'Abigail Anna Hollinshead', when: 'Tue 12/8/2026 at 9:58 AM' });
+  assert.deepEqual([f[1].forum, f[1].by], ['Rides', 'Jo Public']);
+});
+
 parsers('forumsUrl: first same-origin forums link, else the fallback', () => {
   assert.equal(F.forumsUrl(dom('<a href="https://other.example/forums.jnz">x</a><a href="/ICS/Campus_Life/Forums.jnz?portlet=Forums&amp;screen=Main">y</a>')), '/ICS/Campus_Life/Forums.jnz?portlet=Forums&screen=Main');
   assert.equal(F.forumsUrl(dom('<a href="/ICS/Other">z</a>')), '/ICS/Campus_Life/Forums.jnz?portlet=Forums');
@@ -150,44 +160,33 @@ test('load never throws: an unknown key, or no signed-in user, resolves failed',
   assert.deepEqual(await F.load('homeFeed'), { data: null, info: { failed: true } }); // no document in Node
 });
 
-parsers('load: fresh, cached within the TTL, stale on failure, failed with nothing saved', async () => {
+parsers('load: saves what the open page shows, else returns the saved copy, and never fetches', async () => {
   const store = {};
   const realStorage = globalThis.chrome.storage;
   globalThis.chrome.storage = { local: { get(k, cb) { cb({ [k]: store[k] }); }, set(o, cb) { Object.assign(store, o); if (cb) cb(); } } };
-  globalThis.document = dom('<div id="welcomeBackBar">Welcome back Demo Student My profile</div>');
-  globalThis.document.body.classList.add('logged-in');
+  const bar = '<div id="welcomeBackBar">Welcome back Demo Student My profile</div>';
+  const page = (html) => { globalThis.document = dom(bar + html); globalThis.document.body.classList.add('logged-in'); };
   const realFetch = globalThis.fetch;
-  let calls = 0, fail = false;
-  globalThis.DOMParser = class { parseFromString(h) { return parseHTML(h).document; } };
-  globalThis.fetch = async (url) => {
-    calls++;
-    if (fail) return { ok: false, status: 404 };
-    assert.match(String(url), /^https:\/\/my\.gcc\.edu\/ICS\//);
-    return { ok: true, status: 200, text: async () => forumPage(frow('Campus', '<div class="post-link"><a href="/ICS/p">Hi</a></div><div class="post-attribution">by A on B</div>')) };
-  };
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('load must not fetch'); };
   try {
+    page(forumPage(frow('Campus', '<div class="post-link"><a href="/ICS/p">Hi</a></div><div class="post-attribution">by A on B</div>')));
     let r = await F.load('forums');
     assert.deepEqual(r.info, {});
     assert.equal(r.data[0].title, 'Hi');
     assert.equal(store.forums.user, 'Demo Student');
-    assert.equal(calls, 1);
+    const ts = store.forums.ts;
+    await F.load('forums');
+    assert.equal(store.forums.ts, ts); // unchanged posts are not written again
+    page('<p>Some other page</p>');
     r = await F.load('forums');
-    assert.equal(calls, 1); // served from the saved copy
-    fail = true;
-    r = await F.load('forums', true);
-    assert.equal(calls, 2);
-    assert.equal(r.info.stale, true);
-    assert.equal(r.data[0].title, 'Hi');
-    delete store.forums;
-    r = await F.load('forums', true);
-    assert.deepEqual(r, { data: null, info: { failed: true } });
+    assert.equal(r.data[0].title, 'Hi'); // the copy saved on the Forums page
     store.forums = { ts: Date.now(), user: 'Someone Else', data: [{ title: 'private' }] };
-    fail = false;
     r = await F.load('forums');
-    assert.equal(r.data[0].title, 'Hi'); // another person's saved copy is not used
+    assert.deepEqual(r, { data: null, info: {} }); // another person's saved copy is not used
+    assert.equal(calls, 0);
   } finally {
     globalThis.fetch = realFetch;
-    delete globalThis.DOMParser;
     delete globalThis.document;
     globalThis.chrome.storage = realStorage;
   }

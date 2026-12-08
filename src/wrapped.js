@@ -495,7 +495,7 @@
     const X = window.GCCX;
     const url = X && X.safeUrl ? X.safeUrl(SCHEDULE_URL, 'fetch') : null;
     if (!url || !X.parseSchedule) return null;
-    const res = await fetch(url, { credentials: 'include' });
+    const res = await X.readPage(url, undefined, 'GCC Wrapped');
     if (!res.ok) throw new Error(`${res.status}`);
     return X.parseSchedule(new DOMParser().parseFromString(await res.text(), 'text/html'));
   }

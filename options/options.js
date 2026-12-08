@@ -188,3 +188,15 @@ const openTab = (url) => chrome.tabs.create({ url });
 $('#demo-btn').addEventListener('click', () => openTab(chrome.runtime.getURL('demo/index.html')));
 $('#openlog').addEventListener('click', () => openTab(chrome.runtime.getURL('logs/log.html')));
 $('#welcome').addEventListener('click', async () => { await chrome.storage.local.set({ onboarding: 'pending' }); openTab('https://my.gcc.edu/ICS/'); });
+
+// Ask AI answers from the page index, built in myGCC's search palette (content.js "Index all pages").
+// 1.3.0 saved the page list itself as `data`.
+function showIndexStatus(rec) {
+  const d = rec && rec.data;
+  const pages = Array.isArray(d) ? d : (d && d.pages) || [];
+  const built = Array.isArray(d) ? rec.ts : d && d.built;
+  const el = document.getElementById('index-status');
+  if (el) el.textContent = built ? `Pages indexed ${new Date(built).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} (${pages.length} pages).` : 'Not indexed yet.';
+}
+chrome.storage.local.get('pageIndex', ({ pageIndex }) => showIndexStatus(pageIndex));
+chrome.storage.onChanged.addListener((ch) => { if (ch.pageIndex) showIndexStatus(ch.pageIndex.newValue); });

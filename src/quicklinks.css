@@ -160,5 +160,6 @@ html.gccx .pt_ResourcesPortlet table.resources-footable td.name-cell { flex: 1 0
 html.gccx .pt_ResourcesPortlet table.resources-footable td.description-cell { flex: 1 0 100%; }
 html.gccx .pt_ResourcesPortlet table.resources-footable td.description-cell:is(td, #gccx-ql):not(:has(:not(:empty))):not(:has(img)) { display: none !important; }
 html.gccx .pt_ResourcesPortlet table.resources-footable td.source-cell:is(td, #gccx-ql):empty { display: none !important; }
-html.gccx .pt_ResourcesPortlet table.resources-footable td.status-cell:is(td, #gccx-ql):has(span:not(:empty)) + td.source-cell::before { content: "·"; margin-right: 6px; color: var(--x-faint); }
+/* the dot between a status and its source belongs to the status cell: a :has() on a cell before the one styled made Chrome recheck the page on every insert */
+html.gccx .pt_ResourcesPortlet table.resources-footable td.status-cell:is(td, #gccx-ql):has(span:not(:empty)):has(+ td.source-cell:not(:empty))::after { content: "·"; margin-left: 6px; color: var(--x-faint); }
 html.gccx .pt_ResourcesPortlet table.resources-footable .footable-toggle { display: none !important; }
