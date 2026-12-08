@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>aBetterMyGCC Privacy Policy</title>
+<meta name="description" content="Privacy policy for aBetterMyGCC, an unofficial browser extension that improves the myGCC portal: what it reads, where that information is kept, and what it sends.">
+<link rel="canonical" href="https://abettermygcc.mccants.link/privacy">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png">
+<link rel="preload" href="/fonts/GeneralSans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/GeneralSans-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css?v=4">
+</head>
+<body>
+<header class="nav">
+  <div class="container">
+    <a class="mark" href="/"><img src="/icon-48.png" alt="" width="28" height="28">aBetterMyGCC</a>
+    <div class="nav-links">
+      <a href="/how-to">How to use</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a class="btn btn--ink" href="/chrome">Add to Chrome</a>
+    </div>
+  </div>
+</header>
+<main class="doc">
+<div class="container">
+  <h1>aBetterMyGCC Privacy Policy</h1>
+  <p class="date">Effective December 8, 2026</p>
+
+  <p>aBetterMyGCC is an unofficial browser extension that improves the myGCC portal at my.gcc.edu. This policy explains what it reads, where that information is kept, and what it sends. It is not made by or affiliated with Grove City College.</p>
+
+  <h2>The short version</h2>
+  <ul>
+    <li>Everything aBetterMyGCC reads from your myGCC account is stored only in Chrome on your computer, unless you choose Compare online in GCC Wrapped.</li>
+    <li>The extension has no accounts, no analytics, no advertising and no tracking. The developer receives your data only if you press Compare online and agree on the GCC Wrapped site, which the developer runs.</li>
+    <li>Data leaves your computer only to (a) Grove City College’s own servers, (b) the public Nutrislice dining menu service, which receives nothing about you, (c) the AI service you chose, only if you add your own API key and use Plan with AI or Ask AI, and (d) the GCC Wrapped site, only if you press Compare online.</li>
+  </ul>
+
+  <h2>What aBetterMyGCC reads</h2>
+  <p>While you are signed in to myGCC, the extension reads these from your own myGCC pages (my.gcc.edu, and the chapel attendance frame on custom.gcc.edu):</p>
+  <ul>
+    <li>Your name, to greet you on My Info</li>
+    <li>Your class schedule: courses, times, rooms, instructors and dates</li>
+    <li>Your chapel attendance totals</li>
+    <li>Your GPA, credits and degree requirements summary (the GPA is hidden on screen until you press and hold it)</li>
+    <li>Course search results and section details, including reference numbers, on the Add/Drop pages</li>
+    <li>The text and links of myGCC pages, used to build the quick-search index and to answer Ask AI questions. The quick-search index can include text from your Financial pages, such as an account balance; Ask AI never opens or sends those pages.</li>
+    <li>For GCC Wrapped, this term’s and next term’s course schedules, and the residence hall and year you pick in Wrapped</li>
+  </ul>
+  <p>It does not read or store your myGCC password or other login details.</p>
+
+  <h2>What is stored, and where</h2>
+  <p>The extension saves the following with Chrome’s local extension storage (<code>chrome.storage.local</code>) on your computer only. It is not synced to your Google account.</p>
+  <ul>
+    <li><strong>Settings:</strong> theme, which features are on, GPA hiding, your preferred dining hall, design theme, holiday-theme and animation preferences, and whether the welcome screen has been shown.</li>
+    <li><strong>Your course plan:</strong> the sections you saved, with their codes, times, professors and reference numbers.</li>
+    <li><strong>Cached copies of the information listed above</strong> (schedule, chapel, GPA and degree progress, registration, page index) so the dashboard and search load quickly. This cache is tied to the name of the signed-in person, so on a shared computer one person’s information is not shown to another.</li>
+    <li><strong>Dining menu cache:</strong> the public menu text, kept for a few hours.</li>
+    <li><strong>Your AI settings, if you add them:</strong> the service, model and your API key.</li>
+    <li><strong>GCC Wrapped:</strong> your Wrapped record and a random ID for this browser. The ID contains no name; Compare online uses it so the GCC Wrapped site recognizes a later link from the same browser.</li>
+  </ul>
+  <p>The extension also keeps your theme choice in the my.gcc.edu page’s local storage (so pages don’t flash the wrong color), and a few temporary flags in session storage that disappear when the tab closes. The demo page, if you use it, stores its fictional data under separate keys.</p>
+  <p>The live log page (opened from the toolbar icon) shows the extension’s activity, including AI requests, while the page is open. Log entries are passed straight to that page and are never saved.</p>
+  <p>To delete everything aBetterMyGCC has stored, remove the extension from <code>chrome://extensions</code>. You can also remove your AI key at any time on the extension’s settings page.</p>
+
+  <h2>What it sends, and to whom</h2>
+  <ul>
+    <li><strong>Grove City College (my.gcc.edu, custom.gcc.edu).</strong> The extension reads your own myGCC pages, using your existing sign-in, only right after you ask for something that needs them: for example Load or Refresh on a My Info card, Index all pages, Ask AI, Plan with AI or GCC Wrapped. The one exception is the Home calendar: after Home has finished loading, the extension asks myGCC for that week’s events. Otherwise it saves what is on the myGCC pages you open yourself. When you press Register all, it fills in and submits myGCC’s own Add by Reference form for you. What it reads goes nowhere except as described on this page. Links to other websites (for example gcc.edu, D2L, CashNet or the Community tab tools) simply open in a new tab; the extension sends them nothing.</li>
+    <li><strong>Nutrislice (gcc.api.nutrislice.com).</strong> To show dining menus, the extension requests the public Hicks and MAP menus for the current date and meal. These requests contain no information about you.</li>
+    <li><strong>The AI service you choose, only if you use Plan with AI or Ask AI.</strong> These features are off until you paste your own API key from Anthropic (api.anthropic.com), OpenAI (api.openai.com), xAI (api.x.ai) or Google (generativelanguage.googleapis.com) on the settings page, and Chrome asks you to allow access to that one service. When you then use them, the extension sends that service: what you typed; for Plan with AI, the codes and meeting times of courses you are registered for or have planned, the term name, and the course search results it finds; for Ask AI, the text and links of the myGCC pages it looks up to answer your question. Requests use your own key, are billed to your account with that service, and are governed by that service’s privacy policy. Your key is stored only in Chrome on your computer and is sent only to the service you chose. If you remove the key, the extension’s permission for that service is also removed. Nothing is sent to any AI service unless you add a key and use these features.</li>
+    <li><strong>GCC Wrapped (gccwrapped.mccants.link), only if you press Compare online.</strong> GCC Wrapped is a separate site run by the developer of aBetterMyGCC; it is not part of Grove City College. Before anything opens, the extension lists what the link holds: your first and last name (no middle name); your class year and level, credits and chapel attendance; this term’s and next term’s courses, with rooms, meeting times and instructors; the residence hall and year you picked in Wrapped; and the random ID for this browser. The link carries this after the <code>#</code>, so it is not sent to the server when the page opens. The site shows it all again and uploads nothing unless you agree there. If you agree, the site keeps your name and this browser’s ID; your course sections and class days and times, this term and next; next term’s course titles and credits; and your Wrapped numbers, including your main building and most-seen professor. It does not keep your rooms or instructor list. A term’s stats are deleted 30 days after the term ends, and you can delete your account on the site at any time. The site explains all of this again, and how to delete your account, on its consent screen. The GCC Wrapped site can also tell whether aBetterMyGCC is installed, and which version.</li>
+    <li><strong>Fonts (fonts.gstatic.com).</strong> The extension’s typefaces are loaded from Google Fonts. As with any website that uses Google Fonts, Google receives your IP address and browser details with that request. No code is loaded, only font files.</li>
+    <li><strong>Feedback.</strong> The Feedback button sends nothing by itself. If you add a screenshot, Chrome asks you to share the tab, one frame is captured on your computer, and sharing stops right away. The note and screenshot are copied to your clipboard, or placed in an email draft; they reach the developer (at abettergcc@aidanmccants.com or on Telegram) only if you choose to send them yourself.</li>
+  </ul>
+  <p>aBetterMyGCC does not sell or rent your information, and shares it only as described above, when you choose to. It does not use it for advertising, for credit or lending decisions, or for anything other than the features described above.</p>
+
+  <h2>Cookies and tracking</h2>
+  <p>aBetterMyGCC does not set cookies and does not use tracking pixels, web beacons, fingerprinting or any analytics or advertising service. When it reads your myGCC pages, Chrome sends Grove City College’s own sign-in cookies with those requests, exactly as it does when you visit the pages yourself. The extension does not read, copy or change those cookies.</p>
+
+  <h2>Links to other websites</h2>
+  <p>aBetterMyGCC links to other websites, such as gcc.edu, D2L, CashNet, the dining menu site and the tools in the Community tab. Apart from GCC Wrapped, those sites are not run by the developer of aBetterMyGCC and have their own privacy policies, which may differ from this one. The developer is not responsible for how they handle your information.</p>
+
+  <h2>Security</h2>
+  <p>Your information stays in Chrome’s storage on your computer, except what you send with Compare online, and every request the extension makes uses HTTPS. Anyone who can use your Chrome profile can see what the extension has stored, including an AI key if you added one, so treat that key like a password and remove it on the settings page if you share the computer. No method of storing or sending data is completely secure, and the developer cannot guarantee absolute security.</p>
+
+  <h2>Children’s privacy</h2>
+  <p>aBetterMyGCC is meant for college students and does not knowingly collect information from children under 13.</p>
+
+  <h2>Changes</h2>
+  <p>This policy is effective as of the date at the top of this page. If it changes, the new version will be posted here with a new effective date. If a change affects what the extension collects or where it sends information, the extension will also show a notice in the extension before the change takes effect.</p>
+
+  <h2>Contact</h2>
+  <p>Questions? Contact the developer at <a href="mailto:abettergcc@aidanmccants.com">abettergcc@aidanmccants.com</a>.</p>
+
+
+</div>
+</main>
+<footer class="foot">
+  <div class="container">
+    <p class="word">aBetterMyGCC</p>
+    <nav aria-label="Footer">
+      <a href="/chrome">Add to Chrome</a>
+      <a href="/firefox">Add to Firefox</a>
+      <a href="/how-to">How to use</a>
+      <a href="/privacy">Privacy policy</a>
+      <a href="/terms">Terms of use</a>
+      <a href="https://github.com/aidanmccants/aBetterMyGCC">Source code</a>
+      <a href="mailto:abettergcc@aidanmccants.com">abettergcc@aidanmccants.com</a>
+    </nav>
+    <p class="legal">aBetterMyGCC is not made by, affiliated with, or endorsed by Grove City College. The screenshots are of myGCC with the extension; the student’s name, classes and other personal details were replaced.</p>
+  </div>
+</footer>
+</body>
+</html>

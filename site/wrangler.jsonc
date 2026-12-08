@@ -1,0 +1,21 @@
+// abettermygcc.mccants.link: the promo page, terms and privacy policy.
+// Static files only (public/), no Worker script. Cloudflare Workers Builds deploys this
+// folder on every push to master; see README.md.
+{
+  "name": "abettermygcc-site",
+  "compatibility_date": "2026-12-01",
+  // Fetches the General Sans files into public/fonts/ (not in git: the font license forbids
+  // redistributing them). Runs before every deploy and wrangler dev.
+  "build": { "command": "node fonts.mjs" },
+  "assets": {
+    "directory": "./public",
+    // /privacy serves public/privacy.html; /privacy.html redirects to /privacy
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "abettermygcc.mccants.link", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false
+}

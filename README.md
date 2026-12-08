@@ -66,11 +66,16 @@ Click the extension's icon to turn the look, the dashboard or the promo banners 
 - Chapel attendance is read from the chapel frame on `custom.gcc.edu`, which myGCC itself embeds.
 - Batch add uses only myGCC's own forms. It never touches the Drop checkboxes. Clicking **Add N courses** asks you to confirm before anything is submitted.
 
+## License
+
+The code is under the [MIT License](LICENSE): use it, change it and share it. That license does not cover the aBetterMyGCC name, icons or logo; a copy or fork needs its own name and icon. Improvements are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## For developers
 
 - [AGENTS.md](AGENTS.md): how to run the tests, the rules that are easy to break, and how to test in the demo.
 - [docs/STATE_MACHINES.md](docs/STATE_MACHINES.md): every state machine (registration job, dashboard data, AI setup, AI runs), the handoff keys and their expiry times, and known limitations.
 - [docs/LOADING.md](docs/LOADING.md): how the extension loads myGCC data (only when the student asks, with Load and Refresh buttons) and keeps pages fast.
+- [CONTRIBUTING.md](CONTRIBUTING.md): sending an improvement.
 - Tests: `npm test`.
 
 ## Development / Releasing
