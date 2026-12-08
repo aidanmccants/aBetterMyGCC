@@ -1,0 +1,28 @@
+/* abettermygcc.mccants.link. The CSP (_headers) allows only this file: no inline styles, no web fonts. */
+:root {
+  color-scheme: light dark;
+  --ink: #1d1a17; --muted: #6b645d; --bg: #f8f6f2; --rule: #e6e0d8; --accent: #a60000;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #ece6df; --muted: #a8a097; --bg: #141211; --rule: #2e2a27; --accent: #e2645b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); }
+.top { max-width: 760px; margin: 0 auto; padding: 20px 24px 0; }
+.top a { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.top img { width: 28px; height: 28px; }
+main { max-width: 760px; margin: 0 auto; padding: 40px 24px 80px; }
+h1 { font-size: 34px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 36px 0 8px; }
+p, li { margin: 0 0 12px; }
+ul { padding-left: 22px; }
+code { font-size: .9em; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0 20px; }
+.date, .small { color: var(--muted); }
+.small { font-size: 15px; }
+.lead { font-size: 20px; margin-bottom: 24px; }
+.get { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 32px; padding: 0; list-style: none; }
+.get a { display: inline-block; padding: 10px 18px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+.get a.plain { background: none; color: var(--accent); border: 1px solid var(--rule); }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; }
