@@ -5,6 +5,7 @@ The extension's promo site: what it does, where to get it, the terms and the pri
 | Path | File |
 |---|---|
 | `/` | `public/index.html`: hero, three features, themes, what it needs, download |
+| `/how-to` | `public/how-to.html`, how to use each feature (`/help` and `/guide` redirect here) |
 | `/terms` | `public/terms.html` (`/terms-of-use` redirects here) |
 | `/privacy` | `public/privacy.html` (`/privacy.html`, `/privacypolicy` and `/privacy-policy` redirect here) |
 | `/chrome`, `/firefox` | redirects to the store pages (`public/_redirects`) |

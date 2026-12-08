@@ -103,10 +103,24 @@ main p a, .doc a { color: var(--color-accent-2); text-decoration-color: currentC
 .doc hr { border: 0; border-top: var(--rule-hair) solid var(--color-rule); margin: var(--space-2xl) 0 var(--space-lg); }
 .doc .small { font-size: var(--text-sm); color: var(--color-muted); }
 
+/* ---- how-to guide ---- */
+.guide .toc { margin: 0 0 var(--space-2xl); padding-block: var(--space-lg); border-block: var(--rule-hair) solid var(--color-rule); }
+.guide .toc ol { columns: 2; column-gap: var(--gap-columns); margin: 0; padding-left: var(--space-lg); }
+.guide .toc li { break-inside: avoid; margin: 0 0 var(--space-2xs); }
+.guide h2 { scroll-margin-top: var(--space-xl); }
+.guide ol, .guide ul { padding-left: var(--space-lg); }
+.guide li > ul { margin-top: var(--space-xs); }
+.guide .shot { margin: var(--space-md) 0 var(--space-lg); }
+.guide b { color: var(--color-ink); font-weight: 600; }
+.doc kbd { font: inherit; font-size: var(--text-sm); padding: 0 0.4em; border: var(--rule-hair) solid var(--color-rule-2); border-radius: 4px; background: var(--color-paper-2); color: var(--color-ink); white-space: nowrap; }
+.features .pane .more { margin-top: var(--space-md); }
+.nav-links a[aria-current="page"] { color: var(--color-ink); text-decoration: underline; }
+
 /* ---- small screens ---- */
 @media (max-width: 60rem) {
   .hero .container, .features .container, .needs .container, .close .container, .themes .head { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); min-height: 0; max-height: none; }
   .features .pane { position: static; }
   .rows > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xs); }
   .nav-links a:not(.btn) { display: none; }
+  .guide .toc ol { columns: 1; }
 }
