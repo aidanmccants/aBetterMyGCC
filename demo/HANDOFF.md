@@ -22,7 +22,7 @@ Toolbar icon, then **Open demo** (or go to `chrome-extension://<id>/demo/index.h
 ## Verified
 Tested in an isolated Playwright Chromium with the extension unpacked, driven over CDP:
 - Dashboard: classes, registration card, hero stats, chapel via the frame, dining, and at-a-glance.
-- Ctrl K with the content index (38 pages).
+- Ctrl K with the content index (38 pages). Since the change to reads only on request (December 2026) the index is built with Index all pages in the palette; check it again in the demo.
 - Add/Drop: fit and conflict tags, Save lock, ghost blocks, details page, and the Register-all dry run.
 - Degree roadmap and Find open sections.
 - Schedule page, dark mode, welcome screen, and the storage namespace.

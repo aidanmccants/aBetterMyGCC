@@ -106,12 +106,30 @@
     if (el.tagName === 'HR') set(el, 'border-color', 'var(--x-rule-strong)');
   }
 
+  // The pass runs in slices of about 8 ms. Done in one go it held the page for ~300 ms while
+  // myGCC was still loading, which delayed myGCC's own scripts and the frames on My Info.
+  const work = [];
+  let walker = null, slicing = false;
   function sweep(node) {
     if (!root.classList.contains('gccx-dark') || !node || node.nodeType !== 1) return;
-    fix(node);
-    const w = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
-    let n;
-    while ((n = w.nextNode())) fix(n);
+    work.push(node);
+    if (!slicing) { slicing = true; setTimeout(slice, 0); }
+  }
+  function slice() {
+    if (!root.classList.contains('gccx-dark')) { work.length = 0; walker = null; slicing = false; return; }
+    const end = performance.now() + 8;
+    while (performance.now() < end) {
+      if (!walker) {
+        const node = work.shift();
+        if (!node) { slicing = false; return; }
+        if (!node.isConnected) continue;
+        fix(node);
+        walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+      }
+      const n = walker.nextNode();
+      if (n) fix(n); else walker = null;
+    }
+    setTimeout(slice, 0);
   }
 
   function restore() {

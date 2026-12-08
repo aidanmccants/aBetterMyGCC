@@ -61,7 +61,6 @@ html.gccx .gccx-fb-close {
   border-radius: var(--x-radius-control);
 }
 html.gccx .gccx-fb-close:hover { color: var(--x-ink); background: var(--x-ground-muted); }
-html.gccx .gccx-fb-scope { margin: 8px 0 0; font-weight: 600; font-size: 13px; color: var(--x-ink); }
 html.gccx .gccx-fb-help { margin: 6px 0 10px; color: var(--x-muted); font-size: 13px; }
 html.gccx .gccx-fb-label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 13px; color: var(--x-ink); }
 

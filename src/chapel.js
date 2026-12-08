@@ -1,6 +1,5 @@
-// Runs inside the chapel attendance frame (custom.gcc.edu), which myGCC embeds
-// on the My Info > Chapel Attendance page and which aBetterMyGCC loads in a hidden
-// frame on the homepage. Reads the attendance table and caches it.
+// Runs inside the chapel attendance frame (custom.gcc.edu), which myGCC embeds on the
+// My Info > Chapel Attendance page. Reads the attendance table and saves it for the dashboard.
 (function () {
   'use strict';
   if (!window.GCCX || !window.GCCX.handoff) return; // lib.js is loaded first in this frame (manifest)
@@ -27,10 +26,14 @@
   };
   if (data.required == null) return;
   // The myGCC page records whose session started the load (GCCX.handoff, 60 seconds); the frame
-  // itself has no name on it. Opened directly, or too late, there is no one to file it under.
-  window.GCCX.handoff.take('local', 'chapelPending').then((pending) => {
-    const user = pending && pending.user;
-    if (!user) return;
-    chrome.storage.local.set({ chapel: { ts: Date.now(), user, data } });
-  });
+  // itself has no name on it. The page and this frame load side by side, so wait a few seconds
+  // for the page to write it. Opened directly, or too late, there is no one to file it under.
+  let tries = 0;
+  (function file() {
+    window.GCCX.handoff.take('local', 'chapelPending').then((pending) => {
+      const user = pending && pending.user;
+      if (!user) { if (++tries < 10) setTimeout(file, 500); return; }
+      chrome.storage.local.set({ chapel: { ts: Date.now(), user, data } });
+    });
+  })();
 })();

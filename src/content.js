@@ -7,7 +7,9 @@
   const root = document.documentElement;
 
   const DEFAULTS = { enabled: true, theme: 'auto', designTheme: 'gcc', holidayThemes: true, dashboard: true, hidePromos: true, hideGpa: true, hall: 'hicks-cafe' };
-  const TTL = { schedule: 6 * 3600e3, degree: 24 * 3600e3, chapel: 3 * 3600e3, balance: 6 * 3600e3, nav: 24 * 3600e3, pageIndex: 24 * 3600e3, standing: 24 * 3600e3, registration: 6 * 3600e3, nextSchedule: 6 * 3600e3 };
+  // How long a copy read for GCC Wrapped is reused (Wrapped's loaders below). The dashboard shows
+  // saved copies of any age; the search index and menu list never expire (Refresh in the palette).
+  const TTL = { schedule: 6 * 3600e3, standing: 24 * 3600e3, nextSchedule: 6 * 3600e3 };
 
   // Pages the redesign does not handle well fall back to stock myGCC: no `gccx` class means
   // every theme rule and every page script (GCCX.onLook) stays out of the way.
@@ -92,8 +94,10 @@
     const u = X.parseUser(document);
     return u ? u.name : null;
   }
-  async function getDoc(url, init) {
-    const res = await fetch(url, { credentials: 'include', ...init });
+  // Reads a myGCC page. Only ever called right after the student asked for something that needs it
+  // (`why` says what, in the live log): see readPage in lib.js for why nothing reads in the background.
+  async function getDoc(url, init, why) {
+    const res = await X.readPage(url, init, why);
     if (!res.ok) throw new Error(res.status + ' ' + url);
     return new DOMParser().parseFromString(await res.text(), 'text/html');
   }
@@ -102,12 +106,14 @@
   const SCHEDULE_URL = '/ICS/Academics/Home.jnz?portlet=Student_Schedule';
   const DEGREE_URL = '/ICS/Academics/Home.jnz?portlet=My_Degree_Progress';
   const CHAPEL_URL = '/ICS/My_Info/Student.jnz?portlet=Universal_Portlet';
-  // myGCC's SSO hand-off into CashNet (student account payments and CrimsonCash deposits)
-  const CASHNET_URL = '/ICS/Portlets/CRM/Student/Portlet.CASHNetAccountInfo/CashNetLink.aspx';
+  // myGCC's Student Accounts page, whose own 'Go to CASHNet' button hands off to CashNet (payments
+  // and CrimsonCash deposits). Linking straight to that hand-off (CashNetLink.aspx) from another page
+  // gets 'access denied': myGCC only allows it from this page.
+  const CASHNET_URL = '/ICS/Financial/Student_Accounts.jnz?portlet=CASHNet_My_Account_Info';
   const REG_URL = '/ICS/Academics/Home.jnz?portlet=AddDrop_Courses';
 
   // Post an ASP.NET form the way the browser would (optionally firing a postback).
-  function postForm(doc, url, extra) {
+  function postForm(doc, url, extra, why) {
     const form = doc.querySelector('form');
     if (!form) return null;
     const body = new URLSearchParams();
@@ -117,9 +123,8 @@
     });
     Object.entries(extra || {}).forEach(([k, v]) => body.set(k, v));
     const action = new URL(form.getAttribute('action') || url, location.origin + url).href;
-    return getDoc(action, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    return getDoc(action, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, why);
   }
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const portletText = (doc) => [...doc.querySelectorAll('.portlet')].map((p) => p.textContent).join(' ');
 
   // The schedule page opens on whichever term myGCC last showed. Pick the CURRENT
@@ -143,8 +148,14 @@
     return best && best.o;
   }
   const covers = (s) => s && s.courses.some((c) => c.start && c.end && Date.now() >= new Date(c.start) && Date.now() <= +new Date(c.end) + 864e5);
-  const loadSchedule = (f) => cached('schedule', async () => {
-    let doc = await getDoc(SCHEDULE_URL);
+
+  // ---------------- loaders ----------------
+  // Wrapped (wrapped.js) reads these while the student watches its "compiling" screen, only when
+  // nothing usable is saved. The dashboard calls them only from its Load and Refresh buttons
+  // (loadCard). `why` names the action in the live log.
+  const WRAPPED = 'GCC Wrapped';
+  const loadSchedule = (f, why = WRAPPED) => cached('schedule', async () => {
+    let doc = await getDoc(SCHEDULE_URL, undefined, why);
     const first = X.parseSchedule(doc);
     const sel = [...doc.querySelectorAll('select')].find((s) => [...s.options].some((o) => /semester|term|summer|winter/i.test(o.textContent)));
     if (!sel || !sel.name) return first;
@@ -152,7 +163,7 @@
     const post = async (o) => {
       const btn = doc.querySelector('.portlet input[type=submit][name$="btnSearch"]');
       const extra = btn ? { [sel.name]: o.value, [btn.name]: btn.value, __EVENTTARGET: '', __EVENTARGUMENT: '' } : { [sel.name]: o.value, __EVENTTARGET: sel.name, __EVENTARGUMENT: '' };
-      const d = await postForm(doc, SCHEDULE_URL, extra);
+      const d = await postForm(doc, SCHEDULE_URL, extra, why);
       return d ? { d, s: X.parseSchedule(d) } : null;
     };
     // 1) the term dated "now", explicitly, unless the page already shows it
@@ -176,7 +187,7 @@
   // "Semester" (so not May or summer sessions). Null when there is none, or when nothing is
   // registered for it yet.
   const loadNextSchedule = (f) => cached('nextSchedule', async () => {
-    const doc = await getDoc(SCHEDULE_URL);
+    const doc = await getDoc(SCHEDULE_URL, undefined, WRAPPED);
     const sel = [...doc.querySelectorAll('select')].find((s) => [...s.options].some((o) => /semester|term|summer|winter/i.test(o.textContent)));
     if (!sel || !sel.name) return null;
     const now = new Date();
@@ -189,7 +200,7 @@
     else {
       const btn = doc.querySelector('.portlet input[type=submit][name$="btnSearch"]');
       const extra = btn ? { [sel.name]: next.o.value, [btn.name]: btn.value, __EVENTTARGET: '', __EVENTARGUMENT: '' } : { [sel.name]: next.o.value, __EVENTTARGET: sel.name, __EVENTARGUMENT: '' };
-      const d = await postForm(doc, SCHEDULE_URL, extra);
+      const d = await postForm(doc, SCHEDULE_URL, extra, WRAPPED);
       s = d ? X.parseSchedule(d) : null;
     }
     // `asked` is the term asked for: fromCache drops a schedule whose own term differs (the
@@ -197,18 +208,11 @@
     const label = X.clean(next.o.textContent);
     return s ? { ...s, asked: label } : { term: label, asked: label, courses: [] };
   }, f);
-  const loadDegree = (f) => cached('degree', async () => X.parseDegree(await getDoc(DEGREE_URL)), f);
 
-  // GPA, credits earned and hours needed for the command-center hero bar.
-  const loadStanding = (f) => cached('standing', async () => {
-    let doc = await getDoc(DEGREE_URL);
-    if (!doc.querySelector('[id$="dgRequirementSummary"]')) {
-      const btn = doc.querySelector('[id$="btnViewDetails"]');
-      const m = /__doPostBack\('([^']+)'/.exec(btn?.getAttribute('href') || '');
-      if (!m) return null;
-      doc = await postForm(doc, DEGREE_URL, { __EVENTTARGET: m[1], __EVENTARGUMENT: '' });
-      if (!doc) return null;
-    }
+  // GPA, credits earned and hours needed, from a Degree Progress page that shows the requirement
+  // summary. Null when the page has none of them.
+  function parseStanding(doc) {
+    if (!doc.querySelector('[id$="dgRequirementSummary"]') && !/Overall GPA:/i.test(portletText(doc))) return null;
     const text = portletText(doc);
     const num = (s) => { const v = parseFloat(s); return Number.isNaN(v) ? null : v; };
     const grab = (re) => num((re.exec(text) || [])[1]);
@@ -233,107 +237,116 @@
     const classLevel = lvl ? lvl[1][0].toUpperCase() + lvl[1].slice(1).toLowerCase() : null;
     if (gpa == null && earned == null && needed == null) return null;
     return { gpa, earned, needed, inProgress, classLevel, totalCredits };
-  }, f);
-  // GCC Wrapped (wrapped.js) uses the same loaders, so it gets the right term and a fresh
-  // GPA even when the dashboard has not run. Each returns the data or null; same cache.
+  }
+  // Degree Progress: the requirements list and the GPA and credit figures. The figures are on the
+  // detailed view, so a page that opens on the short view is asked for it (the page's own View
+  // Details link, a postback that changes nothing).
+  async function readDegreePage(why) {
+    const first = await getDoc(DEGREE_URL, undefined, why);
+    let details = first;
+    if (!first.querySelector('[id$="dgRequirementSummary"]')) {
+      const btn = first.querySelector('[id$="btnViewDetails"]');
+      const m = /__doPostBack\('([^']+)'/.exec(btn?.getAttribute('href') || '');
+      details = m ? await postForm(first, DEGREE_URL, { __EVENTTARGET: m[1], __EVENTARGUMENT: '' }, why) : null;
+    }
+    return { degree: X.parseDegree(first) || (details && X.parseDegree(details)) || null, standing: parseStanding(details || first) };
+  }
+  const loadStanding = (f, why = WRAPPED) => cached('standing', async () => (await readDegreePage(why)).standing, f);
   X.loaders = { schedule: (force) => loadSchedule(force), nextSchedule: (force) => loadNextSchedule(force), standing: (force) => loadStanding(force) };
 
-  // Registration is open when the Add/Drop portlet for a later term says "Add Period Open".
-  const findOpenTerm = async () => {
-    const doc = await getDoc(REG_URL);
-    const sel = doc.querySelector('select[id$="ddlTerm"]');
-    if (!sel || !sel.name) return null;
-    const termKey = (v) => { const m = /^(\d{4});(\d{2})$/.exec(v || ''); return m ? +m[1] * 100 + +m[2] : null; };
-    const cur = termKey(sel.value) ?? -Infinity;
-    const next = [...sel.options]
-      .map((o) => ({ value: o.value, term: X.clean(o.textContent), k: termKey(o.value) }))
-      .filter((o) => o.k != null && o.k > cur)
-      .sort((a, b) => b.k - a.k)
-      .slice(0, 2);
-    let found = null;
-    try {
-      for (const o of next) {
-        const d = await postForm(doc, REG_URL, { [sel.name]: o.value, __EVENTTARGET: sel.name, __EVENTARGUMENT: '' });
-        if (d && /Add Period Open/i.test(portletText(d))) { found = { term: o.term, value: o.value }; break; }
-      }
-    } finally {
-      // leave myGCC on its default view after the term postbacks
-      if (next.length) await getDoc(REG_URL).catch(() => null);
-    }
-    return found;
-  };
-  // Cache a wrapper so "nothing open" is a stored result, not a null that cached() would replace with a stale hit.
-  const loadRegistration = async (f) => {
-    const hit = await cached('registration', async () => ({ open: await findOpenTerm() }), f);
-    return (hit && hit.open) || null;
-  };
-
-  // Chapel numbers live in a frame on custom.gcc.edu; chapel.js reads that frame.
-  async function loadChapel(force) {
-    const hit = await store.get('chapel');
-    const user = currentUserKey();
-    const fresh = hit && hit.user === user && Date.now() - hit.ts < TTL.chapel;
-    const saved = hit && hit.user === user && hit.data != null ? hit : null;
-    cached.info.chapel = {};
-    if (!fresh || force) {
-      try {
-        const doc = await getDoc(CHAPEL_URL);
-        const src = doc.querySelector('iframe[src*="chapel"]')?.getAttribute('src');
-        if (src && !document.getElementById('gccx-chapel-frame')) {
-          await X.handoff.put('local', 'chapelPending', { user }, 60000); // chapel.js in the frame takes it
-          const f = document.createElement('iframe');
-          f.id = 'gccx-chapel-frame';
-          f.src = src;
-          f.setAttribute('aria-hidden', 'true');
-          f.tabIndex = -1;
-          document.body.appendChild(f);
-          setTimeout(() => f.remove(), 20000);
-        } else if (!src && !hit) {
-          await store.set('chapel', { ts: Date.now(), user, data: null });
-        }
-      } catch (e) {
-        // "Failed to fetch" means the request never finished (page left mid-load, offline,
-        // sign-in expired). Cached numbers stay; the next page load tries again.
-        if (e instanceof TypeError) console.debug('[aBetterMyGCC] chapel fetch interrupted', e.message);
-        else console.warn('[aBetterMyGCC] chapel', e);
-        cached.info.chapel = saved ? { stale: true, ts: saved.ts } : { failed: true };
-      }
-    }
-    return hit && hit.user === user ? hit.data : null;
+  // ---------------- saving what is on screen ----------------
+  // The dashboard, Add/Drop and the search palette show copies saved here, from pages the student
+  // opens anyway. A copy is rewritten when it changed, or to move its time forward: `ts` means
+  // "last seen on myGCC" (the 7-day trust in an open Add/Drop, "Last updated", Wrapped's limits).
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  async function keep(key, data, user) {
+    const hit = await store.get(key);
+    if (hit && hit.user === user && same(hit.data, data) && Date.now() - hit.ts < 3600e3) return;
+    await store.set(key, { ts: Date.now(), user, data });
   }
-
-  // Opportunistic scraping: whenever the user opens one of these pages
-  // themselves, refresh the cache from what is on screen.
   function scrapeCurrentPage() {
     const user = currentUserKey();
     if (!user) return;
     const L = X.loc(); // the page's myGCC URL (same as location except in the demo)
     const p = (L.pathname + L.search).toLowerCase();
-    if (p.includes('student_schedule')) { const d = X.parseSchedule(document); if (d && d.courses.length && covers(d)) store.set('schedule', { ts: Date.now(), user, data: d }); }
-    if (p.includes('my_degree_progress')) { const d = X.parseDegree(document); if (d) store.set('degree', { ts: Date.now(), user, data: d }); }
-    if (document.querySelector('iframe[src*="chapel.aspx"]')) X.handoff.put('local', 'chapelPending', { user }, 60000);
+    try {
+      // Schedule: only a term that covers today; also what Add/Drop's calendar shows as registered
+      if (p.includes('student_schedule')) {
+        const d = X.parseSchedule(document);
+        if (d && d.courses.length && covers(d)) keep('schedule', d, user);
+        const sel = [...document.querySelectorAll('select')].find((s) => /ddlTerm$/.test(s.id) && !/Search/.test(s.id));
+        if (d && sel && sel.value) keepRegistered(user, sel.value, d);
+      }
+      if (p.includes('my_degree_progress')) {
+        const d = X.parseDegree(document);
+        if (d) keep('degree', d, user);
+        // The short view shows the GPA but not the hours: a figure it lacks keeps its saved value.
+        const sg = parseStanding(document);
+        if (sg) store.get('standing').then((hit) => {
+          const old = hit && hit.user === user && hit.data ? hit.data : {};
+          const merged = { ...sg };
+          for (const k of Object.keys(old)) if (merged[k] == null) merged[k] = old[k];
+          return keep('standing', merged, user);
+        });
+      }
+      // Add/Drop showing a term that has not started: is adding open for it?
+      if (p.includes('adddrop_courses')) {
+        const sel = document.querySelector('select[id$="ddlTerm"]');
+        const o = sel && sel.selectedOptions[0];
+        const t = o && termStart(o);
+        if (t && t.start > new Date()) keep('registration', { open: /Add Period Open/i.test(portletText(document)) ? { term: X.clean(o.textContent), value: o.value } : null }, user);
+      }
+      // Add/Drop's term list, for the planning-term picker on Academics (academics.js)
+      const terms = document.querySelector('select[id$="tabSearch_ddlTermSearch"]');
+      if (terms) keepTermOptions(user, terms);
+      // Forum posts, when this page lists them (campusfeed.js)
+      if (X.feed && X.feed.load) X.feed.load('forums');
+      // Chapel numbers come from the chapel frame (custom.gcc.edu) that myGCC puts on My Info and on
+      // Chapel Attendance; chapel.js in the frame reads them. So they are fresh on every My Info visit.
+      if (document.querySelector('iframe[src*="chapel" i]')) X.handoff.put('local', 'chapelPending', { user }, 60000);
+      // This tab's side menu and this page's text, for search
+      rememberMenus(user).then(() => indexThisPage(user)).catch((e) => X.log('warn', 'search', 'Saving this page for search failed: ' + (e.message || e)));
+    } catch (e) { X.log('warn', 'content', 'Saving this page failed: ' + (e.message || e)); }
+  }
+  async function keepRegistered(user, termValue, sched) {
+    const courses = sched.courses.filter((c) => !/^(drop|withdr)/i.test(c.status || '')).map((c) => ({
+      code: c.code, title: c.title, schedule: '', meetings: c.meetings.map((m) => ({ days: m.days, start: m.start, end: m.end })), credits: c.credits,
+    }));
+    const reg = (await store.get('registered')) || {};
+    const key = user + '|' + termValue;
+    if (reg[key] && same(reg[key].courses, courses)) return;
+    reg[key] = { ts: Date.now(), courses };
+    await store.set('registered', reg);
+  }
+  async function keepTermOptions(user, sel) {
+    const opts = [...sel.options].filter((o) => o.value && !o.disabled).map((o) => ({ value: o.value, label: X.clean(o.textContent) }));
+    if (opts.length < 2) return;
+    const all = (await store.get('termOptions')) || {};
+    if (same(all[user], opts)) return;
+    all[user] = opts;
+    await store.set('termOptions', all);
   }
 
   // ---------------- dashboard ----------------
   // Data per source, plus one status machine per source: loading | ready | empty | stale | error
-  // (table GCCX.machines.card in machines.js; docs/STATE_MACHINES.md). Loading, "nothing to show"
-  // and "could not load" used to look the same (null); the cards now say which it is.
+  // (table GCCX.machines.card in machines.js; docs/STATE_MACHINES.md). The dashboard reads saved
+  // copies on open, so a card goes loading -> ready or empty; the menu (Nutrislice) can fail, and the
+  // schedule and degree cards go stale or error when a Load or Refresh the student pressed fails.
   const state = { schedule: null, degree: null, standing: null, registration: null, chapel: null, balance: null, menu: null, forums: null };
   const M = X.machines;
   const cards = Object.fromEntries(M.CARDS.map((k) => [k, X.machine('card ' + k, { initial: 'loading', states: M.card })]));
-  const savedAt = {}; // key -> ts of the saved copy a stale card is showing
   const st = (...keys) => M.cardsStatus(keys.map((k) => cards[k].state));
   const move = (key, event, data) => { if (cards[key].can(event)) cards[key].send(event, data); };
-  // a load finished: keep its data and move the card (STALE / FAILED come from cached.info)
+  // a saved copy was read (or the menu arrived): keep its data and move the card
   function settle(key, data) {
     state[key] = data;
-    const info = (key !== 'menu' && cached.info[key]) || {};
-    if (info.stale) savedAt[key] = info.ts; else delete savedAt[key];
-    move(key, M.cardEvent(key, data, info), info.stale ? { savedAt: info.ts } : undefined);
+    move(key, M.cardEvent(key, data, {}));
   }
+  // A copy saved more than three days ago says so. Schedules are left out: they hold for the term.
   const staleNote = (...keys) => {
-    const ts = keys.filter((k) => cards[k].state === 'stale' && savedAt[k]).map((k) => savedAt[k]);
-    return ts.length ? `<p class="ux-state" data-kind="stale">Couldn't refresh · showing info from ${esc(M.ago(Math.min(...ts)))}</p>` : '';
+    const ts = keys.map((k) => seen[k]).filter(Boolean);
+    if (!ts.length || Date.now() - Math.min(...ts) < 3 * 864e5) return '';
+    return `<p class="ux-state" data-kind="stale">Last updated ${esc(M.ago(Math.min(...ts)))}</p>`;
   };
 
   function isHome() {
@@ -344,28 +357,82 @@
     return homes.includes(p) && !/portlet=|[?&]tool=/i.test(L.search);
   }
 
-  async function initDashboard(force) {
-    if (!isHome() || !currentUserKey()) return;
-    const load = (key, p) => p.then((d) => settle(key, d), (e) => { cached.info[key] = { failed: true }; X.log('warn', 'content', `Couldn't load ${key}: ${e.message || e}`); settle(key, null); });
-    const tasks = [
-      load('schedule', loadSchedule(force)),
-      load('degree', loadDegree(force)),
-      load('standing', loadStanding(force)),
-      load('registration', loadRegistration(force)),
-      load('chapel', loadChapel(force)),
-      load('menu', loadMenu()),
-    ];
-    // forum posts come from the shared module (campusfeed.js); without it the card just stays empty
-    const viaFeed = (key, k) => {
-      if (!X.feed || !X.feed.load) { cached.info[key] = {}; return Promise.resolve(null); }
-      return X.feed.load(k, force).then((r) => { cached.info[key] = (r && r.info) || {}; return r ? r.data : null; });
+  // Every card shows a copy saved from a page the student opened (scrapeCurrentPage, chapel.js,
+  // campusfeed.js). Opening My Info reads nothing from myGCC (readPage in lib.js says why). `seen`
+  // holds when each copy was saved. The schedule and degree cards have a Load button when nothing is
+  // saved and a Refresh button when something is: pressing one reads that page once (loadCard).
+  const seen = {};
+  let busy = null; // 'schedule' | 'degree' while its Load or Refresh read runs; myGCC takes one at a time
+  const failed = {}; // what the last Load or Refresh said: true = the read failed, 'empty' = the page listed nothing
+  function loadBtn(what, label) {
+    if (busy === what) return `<button type="button" class="ux-btn is-small" disabled aria-busy="true">${label === 'Refresh' ? 'Refreshing…' : 'Loading…'}</button>`;
+    return `<button type="button" class="ux-btn is-small" data-load="${what}"${busy ? ' disabled' : ''}>${esc(label)}</button>`;
+  }
+  async function loadCard(what) {
+    const user = currentUserKey();
+    if (busy || !user || (what !== 'schedule' && what !== 'degree')) return;
+    const keys = what === 'schedule' ? ['schedule'] : ['degree', 'standing'];
+    const had = keys.some((k) => state[k] != null);
+    const why = `${had ? 'Refresh' : 'Load'} ${what === 'schedule' ? 'schedule' : 'degree information'} (My Info)`;
+    busy = what;
+    delete failed[what];
+    keys.forEach((k) => move(k, 'REFRESH'));
+    renderDashboard();
+    try {
+      if (what === 'schedule') {
+        const s = await loadSchedule(true, why);
+        const info = cached.info.schedule || {};
+        if (info.failed || info.stale) {
+          failed.schedule = true;
+          move('schedule', state.schedule ? 'STALE' : 'FAILED');
+        } else {
+          // a term whose dates do not cover today is not today's schedule
+          state.schedule = covers(s) ? s : { term: (s && s.term) || '', courses: [] };
+          seen.schedule = Date.now();
+          move('schedule', 'LOADED');
+        }
+      } else {
+        try {
+          const r = await readDegreePage(why);
+          for (const k of keys) {
+            if (r[k] != null) { await store.set(k, { ts: Date.now(), user, data: r[k] }); state[k] = r[k]; seen[k] = Date.now(); }
+            move(k, M.cardEvent(k, state[k], {}));
+          }
+          if (!r.degree && !r.standing) failed.degree = 'empty';
+        } catch (e) {
+          X.log('warn', 'content', `Couldn't load degree information: ${e.message || e}`);
+          failed.degree = true;
+          keys.forEach((k) => move(k, state[k] != null ? 'STALE' : 'FAILED'));
+        }
+      }
+    } finally {
+      busy = null;
+      renderDashboard();
+    }
+  }
+  async function initDashboard() {
+    const user = currentUserKey();
+    if (!isHome() || !user) return;
+    const saved = async (key) => {
+      const hit = await store.get(key);
+      if (!hit || hit.user !== user || hit.data == null) return null;
+      seen[key] = hit.ts;
+      return hit.data;
     };
-    tasks.push(load('forums', viaFeed('forums', 'forums')));
-    // Money is in CashNet, not myGCC: the dashboard no longer reads the account balance page.
-    cached.info.balance = {}; settle('balance', null);
+    const [schedule, degree, standing, registration, chapel] = await Promise.all(['schedule', 'degree', 'standing', 'registration', 'chapel'].map(saved));
+    settle('schedule', covers(schedule) ? schedule : null); // last term's copy is not today's schedule
+    settle('degree', degree);
+    settle('standing', standing);
+    // Add/Drop said adding was open: trust that for a week
+    settle('registration', registration && registration.open && Date.now() - seen.registration < 7 * 864e5 ? registration.open : null);
+    settle('chapel', chapel);
+    settle('balance', null); // money is in CashNet; the dashboard does not read balances
     renderDashboard();
-    await Promise.allSettled(tasks.map((t) => t.then(renderDashboard)));
-    renderDashboard();
+    const forums = X.feed && X.feed.load ? X.feed.load('forums').then((r) => (r ? r.data : null), () => null) : Promise.resolve(null);
+    await Promise.allSettled([
+      loadMenu().then((m) => { settle('menu', m); renderDashboard(); }), // Nutrislice, not myGCC
+      forums.then((f) => { settle('forums', f); renderDashboard(); }),
+    ]);
   }
 
   function loadMenu() {
@@ -388,7 +455,7 @@
     if (chapelHit && chapelHit.user === currentUserKey()) {
       state.chapel = chapelHit.data;
       // chapel numbers arrive from the frame (chapel.js) after the loader has finished
-      if (chapelHit.data != null && Date.now() - chapelHit.ts < TTL.chapel) { delete savedAt.chapel; move('chapel', 'ARRIVED'); }
+      if (chapelHit.data != null) { seen.chapel = chapelHit.ts; move('chapel', 'ARRIVED'); }
     }
 
     // Look up after the await: several renders can be in flight at once
@@ -410,11 +477,7 @@
       });
       const pt = document.querySelector('#PageBar_pageTitle'); if (pt) { pt.hidden = true; pt.setAttribute('data-gccx-hidden', ''); }
     }
-    el.querySelector('[data-refresh]')?.addEventListener('click', () => {
-      ['schedule', 'nextSchedule', 'degree', 'standing', 'registration', 'chapel', 'balance', 'forums'].forEach((k) => chrome.storage.local.remove(k));
-      M.CARDS.forEach((k) => move(k, 'REFRESH'));
-      initDashboard(true);
-    });
+    el.querySelectorAll('[data-load]').forEach((b) => b.addEventListener('click', () => loadCard(b.dataset.load)));
     el.querySelectorAll('[data-hall]').forEach((b) => b.addEventListener('click', async () => {
       settings.hall = b.dataset.hall;
       await store.set('settings', settings);
@@ -443,7 +506,7 @@
       rows.push(['Credits registered this term', esc(credits)]);
     }
     if (!rows.length) return `<a class="ux-link" href="${DEGREE_URL}">See academic progress</a>`;
-    return `<details class="ux-more x-progress"${progressOpen ? ' open' : ''}><summary>Academic progress</summary><div><dl class="ux-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${staleNote('standing', 'schedule')}</div></details>`;
+    return `<details class="ux-more x-progress"${progressOpen ? ' open' : ''}><summary>Academic progress</summary><div><dl class="ux-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${staleNote('standing')}</div></details>`;
   }
 
   // GPA privacy: hidden until pressed and held; hides again when the pointer leaves.
@@ -493,10 +556,10 @@
   function dashboardHTML() {
     const now = new Date();
     const dateStr = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-    // registration open -> the one primary action; "could not check" is reported by the footer, not a card
+    // registration open (seen on Add/Drop) -> the one primary action
     const r = state.registration;
     const actions = (r ? `<a class="ux-btn is-primary" href="${REG_URL}">Plan ${esc(r.term)}</a>` : '')
-      + `<a class="ux-btn" href="${CASHNET_URL}" target="_blank" rel="noopener">CashNet</a>`;
+      + `<a class="ux-btn" href="${CASHNET_URL}">CashNet</a>`;
     const lead = heroLead(now);
     const hero = `<header class="ux-hero"><div class="ux-hero-text"><div class="ux-hero-eyebrow">${esc(dateStr)}</div>
       <h2 class="ux-hero-title">${lead.title}</h2>
@@ -504,26 +567,26 @@
 
     const today = todayCard(now), dining = diningCard(now);
     const dayHTML = [today.html, dining].filter(Boolean);
-    const daySection = dayHTML.length ? sectionHTML(today.html ? today.title : 'Dining', `<div class="ux-grid${dayHTML.length > 1 ? ' is-wide-narrow' : ''}">${dayHTML.join('')}</div>`) : '';
+    // With no schedule the hero already says "Today": the section is named for what it holds
+    const dayTitle = !today.html ? 'Dining' : state.schedule && state.schedule.courses.length ? today.title : 'Classes and dining';
+    const daySection = dayHTML.length ? sectionHTML(dayTitle,`<div class="ux-grid${dayHTML.length > 1 ? ' is-wide-narrow' : ''}">${dayHTML.join('')}</div>`) : '';
     const campus = [buildingsCard(), forumsCard()].filter(Boolean);
     const campusSection = sectionHTML('Around campus', `<div class="ux-grid${campus.length > 1 ? ' is-even' : ''}">${campus.join('')}</div>`);
     const degree = degreeSection();
-    return `${hero}${statsHTML(now)}${daySection}${campusSection}${degree}
-      ${footHTML()}`;
+    return `${hero}${statsHTML(now)}${daySection}${campusSection}${degree}`;
   }
 
-  // Says nothing while everything is current; shows progress, or a way to retry after a failure.
-  function footHTML() {
-    const f = M.cardsFooter(M.CARDS.map((k) => cards[k].state));
-    const say = { loading: 'Updating…', problem: 'Some info couldn\'t be refreshed' }[f];
-    return say ? `<p class="ux-note me-foot" data-gccx-state="${st(...M.CARDS)}"><span>${say}</span>${f === 'problem' ? '<button type="button" class="ux-link" data-refresh>Refresh</button>' : ''}</p>` : '';
-  }
 
   // Degree: what is still open (met ones are counted, not listed), plus the "Academic progress" disclosure.
   function degreeSection() {
     const dg = state.degree && state.degree.reqs.length ? state.degree : null;
-    if (!dg && !state.standing) return '';
-    let body = '';
+    if (!dg && !state.standing) {
+      const body = busy === 'degree' ? '<p class="ux-state" data-kind="loading">Loading degree information…</p>'
+        : failed.degree === 'empty' ? `<p class="ux-state" data-kind="empty">Degree progress has no requirements to list. <a class="ux-link" href="${DEGREE_URL}">Open Degree progress</a></p>`
+        : `${failed.degree ? '<p class="ux-state" data-kind="error">Couldn\'t load degree information.</p>' : ''}<div>${loadBtn('degree', failed.degree ? 'Try again' : 'Load degree information')}</div>`;
+      return sectionHTML('Degree', kcard('Requirements', { state: st('degree', 'standing'), body: `<div class="me-stack">${body}</div>` }));
+    }
+    let body = failed.degree === true ? '<p class="ux-state" data-kind="stale">Couldn\'t refresh degree information just now.</p>' : '';
     if (dg) {
       const open = dg.reqs.filter((r) => !r.met);
       const met = dg.reqs.length - open.length;
@@ -531,7 +594,7 @@
       if (open.length) body += `<div class="ux-chips">${open.map((r) => `<span class="ux-chip">${esc(r.name.replace(/\s*=\s*/, ' '))}</span>`).join('')}</div>`;
     }
     body += `<div data-gccx-state="${st('standing', 'schedule')}">${progressHTML()}</div>${staleNote('degree')}`;
-    return sectionHTML('Degree', kcard('Requirements', { aside: `<a class="ux-link" href="${DEGREE_URL}">Degree progress</a>`, state: st('degree', 'standing'), body: `<div class="me-stack">${body}</div>` }));
+    return sectionHTML('Degree', kcard('Requirements', { aside: `<a class="ux-link" href="${DEGREE_URL}">Degree progress</a>${loadBtn('degree', 'Refresh')}`, state: st('degree', 'standing'), body: `<div class="me-stack">${body}</div>` }));
   }
 
   // ---- forum posts (data from GCCX.feed). Announcements and the campus calendar stay on Home
@@ -543,7 +606,6 @@
     const f = state.forums, c = cards.forums.state, title = 'Forum posts';
     const aside = `<a class="ux-link" href="${esc(forumsHref())}">All forums</a>`;
     if (!f && c === 'loading') return kcard(title, { aside, state: 'loading', body: '<p class="ux-state" data-kind="loading">Loading forum posts…</p>' });
-    if (!f && c === 'error') return kcard(title, { aside, state: 'error', body: `<p class="ux-state" data-kind="error" role="alert">Couldn't load forum posts. Try Refresh below.</p>` });
     const list = (Array.isArray(f) ? f : []).slice(0, 5);
     if (!list.length) return '';
     const rows = list.map((p) => `<div class="ux-row me-plain"><div class="ux-row-main">${p.href ? `<a class="ux-row-title" href="${esc(p.href)}">${esc(p.title)}</a>` : `<div class="ux-row-title">${esc(p.title)}</div>`}
@@ -576,10 +638,9 @@
   // Which class is on, which is next, and what to say about it, most urgent first. The heading
   // carries the answer; the lead gives the course, time and room.
   function heroLead(now) {
-    const s = state.schedule, c = cards.schedule.state;
-    if (!s) return c === 'loading' ? { title: 'Today', lead: 'Checking your schedule…' }
-      : { title: 'Today', lead: c === 'error' ? "Couldn't load your schedule from myGCC." : 'No schedule found for this term.' };
-    if (!s.courses.length) return { title: 'No classes on your schedule yet', lead: '' };
+    const s = state.schedule;
+    if (!s) return { title: 'Today', lead: '' }; // the Classes card below has the Load button
+    if (!s.courses.length) return { title: 'No classes on your schedule this term', lead: '' };
     const mins = now.getHours() * 60 + now.getMinutes();
     const items = classesOn(now);
     const at = (m) => (m.room ? ` in ${esc(m.room)}` : '');
@@ -600,9 +661,15 @@
 
   function todayCard(now) {
     const s = state.schedule;
-    if (!s && cards.schedule.state === 'loading') return { title: 'Today', html: kcard('Today', { state: 'loading', body: '<p class="ux-state" data-kind="loading">Loading your schedule…</p>' }) };
-    if (!s && cards.schedule.state === 'error') return { title: 'Today', html: kcard('Today', { state: 'error', body: `<p class="ux-state" data-kind="error" role="alert">Couldn't load your schedule from myGCC. Try Refresh below.</p>` }) };
-    if (!s || !s.courses.length) return { title: 'Today', html: '' };
+    // No classes to list: the card still holds the place beside Dining, with Load (nothing saved) or Refresh
+    if (!s || !s.courses.length) {
+      const c = cards.schedule.state;
+      if (!s && c === 'loading' && busy !== 'schedule') return { title: 'Today', html: '' }; // the saved copy is still being read
+      const body = !s && busy === 'schedule' ? '<p class="ux-state" data-kind="loading">Loading your schedule…</p>'
+        : s ? `<p class="ux-state" data-kind="empty">No classes on your schedule this term.</p>${failed.schedule ? '<p class="ux-state" data-kind="stale">Couldn\'t refresh your schedule just now.</p>' : ''}`
+        : `${failed.schedule ? '<p class="ux-state" data-kind="error">Couldn\'t load your schedule.</p>' : ''}<div>${loadBtn('schedule', failed.schedule ? 'Try again' : 'Load schedule')}</div>`;
+      return { title: 'Today', html: kcard('Classes', { aside: `<a class="ux-link" href="${SCHEDULE_URL}">Full schedule</a>${s ? loadBtn('schedule', 'Refresh') : ''}`, state: c, body: `<div class="me-stack">${body}</div>` }) };
+    }
     const mins = now.getHours() * 60 + now.getMinutes();
     const list = classesOn(now);
     let heading = 'Today';
@@ -635,7 +702,8 @@
     const online = s.courses.filter((c) => c.online && inTerm(c, day));
     const onlineNote = online.length ? `<div class="ux-card-foot">Online, no set meeting time: ${online.map((c) => esc(c.title)).join(', ')}</div>` : '';
     const body = rows.length ? `<div class="ux-list">${rows.join('')}</div>` : `<p class="ux-state" data-kind="empty">No classes this week.</p>`;
-    return { title: heading, html: kcard('Classes', { aside: `<a class="ux-link" href="${SCHEDULE_URL}">Full schedule</a>`, state: cards.schedule.state, body: body + onlineNote + staleNote('schedule') }) };
+    const refreshNote = failed.schedule ? '<p class="ux-state" data-kind="stale">Couldn\'t refresh your schedule just now.</p>' : '';
+    return { title: heading, html: kcard('Classes', { aside: `<a class="ux-link" href="${SCHEDULE_URL}">Full schedule</a>${loadBtn('schedule', 'Refresh')}`, state: cards.schedule.state, body: body + onlineNote + refreshNote }) };
   }
   function dur(m) {
     if (m < 60) return `${m} min`;
@@ -738,15 +806,13 @@
 
   function statsHTML(now) {
     const tiles = [];
-    // a source that could not be loaded and has no saved copy: say so instead of leaving it out
-    const failed = (key, label, href) => tiles.push(statHTML({ label, href, state: cards[key].state, value: '&ndash;', note: "Couldn't load" }));
 
     const nc = nextClass(now);
     if (nc) {
       const where = [nc.c.title, nc.m.room].filter(Boolean).join(' · ');
       if (nc.kind === 'now') tiles.push(statHTML({ label: 'In class now', href: SCHEDULE_URL, state: cards.schedule.state, value: esc(X.fmtTime(nc.m.end)), small: `ends, ${dur(nc.left)} left`, note: where }));
       else tiles.push(statHTML({ label: 'Next class', href: SCHEDULE_URL, state: cards.schedule.state, value: esc(X.fmtTime(nc.m.start)), small: nc.kind === 'today' ? `in ${dur(nc.wait)}` : nc.day, note: where }));
-    } else if (cards.schedule.state === 'error') failed('schedule', 'Next class', SCHEDULE_URL);
+    }
 
     const m = state.menu;
     if (m) {
@@ -763,7 +829,7 @@
       tiles.push(statHTML({ label: 'Chapel', href: CHAPEL_URL, state: cards.chapel.state, value: esc(done), small: `of ${need}`,
         meter: need ? Math.min(100, Math.round((done / need) * 100)) : 100, tone: rem > 0 ? '' : 'ok',
         note: rem > 0 ? `${rem} more this semester` : 'Complete for this semester' }));
-    } else if (cards.chapel.state === 'error') failed('chapel', 'Chapel', CHAPEL_URL);
+    } // no saved numbers: no tile. The chapel frame on My Info saves them, and a student with no requirement has none
 
     const lib = BUILDINGS.find((b) => /library/i.test(b.name));
     if (lib) {
@@ -776,8 +842,8 @@
           : [bldPhrase(f.text), f.card && f.pub ? `keycard access ${bldPhrase(f.card.text, false)}` : ''].filter(Boolean).join(' · ') }));
     }
 
-    if (!tiles.length) return st('schedule', 'menu', 'chapel') === 'loading' ? '<p class="ux-state" data-kind="loading">Loading your day…</p>' : '';
-    return `<div class="ux-stats">${tiles.join('')}</div>${staleNote('schedule', 'chapel')}`;
+    if (!tiles.length) return '';
+    return `<div class="ux-stats">${tiles.join('')}</div>${staleNote('chapel')}`;
   }
 
   function diningCard(now) {
@@ -785,7 +851,7 @@
     const halls = [['hicks-cafe', 'Hicks'], ['map-cafe', 'MAP']];
     const seg = `<div class="ux-seg" role="group" aria-label="Dining hall">${halls.map(([slug, label]) => `<button type="button" data-hall="${slug}" aria-pressed="${settings.hall === slug}">${label}</button>`).join('')}</div>`;
     const wrap = (stateName, sub, body) => kcard('Dining', { aside: seg, state: stateName, sub, body });
-    if (!m) return cards.menu.state === 'error' ? wrap('error', '', `<p class="ux-state" data-kind="error" role="alert">Couldn't load the menu. Try Refresh below.</p>`) : '';
+    if (!m) return cards.menu.state === 'error' ? wrap('error', '', `<p class="ux-state" data-kind="error" role="alert">Couldn't load the menu.</p>`) : '';
     let body;
     if (m.closed) body = `<p class="ux-state" data-kind="empty">${esc(m.message || 'Closed right now.')}</p>`;
     else if (!m.stations || !m.stations.length) body = `<p class="ux-state" data-kind="empty">No menu posted.</p>`;
@@ -796,92 +862,221 @@
   }
 
   // ---------------- search palette (Ctrl/Cmd+K or /) ----------------
-  let navIndex = null;
-  async function buildIndex() {
-    if (navIndex) return navIndex;
-    const base = X.parseNav(document, location.href);
-    const extra = await cached('nav', async () => {
-      const tabs = [...document.querySelectorAll('#main-nav > li > a')].map((a) => ({ href: a.href, label: a.textContent.trim() }));
-      const all = [];
-      await Promise.all(tabs.map(async (t) => {
-        try {
-          const d = await getDoc(t.href);
-          d.querySelectorAll('#this-context-pages a, #contextPages a').forEach((a) => {
-            const raw = a.getAttribute('href');
-            const label = X.clean(a.textContent);
-            const href = raw && label && !raw.startsWith('#') ? X.safeUrl(raw, 'nav', location.origin) : null; // http(s) only
-            if (href) all.push({ label, href, group: t.label });
-          });
-        } catch (e) { /* skip tab */ }
-      }));
-      return all;
-    });
+  // Two saved lists, filled in as the student moves around myGCC and never refreshed on their own:
+  //   'nav'        menu pages seen so far: [{label, href, group}] (group = the top tab)
+  //   'pageIndex'  {built, pages: [{title, href, group, text}]}: page text for search and Ask AI.
+  //                `built` is when "Index all pages" last finished (null until then).
+  // "Index all pages" in the palette reads every menu page, one at a time, while the student watches
+  // a progress bar. It is the only time search reads myGCC (readPage in lib.js says why).
+  const PAGE_MAX = 120, PAGE_TEXT = 1500, PAGE_BYTES = 250000;
+  const pageKey = (href) => String(href).replace(/#.*$/, '');
+  let navIndex = null;     // this page's links plus the saved menus
+  let navSaved = [];
+  let pageMap = new Map(); // page key -> text
+  let indexBuilt = null;   // when "Index all pages" last finished
+  // job state: none | running | paused | built (GCCX.machines.pageIndex)
+  const idx = { m: null, run: 0, phase: 'pages', done: 0, total: 0, error: '' };
+  const idxIs = () => (idx.m ? idx.m.state : 'none');
+  // Pressing a link while the index runs stops it before the next read, so the new page waits
+  // behind one read at most. Progress is kept: Continue picks up from there.
+  let leaving = false;
+  addEventListener('pagehide', () => { leaving = true; });
+  addEventListener('pageshow', () => { leaving = false; }); // back button can restore this page
+  addEventListener('pointerdown', (e) => {
+    const a = idxIs() === 'running' && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && a.target !== '_blank' && a.getAttribute('href') !== '#') leaving = true; // a new tab or a palette action leaves this page open
+  }, true);
+
+  function pageText(doc, max, live) {
+    const el = doc.querySelector('#portlets');
+    if (!el) return '';
+    const c = el.cloneNode(true);
+    c.querySelectorAll('script, style, noscript, template, select').forEach((n) => n.remove());
+    // the open page also holds the extension's own sections: index myGCC's text only
+    if (live) c.querySelectorAll('[id^="gccx"], [class^="gccx"], [class*=" gccx"], .ux-page').forEach((n) => n.remove());
+    return (c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, max);
+  }
+  function readIndexRecord(hit, user) {
+    if (!hit || hit.user !== user || hit.data == null) return { built: null, pages: [] };
+    // 1.3.0 and earlier saved the crawled page list itself
+    if (Array.isArray(hit.data)) return { built: hit.ts, pages: hit.data };
+    return { built: hit.data.built || null, pages: Array.isArray(hit.data.pages) ? hit.data.pages : [] };
+  }
+  const draftFor = (d, user) => (d && d.user === user && Array.isArray(d.list) ? d : null); // a draft without a list is not this format
+  function buildNav() {
     const seen = new Set();
-    navIndex = [...base, ...(extra || [])].filter((l) => {
-      const k = l.label.toLowerCase() + '|' + l.href.replace(/[#].*$/, '');
+    navIndex = [...X.parseNav(document, location.href), ...navSaved].filter((l) => {
+      const k = l.label.toLowerCase() + '|' + pageKey(l.href);
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
     });
     return navIndex;
   }
+  let indexLoaded = null;
+  function loadIndex() {
+    if (!indexLoaded) indexLoaded = (async () => {
+      const user = currentUserKey();
+      const [nav, saved, rawDraft] = await Promise.all([store.get('nav'), store.get('pageIndex'), store.get('pageIndexDraft')]);
+      navSaved = nav && nav.user === user && Array.isArray(nav.data) ? nav.data : [];
+      const rec = readIndexRecord(saved, user);
+      indexBuilt = rec.built;
+      pageMap = new Map(rec.pages.map((p) => [pageKey(p.href), p.text]));
+      const draft = draftFor(rawDraft, user);
+      if (draft) { idx.done = draft.next; idx.total = draft.list.length; }
+      idx.m = X.machine('page index', { initial: draft ? 'paused' : indexBuilt ? 'built' : 'none', states: M.pageIndex, el: () => document.querySelector('#gccx-palette .x-index') });
+      buildNav();
+    })();
+    return indexLoaded;
+  }
 
-  // ---- content index: visible text of each page, built quietly in the background ----
-  const PAGE_MAX = 120, PAGE_TEXT = 1500, PAGE_BYTES = 250000;
-  const pageKey = (href) => String(href).replace(/#.*$/, '');
-  const idxState = { running: false, done: 0, total: 0 };
-  let pageMap = new Map(); // page key -> text
-  let pagePromise = null;
-  function pageText(doc, max) {
-    const el = doc.querySelector('#portlets');
-    if (!el) return '';
-    const c = el.cloneNode(true);
-    c.querySelectorAll('script, style, noscript, template, select').forEach((n) => n.remove());
-    return (c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, max);
+  // Each visit saves the side menu of the tab it is on, so search knows those pages without reading them.
+  async function rememberMenus(user) {
+    const tab = document.querySelector('#main-nav > li.selected > a');
+    const group = tab ? X.clean(tab.textContent) : '';
+    if (!group) return;
+    const here = [];
+    document.querySelectorAll('#this-context-pages a, #contextPages a').forEach((a) => {
+      const raw = a.getAttribute('href'), label = X.clean(a.textContent);
+      const href = raw && label && !raw.startsWith('#') ? X.safeUrl(raw, 'nav', location.origin) : null; // http(s) only
+      if (href) here.push({ label, href, group });
+    });
+    if (!here.length) return;
+    const hit = await store.get('nav');
+    const old = hit && hit.user === user && Array.isArray(hit.data) ? hit.data : [];
+    const at = old.findIndex((l) => l.group === group); // keep the tab where it was, so an unchanged menu is not rewritten
+    const rest = old.filter((l) => l.group !== group);
+    const data = at < 0 ? [...old, ...here] : [...rest.slice(0, at), ...here, ...rest.slice(at)];
+    navSaved = data;
+    if (navIndex) buildNav();
+    await keep('nav', data, user);
   }
-  async function crawlPages(nav) {
-    const seen = new Set();
-    const list = [];
-    for (const l of nav) {
-      // fetched in the background as the student: same-origin /ICS/ pages only, nothing that acts (GCCX.safeUrl)
-      const k = X.safeUrl(l.href, 'crawl');
-      if (!k || seen.has(k)) continue;
-      seen.add(k);
-      list.push({ title: l.label, href: k, group: l.group || '' });
-      if (list.length >= PAGE_MAX) break;
-    }
-    idxState.running = true; idxState.done = 0; idxState.total = list.length;
+  // Each visit to a menu page saves its text, so search finds it (course pages and My Info only get indexed this way).
+  async function indexThisPage(user) {
+    const key = X.safeUrl(location.href, 'crawl');
+    if (!key) return;
+    const entry = buildNav().find((l) => pageKey(l.href) === pageKey(key));
+    const text = entry && pageText(document, PAGE_TEXT, true);
+    if (!text) return;
+    const rec = readIndexRecord(await store.get('pageIndex'), user);
+    const i = rec.pages.findIndex((p) => pageKey(p.href) === pageKey(key));
+    if (i >= 0 && rec.pages[i].text === text) return;
+    const page = { title: entry.label, href: pageKey(key), group: entry.group || '', text };
+    if (i >= 0) rec.pages[i] = page;
+    else if (rec.pages.length < PAGE_MAX * 2) rec.pages.push(page);
+    else return;
+    pageMap.set(pageKey(key), text);
+    await store.set('pageIndex', { ts: Date.now(), user, data: rec });
+  }
+
+  // "Index all pages": read each top tab for its side menu, then each menu page, one at a time.
+  // Slow pages (lib.js slowPage) are skipped; their text is saved when the student opens them.
+  // One run at a time: Continue pressed while a stopped run still waits on myGCC starts after that
+  // read ends, so two reads never stand in line together and the old run cannot save over the new one.
+  let indexTask = Promise.resolve();
+  function runIndex() {
+    indexTask = indexTask.then(runIndexNow, runIndexNow);
+    return indexTask;
+  }
+  async function runIndexNow() {
+    await loadIndex();
+    if (!idx.m.can('START')) return;
+    const run = ++idx.run;
+    const halted = () => run !== idx.run || idx.m.state !== 'running' || leaving;
+    const user = currentUserKey();
+    const WHY = 'Index all pages';
+    leaving = false;
+    idx.error = '';
+    idx.m.send('START');
     refreshPalette();
-    const out = [];
-    let bytes = 0, next = 0;
-    const worker = async () => {
-      while (next < list.length) {
-        const it = list[next++];
-        try {
-          if (bytes < PAGE_BYTES) {
-            const text = pageText(await getDoc(it.href), PAGE_TEXT);
-            if (text) { out.push({ ...it, text }); bytes += text.length + it.title.length + it.href.length; }
-          }
-        } catch (e) { /* skip page */ }
-        idxState.done++;
-        refreshPalette();
+    try {
+      let draft = draftFor(await store.get('pageIndexDraft'), user);
+      if (!draft) {
+        const tabs = [...document.querySelectorAll('#main-nav > li > a')].map((a) => ({ href: X.safeUrl(a.href, 'crawl'), label: X.clean(a.textContent) })).filter((t) => t.href && t.label && !X.slowPage(t.href));
+        const nav = [];
+        idx.phase = 'menus'; idx.total = tabs.length;
+        for (let i = 0; i < tabs.length; i++) {
+          if (halted()) return;
+          idx.done = i; refreshPalette();
+          try {
+            const d = await getDoc(tabs[i].href, undefined, WHY);
+            d.querySelectorAll('#this-context-pages a, #contextPages a').forEach((a) => {
+              const raw = a.getAttribute('href'), label = X.clean(a.textContent);
+              const href = raw && label && !raw.startsWith('#') ? X.safeUrl(raw, 'nav', location.origin) : null;
+              if (href) nav.push({ label, href, group: tabs[i].label });
+            });
+          } catch (e) { if (halted()) return; /* skip tab */ }
+        }
+        // keep menus saved on visits to the tabs that were skipped as slow
+        const kept = navSaved.filter((l) => !nav.some((n) => n.group === l.group) && !tabs.some((t) => t.label === l.group));
+        if (nav.length) { navSaved = [...nav, ...kept]; buildNav(); await store.set('nav', { ts: Date.now(), user, data: navSaved }); }
+        const seen = new Set(), list = [];
+        for (const l of navIndex) {
+          const k = X.safeUrl(l.href, 'crawl'); // same-origin /ICS/ pages only, nothing that acts
+          if (!k || seen.has(k) || X.slowPage(k)) continue;
+          seen.add(k);
+          list.push({ title: l.label, href: k, group: l.group || '' });
+          if (list.length >= PAGE_MAX) break;
+        }
+        draft = { ts: Date.now(), user, list, next: 0, out: [], bytes: 0 };
+        await store.set('pageIndexDraft', draft);
       }
-    };
-    await Promise.all([worker(), worker(), worker(), worker()]);
-    return out.length ? out : null;
-  }
-  function ensurePageIndex() {
-    if (!pagePromise) {
-      pagePromise = (async () => {
-        const nav = await buildIndex();
-        const data = (await cached('pageIndex', () => crawlPages(nav))) || [];
-        pageMap = new Map(data.map((p) => [pageKey(p.href), p.text]));
-        idxState.running = false;
-        refreshPalette(true);
-        return data;
-      })();
+      idx.phase = 'pages'; idx.total = draft.list.length;
+      while (draft.next < draft.list.length) {
+        if (halted()) return;
+        idx.done = draft.next; refreshPalette();
+        const it = draft.list[draft.next];
+        try {
+          if (draft.bytes < PAGE_BYTES) {
+            const text = pageText(await getDoc(it.href, undefined, WHY), PAGE_TEXT);
+            if (text) { draft.out.push({ ...it, text }); draft.bytes += text.length + it.title.length + it.href.length; }
+          }
+        } catch (e) { if (halted()) return; /* skip page */ }
+        draft.next++;
+        await store.set('pageIndexDraft', draft);
+      }
+      // pages the run skipped as slow keep the text saved when the student last opened them
+      const old = readIndexRecord(await store.get('pageIndex'), user);
+      const got = new Set(draft.out.map((p) => pageKey(p.href)));
+      const pages = [...draft.out, ...old.pages.filter((p) => X.slowPage(p.href) && !got.has(pageKey(p.href)))];
+      indexBuilt = Date.now();
+      await store.set('pageIndex', { ts: indexBuilt, user, data: { built: indexBuilt, pages } });
+      await store.set('pageIndexDraft', null);
+      pageMap = new Map(pages.map((p) => [pageKey(p.href), p.text]));
+      idx.done = idx.total;
+      X.log('info', 'search', `Indexed ${pages.length} pages`);
+      if (run === idx.run) idx.m.send('DONE');
+    } catch (e) {
+      idx.error = "Couldn't finish. Progress is saved.";
+      X.log('warn', 'search', 'Index all pages stopped: ' + (e.message || e));
+    } finally {
+      if (run === idx.run && idx.m.can('PAUSE')) idx.m.send('PAUSE');
+      refreshPalette(true);
     }
-    return pagePromise;
+  }
+  function stopIndex() {
+    if (idx.m && idx.m.can('PAUSE')) idx.m.send('PAUSE');
+    refreshPalette();
+  }
+  const runLabel = () => (idx.phase === 'menus' ? `Finding pages: ${idx.done} of ${idx.total} tabs` : `Indexing pages: ${idx.done} of ${idx.total}`);
+  // Redrawn only when what it says changes shape; while running, the bar and count update in place
+  // so a press on Stop is never lost to a redraw between pointer down and up.
+  function drawIndexBar(bar) {
+    const s = idxIs(), shape = [s, idx.phase, indexBuilt, idx.error].join('|');
+    if (bar._shape !== shape) { bar._shape = shape; bar.innerHTML = indexBarHTML(); }
+    else if (s === 'running') {
+      const pr = bar.querySelector('progress'), sp = bar.querySelector('span');
+      if (pr) { pr.max = idx.total || 1; pr.value = idx.done; pr.setAttribute('aria-label', runLabel()); }
+      if (sp) sp.textContent = runLabel();
+    }
+    bar.dataset.gccxState = s;
+  }
+  function indexBarHTML() {
+    const s = idxIs();
+    if (s === 'running') return `<progress max="${idx.total || 1}" value="${idx.done}" aria-label="${runLabel()}"></progress><span>${runLabel()}</span><button type="button" data-index="stop">Stop</button>`;
+    if (s === 'paused') return `<span>${idx.phase === 'pages' && idx.total ? `Indexed ${idx.done} of ${idx.total} pages.` : 'Indexing stopped.'}${idx.error ? ' ' + esc(idx.error) : ''}</span><button type="button" data-index="start">Continue</button>`;
+    if (s === 'built') return `<span>Pages indexed ${esc(new Date(indexBuilt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}.</span><button type="button" data-index="start">Refresh</button>`;
+    return '<span>Searching page names only. Indexing takes about two minutes; stay on this page until it finishes.</span><button type="button" data-index="start">Index all pages</button>';
   }
   function refreshPalette(redraw) {
     const p = document.getElementById('gccx-palette');
@@ -1005,7 +1200,7 @@ Known resources (official; you may link these without searching, but read_page c
   const FINAL_NOTE = '\n\nYou have used all your lookups. Answer now with what you found, in the required format, even if it is incomplete. Say what is missing and link the closest page.';
   let askSeq = 0, askRun = null;
   async function searchPagesTool(query) {
-    await ensurePageIndex();
+    await loadIndex();
     const toks = tokenize(query);
     // Page text goes to the AI service only for pages read_page may open: never financial or GPA pages
     // (README, Privacy). Other matches keep their title and url so the answer can still link them.
@@ -1021,7 +1216,7 @@ Known resources (official; you may link these without searching, but read_page c
     const href = X.safeUrl(url, 'ai', seenUrls);
     if (!href) throw new Error('That page is not allowed. Use a url from search_pages or from the links of a page you already read, or link it for the student instead.');
     const u = new URL(href);
-    const doc = await getDoc(u.href);
+    const doc = await getDoc(u.href, undefined, 'Ask AI');
     if (!doc.querySelector('#portlets')) throw new Error('That page has no readable content (it may need a form submitted or a new sign-in). Try another page.');
     const links = [], seen = new Set();
     doc.querySelectorAll('#portlets a[href]').forEach((a) => {
@@ -1122,16 +1317,25 @@ Known resources (official; you may link these without searching, but read_page c
     if (!p) {
       p = document.createElement('div');
       p.id = 'gccx-palette';
-      p.innerHTML = `<div class="x-box" role="dialog" aria-label="Search myGCC"><input type="text" aria-label="Search myGCC"><div class="x-answer" aria-live="polite" hidden></div><ul role="listbox"></ul><div class="x-hint"></div></div>`;
+      p.innerHTML = `<div class="x-box" role="dialog" aria-label="Search myGCC"><input type="text" aria-label="Search myGCC"><div class="x-answer" aria-live="polite" hidden></div><ul role="listbox"></ul><div class="x-index" aria-live="polite"></div><div class="x-hint"></div></div>`;
       document.body.appendChild(p);
       p.addEventListener('mousedown', (e) => { if (e.target === p) closePalette(); });
       const input = p.querySelector('input');
       const hint = p.querySelector('.x-hint');
       const ansBox = p.querySelector('.x-answer');
       const list = p.querySelector('ul[role=listbox]');
+      const bar = p.querySelector('.x-index');
+      bar.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-index]');
+        if (!b) return;
+        if (b.dataset.index === 'stop') stopIndex(); else runIndex();
+        input.focus();
+      });
+      // Ask AI answers from the page index, so it waits until the index has been built once
+      const canAsk = () => aiReady && !!indexBuilt;
       let active = 0, results = [], aiReady = false, aiSetup = 'none', drawSeq = 0, askTimer = 0;
       const startAsk = (raw) => {
-        if (!aiReady || !raw) return;
+        if (!canAsk() || !raw) return;
         clearTimeout(askTimer);
         // one state per run: idle | running | stopping | done | error (GCCX.machines.aiRun)
         const run = askRun = { id: ++askSeq, q: raw, steps: [], text: '', links: [], error: '' };
@@ -1152,20 +1356,21 @@ Known resources (official; you may link these without searching, but read_page c
         input.focus();
       });
       p._hint = () => {
-        hint.textContent = (idxState.running ? `Indexing myGCC… (${idxState.done} of ${idxState.total}). ` : '') + '↑ ↓ to move, Enter to open, Esc to close' + (aiReady ? ', Tab to ask AI' : '');
-        input.placeholder = aiReady ? 'Search myGCC or ask a question' : 'Search myGCC';
+        drawIndexBar(bar);
+        hint.textContent = '↑ ↓ to move, Enter to open, Esc to close' + (canAsk() ? ', Tab to ask AI' : '');
+        input.placeholder = canAsk() ? 'Search myGCC or ask a question' : 'Search myGCC';
       };
       const draw = async () => {
         const my = ++drawSeq;
         const raw = input.value.trim(), q = raw.toLowerCase();
-        await buildIndex();
+        await loadIndex();
         if (my !== drawSeq) return;
         const toks = tokenize(q);
         const run = askRun && askRun.q === raw ? askRun : null;
         const rows = [];
         const rs = run ? run.m.state : 'idle';
         if (run && rs === 'done' && run.links.length) run.links.forEach((l) => rows.push({ label: l.title, href: l.href, group: '' }));
-        else if (aiReady && wordCount(raw) >= 3 && (!run || rs === 'error')) rows.push({ ask: true, label: `Ask AI: “${raw}”`, href: '#', group: 'Tab' });
+        else if (canAsk() && wordCount(raw) >= 3 && (!run || rs === 'error')) rows.push({ ask: true, label: `Ask AI: “${raw}”`, href: '#', group: 'Tab' });
         if (q) searchEntries(q, 20).forEach(({ it }) => rows.push({ ...it, snip: snippetHTML(it.text, toks) }));
         else entries().slice(0, 40).forEach((it) => rows.push(it));
         if (q) rows.push({ label: `Search all of myGCC for “${raw}”`, href: '#', group: '', siteSearch: raw });
@@ -1180,7 +1385,9 @@ Known resources (official; you may link these without searching, but read_page c
           ansBox.dataset.gccxState = rs;
         } else ansBox.innerHTML = '';
         ansBox.hidden = !run;
-        const note = !aiReady && looksLikeQuestion(raw) ? `<li class="x-note">${esc(X.aiSetupText(aiSetup) || 'Add an AI key from the toolbar icon to ask questions')}</li>` : '';
+        const note = !looksLikeQuestion(raw) ? ''
+          : !aiReady ? `<li class="x-note">${esc(X.aiSetupText(aiSetup) || 'Add an AI key from the toolbar icon to ask questions')}</li>`
+          : !indexBuilt ? '<li class="x-note">Ask AI needs the page index first.</li>' : '';
         list.innerHTML = results.map((r, i) => `<li class="${i === active ? 'is-active' : ''}${r.ask ? ' x-ask' : ''}" role="option" data-i="${i}"><a href="${esc(r.href)}"><b class="x-t">${esc(r.label)}</b><span class="x-g">${esc(r.group || '')}</span>${r.snip ? `<em class="x-s">${r.snip}</em>` : ''}</a></li>`).join('') + note || `<li><a>Nothing matches</a></li>`;
         list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
       };
@@ -1189,12 +1396,12 @@ Known resources (official; you may link these without searching, but read_page c
         cancelAsk();
         draw();
         const raw = input.value.trim();
-        if (aiReady && wordCount(raw) >= 3 && looksLikeQuestion(raw)) askTimer = setTimeout(() => { if (input.value.trim() === raw) startAsk(raw); }, 900);
+        if (canAsk() && wordCount(raw) >= 3 && looksLikeQuestion(raw)) askTimer = setTimeout(() => { if (input.value.trim() === raw) startAsk(raw); }, 900);
       });
       input.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowDown') { active = Math.min(active + 1, results.length - 1); draw(); e.preventDefault(); }
         else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); draw(); e.preventDefault(); }
-        else if (e.key === 'Tab' && aiReady && input.value.trim()) { e.preventDefault(); startAsk(input.value.trim()); }
+        else if (e.key === 'Tab' && canAsk() && input.value.trim()) { e.preventDefault(); startAsk(input.value.trim()); }
         else if (e.key === 'Enter' && results[active]) { go(results[active]); }
         else if (e.key === 'Escape') closePalette();
       });
@@ -1237,7 +1444,7 @@ Known resources (official; you may link these without searching, but read_page c
     p._hint();
     p._draw();
     askStatus().then((r) => { p._setReady(!!(r && r.ready), r && r.state); p._draw(); });
-    ensurePageIndex();
+    loadIndex().then(() => p._hint());
     setTimeout(() => input.focus(), 0);
   }
   function closePalette() {
@@ -1282,14 +1489,7 @@ Known resources (official; you may link these without searching, but read_page c
     if (!settings.enabled) return;
     addSearchButton();
     scrapeCurrentPage();
-    initDashboard(false);
-    scheduleIndex();
-  }
-  // Build the search index quietly after install / when the cache has expired (no-op when cached)
-  function scheduleIndex() {
-    if (!document.body.classList.contains('logged-in')) return;
-    const go = () => { if (settings.enabled) ensurePageIndex().catch((e) => X.log('error', 'content', 'Page index failed: ' + (e.message || e))); };
-    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 15000 }) : go()), 4000);
+    initDashboard();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

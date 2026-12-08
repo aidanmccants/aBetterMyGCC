@@ -47,6 +47,8 @@ html.gccx-homepage #gccx-page .gccx-hm-listbox .portlet-header-bar { padding: 0 
 
 /* Calendar filter chips (Campus events / Classes) */
 html.gccx-homepage .gccx-hm-chips { display: inline-flex; gap: 6px; }
+/* List view (and a week with one kind of item) hides these with [hidden], which display: inline-flex overrides */
+html.gccx-homepage :is(.gccx-hm-nav, .gccx-hm-chips)[hidden] { display: none; }
 html.gccx-homepage .gccx-hm-chip {
   --hue: 250; display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; cursor: pointer;
   font: 500 13.5px/1 var(--x-sans); color: var(--x-muted); background: transparent; border: 1px solid var(--x-rule);

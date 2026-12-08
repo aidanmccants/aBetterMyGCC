@@ -3,8 +3,8 @@
 // While a myGCC tab is open, it re-reads the extension's own files every 1.5s.
 // When any of them changes it reloads the extension, then the myGCC tabs.
 (function () {
-  // Off switch: set to true to bring auto-reload back, then reload the extension once.
-  const AUTO_RELOAD = false;
+  // Off switch: set to false to stop auto-reload, then reload the extension once.
+  const AUTO_RELOAD = true;
   const FILES = [
     'manifest.json', 'themes/index.json', 'themes/gcc/theme.json', 'themes/autumn-pixels/theme.json', 'src/theme-engine/default-theme.js', 'src/theme-engine/runtime.js', 'src/theme-engine/settings.js', 'src/theme-engine/loader.js', 'src/theme-engine/tokens.css', 'src/theme-engine/fonts.css', 'src/facilities.js', 'src/theme-engine/shell.css',
     'src/lib.js', 'src/machines.js', 'src/ui.js', 'src/ui.css', 'src/weekcal.js', 'src/weekcal.css', 'src/campusfeed.js', 'src/home.js', 'src/home.css', 'src/terms.js', 'src/content.js', 'src/builder.js', 'src/contrast.js',
@@ -35,10 +35,22 @@
     }).join('|');
   }
 
+  // The files as they were when the extension (re)loaded. Kept in session storage, which outlives
+  // this worker going to sleep but is cleared by a reload: a snapshot taken when the worker wakes
+  // would already include edits made while it slept, and those would never reload.
+  async function baseline(now) {
+    if (last !== null) return last;
+    try {
+      const got = await chrome.storage.session.get('devReloadBase');
+      if (got.devReloadBase) return (last = got.devReloadBase);
+      await chrome.storage.session.set({ devReloadBase: now });
+    } catch (e) { /* no session storage: compare within this worker's life only */ }
+    return (last = now);
+  }
+
   async function check() {
     const now = await snapshot();
-    if (last === null) { last = now; return; }
-    if (now !== last) {
+    if (now !== (await baseline(now))) {
       clearInterval(timer);
       await GCCX.handoff.put('local', 'devReloadTabs', true, 30000); // read after the reload, below
       chrome.runtime.reload();

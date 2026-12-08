@@ -35,9 +35,6 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 .seg button:hover { color: var(--ink); }
 .seg button[aria-checked="true"] { background: var(--soft); color: var(--ink); font-weight: 600; }
 .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); }
-.row.plan { cursor: default; }
-.plan-text { display: flex; flex-direction: column; min-width: 0; }
-.plan-text small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seg button:focus-visible { outline-offset: -2px; }
 button.primary {

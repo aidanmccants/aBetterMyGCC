@@ -57,16 +57,12 @@ test('every cardEvent result is a move the loading state accepts', () => {
   }
 });
 
-test('cardsStatus and cardsFooter combine several sources', () => {
+test('cardsStatus combines several sources', () => {
   assert.equal(M.cardsStatus(['ready', 'loading', 'error']), 'loading');
   assert.equal(M.cardsStatus(['ready', 'stale', 'error']), 'stale');
   assert.equal(M.cardsStatus(['ready', 'empty', 'error']), 'ready');
   assert.equal(M.cardsStatus(['empty', 'error']), 'error');
   assert.equal(M.cardsStatus(['empty', 'empty']), 'empty');
-  assert.equal(M.cardsFooter(['ready', 'loading', 'error']), 'loading');
-  assert.equal(M.cardsFooter(['ready', 'empty']), 'ok');
-  assert.equal(M.cardsFooter(['ready', 'stale']), 'problem');
-  assert.equal(M.cardsFooter(['ready', 'error']), 'problem');
 });
 
 test('ago', () => {

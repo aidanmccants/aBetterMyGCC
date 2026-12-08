@@ -143,7 +143,7 @@ test('on/off windows recur every year and can cross New Year', () => {
   assert.equal(W.isAvailable([], '2026-12-02T12:00:00'), false);
 });
 
-test('fromCache reads the dashboard records (lib.js parseSchedule / parseChapel shapes)', () => {
+test('fromCache reads the dashboard records (lib.js parseSchedule / chapel.js shapes)', () => {
   const raw = W.fromCache({
     schedule: {
       term: 'Fall 2026 Semester',

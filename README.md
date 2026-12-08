@@ -19,7 +19,7 @@ It works for anyone signed in to myGCC. Everything it shows comes from that pers
   - Sections you get registered for drop out of the plan automatically.
 - **Plan with AI (optional):** paste the courses you need in plain English and an AI model searches myGCC, picks sections that fit your schedule, and adds them to your plan. Bring your own API key from Anthropic (Claude), OpenAI, xAI (Grok) or Google (Gemini). Add it from the extension's toolbar icon. It only builds the plan; you still register.
 - **Term dropdowns:** the current term comes first, then upcoming terms, then past terms under a divider, colored by season (spring green, winter blue, fall amber-red, summer gold).
-- **Search:** press Ctrl K (⌘ K on a Mac) or / on any myGCC page to jump to any page, course or service.
+- **Search:** press Ctrl K (⌘ K on a Mac) or / on any myGCC page to jump to any page, course or service. It learns menus and page text as you visit pages. To search the text of every page (and to use Ask AI), choose **Index all pages** in the search box once: it reads each page in turn, about two minutes, with a progress bar. It never refreshes by itself; press **Refresh** there when you want it updated.
 - **Look:** serif type, GCC crimson, light and dark mode. In dark mode, a contrast pass lightens any dark text or line and darkens any white box that myGCC hard-codes, including text staff paste into pages. Promo banners and decorative boxes are hidden; you can show the banners again from the popup.
 
 ## Version 1.1.0
@@ -50,7 +50,8 @@ Click the extension's icon to turn the look, the dashboard or the promo banners 
 
 ## Privacy
 
-- Data read from myGCC (schedule, chapel, degree progress, your plan) is stored in `chrome.storage.local` on your computer. The dashboard no longer reads your account balance, but the search index keeps text from myGCC pages, which can include Financial pages. It's saved per signed-in person, and the copies read from your pages (schedule, degree progress and GPA, chapel, search index) are removed when myGCC shows its signed-out page. Your saved course plan is kept so it is still there next time.
+- The extension reads myGCC only when you ask it to (Index all pages, Ask AI, Plan with AI, Show requirement details, Load or Refresh on the My Info schedule and degree cards, GCC Wrapped), plus the Home calendar's week, which is asked for only after Home has finished loading. Everything else on the dashboard is saved from pages you open yourself; chapel numbers update every time you open My Info, from the chapel frame myGCC shows there. myGCC handles one request per person at a time, so a read in the background would make your next click wait.
+- Data saved from myGCC (schedule, chapel, degree progress, your plan) is stored in `chrome.storage.local` on your computer. The dashboard does not read your account balance, but the search index keeps text from myGCC pages, which can include Financial pages. It's saved per signed-in person, and the copies saved from your pages (schedule, degree progress and GPA, chapel, search index, GCC Wrapped) are removed when myGCC shows its signed-out page. Your saved course plan is kept so it is still there next time.
   - Known limit: a person is recognized by the name myGCC shows in its welcome bar, because no unique ID has been confirmed in myGCC's pages yet. Two people with exactly the same name on one computer would be treated as one person (their saved course plans would be shared). Signing out still clears the cached data.
 - The only request to a site other than myGCC is for public dining menus from Nutrislice (`gcc.api.nutrislice.com`), the service the dining halls use for their menus. Nothing about you is sent.
 - The Source Serif 4 font loads from Google Fonts.
@@ -69,6 +70,7 @@ Click the extension's icon to turn the look, the dashboard or the promo banners 
 
 - [AGENTS.md](AGENTS.md): how to run the tests, the rules that are easy to break, and how to test in the demo.
 - [docs/STATE_MACHINES.md](docs/STATE_MACHINES.md): every state machine (registration job, dashboard data, AI setup, AI runs), the handoff keys and their expiry times, and known limitations.
+- [docs/LOADING.md](docs/LOADING.md): how the extension loads myGCC data (only when the student asks, with Load and Refresh buttons) and keeps pages fast.
 - Tests: `npm test`.
 
 ## Development / Releasing

@@ -37,7 +37,39 @@
   const holiday=settings.holidayThemes!==false ? builtins.filter(t=>t.type==='holiday' && activeHoliday(t.holiday,date)).sort((a,b)=>(b.holiday.priority||0)-(a.holiday.priority||0)||a.id.localeCompare(b.id))[0] : null;
   return {theme:holiday || selected, selected, holiday:!!holiday};
  }
- function validate(input) {
+ // Throws unless the artwork is none, a small header GIF, or a static SVG of simple shapes.
+ function checkArt(key,value) {
+  if(value==='none')return;
+  const gif=/^url\("data:image\/gif;base64,([A-Za-z0-9+/]+={0,2})"\)$/.exec(value);
+  if(gif) {
+   if(key!=='--x-header-art')throw new Error('GIFs are supported only for header artwork; static fallbacks must be SVG.');
+   let bytes;try{bytes=atob(gif[1]);}catch(_){throw new Error('Invalid GIF encoding.');}
+   const width=bytes.charCodeAt(6)+(bytes.charCodeAt(7)<<8),height=bytes.charCodeAt(8)+(bytes.charCodeAt(9)<<8);
+   if(bytes.length<14 || bytes.length>131072 || !/^GIF8[79]a$/.test(bytes.slice(0,6)) || bytes.charCodeAt(bytes.length-1)!==0x3b || !width || !height || width>2048 || height>256)throw new Error('Use a valid header GIF under 128 KB and at most 2048 x 256 pixels.');
+   return;
+  }
+  const match=/^url\("data:image\/svg\+xml,([^"\n]+)"\)$/.exec(value);
+  if(!match)throw new Error('Artwork must be a self-contained SVG, a supported header GIF data URL, or none. Use themes/build.cjs to package local SVGs.');
+  let svg;try{svg=decodeURIComponent(match[1]);}catch(_){throw new Error('Invalid SVG encoding.');}
+  if(/<\s*(script|foreignObject|style)|<!|\bon\w+\s*=|\b(?:href|src)\s*=|url\(/i.test(svg))throw new Error('SVG artwork must contain no scripts, links, styles or external resources.');
+  const doc=new DOMParser().parseFromString(svg,'image/svg+xml');
+  const tags=new Set(['svg','g','rect','path','polygon','polyline','circle','ellipse','line','title','desc']);
+  if(doc.querySelector('parsererror') || doc.documentElement.localName!=='svg' || [...doc.querySelectorAll('*')].some(n=>!tags.has(n.localName)))throw new Error('Use a static SVG made of simple shapes.');
+ }
+ // Checking every pack's artwork took ~50 ms on each page, though a page shows one theme.
+ // So the artwork of a pack is checked the first time it is applied in a mode; a pack that
+ // fails is dropped and the next choice is used.
+ const artChecked=new WeakMap();
+ function artReady(theme,mode) {
+  if(theme===baked)return true;
+  const modes=artChecked.get(theme)||new Set();
+  if(modes.has(mode))return true;
+  try{for(const [key,value] of Object.entries(theme[mode]||{}))if(key.endsWith('-art'))checkArt(key,value);}
+  catch(e){console.warn('[themes] skipped '+theme.id+': '+e.message);return false;}
+  modes.add(mode);artChecked.set(theme,modes);
+  return true;
+ }
+ function validate(input, lateArt=false) {
   if (!input || input.schemaVersion!==1 || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(input.id||'') || typeof input.name!=='string' || !input.name.trim() || input.name.length>80) throw new Error('Use a version 1 theme with an id and a name of up to 80 characters.');
   const theme={schemaVersion:1,id:input.id,name:input.name.trim(),description:String(input.description||'').slice(0,300)};
   for (const mode of ['light','dark']) {
@@ -47,22 +79,10 @@
     if(!keys.has(key))throw new Error('Unknown theme token: '+key);
     if(typeof value!=='string' || value.length>200000)throw new Error('Invalid token value: '+key);
     if(key.endsWith('-art')) {
-     if(value==='none'){theme[mode][key]=value;continue;}
-     const gif=/^url\("data:image\/gif;base64,([A-Za-z0-9+/]+={0,2})"\)$/.exec(value);
-     if(gif) {
-      if(key!=='--x-header-art')throw new Error('GIFs are supported only for header artwork; static fallbacks must be SVG.');
-      let bytes;try{bytes=atob(gif[1]);}catch(_){throw new Error('Invalid GIF encoding.');}
-      const width=bytes.charCodeAt(6)+(bytes.charCodeAt(7)<<8),height=bytes.charCodeAt(8)+(bytes.charCodeAt(9)<<8);
-      if(bytes.length<14 || bytes.length>131072 || !/^GIF8[79]a$/.test(bytes.slice(0,6)) || bytes.charCodeAt(bytes.length-1)!==0x3b || !width || !height || width>2048 || height>256)throw new Error('Use a valid header GIF under 128 KB and at most 2048 x 256 pixels.');
-      theme[mode][key]=value;continue;
-     }
-     const match=/^url\("data:image\/svg\+xml,([^"\n]+)"\)$/.exec(value);
-     if(!match)throw new Error('Artwork must be a self-contained SVG, a supported header GIF data URL, or none. Use themes/build.cjs to package local SVGs.');
-     let svg;try{svg=decodeURIComponent(match[1]);}catch(_){throw new Error('Invalid SVG encoding.');}
-     if(/<\s*(script|foreignObject|style)|<!|\bon\w+\s*=|\b(?:href|src)\s*=|url\(/i.test(svg))throw new Error('SVG artwork must contain no scripts, links, styles or external resources.');
-     const doc=new DOMParser().parseFromString(svg,'image/svg+xml');
-     const tags=new Set(['svg','g','rect','path','polygon','polyline','circle','ellipse','line','title','desc']);
-     if(doc.querySelector('parsererror') || doc.documentElement.localName!=='svg' || [...doc.querySelectorAll('*')].some(n=>!tags.has(n.localName)))throw new Error('Use a static SVG made of simple shapes.');
+     // With lateArt (the packs, on every page) only the form is checked here; the artwork
+     // itself is checked by artReady() for the one theme a page shows, as it is applied.
+     if(lateArt){if(value!=='none' && !/^url\("data:image\/(gif;base64|svg\+xml),/.test(value))throw new Error('Unsupported artwork in '+key);}
+     else checkArt(key,value);
      theme[mode][key]=value;continue;
     }
     // Only known tokens, supported CSS values and references to known tokens.
@@ -91,10 +111,20 @@
   }
   return theme;
  }
+ // Light or dark for these settings; 'auto' follows the system.
+ function modeOf(s){return s.theme==='dark'||(s.theme!=='light'&&media.matches)?'dark':'light';}
  function apply(settings=last) {
   last=settings;
-  const mode=settings.theme==='dark'||(settings.theme!=='light'&&media.matches)?'dark':'light';
+  if(early){ // the theme saved on the last visit is showing until the packs load
+   // The mode changed meanwhile (system dark at sunset, or Light/Dark set in the popup): show the
+   // baked-in GCC colours in the right mode until then, not the saved theme in the wrong one.
+   const m=modeOf(settings);
+   if(m!==earlyMode){earlyMode=m;paint(baked.id,m,settings.animateThemes!==false&&!reducedMotion.matches,baked[m]);}
+   return;
+  }
+  const mode=modeOf(settings);
   const result=choose(settings);
+  if(!artReady(result.theme,mode)){builtins=builtins.filter(t=>t!==result.theme);api.builtins=builtins;return apply(settings);}
   const allowMotion=settings.animateThemes!==false && !reducedMotion.matches;
   const nextStamp=JSON.stringify([!ownUI && settings.enabled===false,mode,result.theme,allowMotion]);
   if(stamp===nextStamp)return;
@@ -104,6 +134,12 @@
   if(!ownUI && settings.enabled===false){delete root.dataset.gccxTheme;delete root.dataset.gccxMotion;root.removeAttribute('data-gccx-animated-art');root.removeAttribute('data-gccx-page-snow');root.style.removeProperty('color-scheme');return;}
   // Tokens a pack leaves out inherit the baked-in GCC theme.
   const values={...baked[mode],...result.theme[mode]};
+  paint(result.theme.id,mode,allowMotion,values);
+  if(!ownUI && packsLoaded)remember(result.theme.id,mode,allowMotion,values,settings.designTheme);
+  window.dispatchEvent(new CustomEvent('gccx-theme-changed',{detail:{id:result.theme.id,mode,holiday:result.holiday}}));
+ }
+ function paint(id,mode,allowMotion,input){
+  const values={...input};
   const hasAnimation=/^url\("data:image\/gif;base64,/.test(values['--x-header-art']||'');
   root.toggleAttribute('data-gccx-animated-art',hasAnimation);
   // Falling page snow is drawn only for themes that set it (see theme.css).
@@ -113,32 +149,53 @@
   for(const [key,value]of Object.entries(values))if(keys.has(key)){root.style.setProperty(key,value);applied.add(key);}
   if(ownUI)for(const [alias,key]of Object.entries(aliases)){root.style.setProperty(alias,`var(${key})`);applied.add(alias);}
   root.style.colorScheme=mode;
-  root.dataset.gccxTheme=result.theme.id;
+  root.dataset.gccxTheme=id;
   root.dataset.gccxThemeMode=mode;
-  window.dispatchEvent(new CustomEvent('gccx-theme-changed',{detail:{id:result.theme.id,mode,holiday:result.holiday}}));
+ }
+ // The theme last shown on myGCC, kept in the page's localStorage so the next page can
+ // paint it before the packs load. Rewritten only when the theme, mode, motion, chosen design
+ // or extension version changes.
+ const SAVED='gccx-theme-last', SAVED_KEY='gccx-theme-last-key';
+ function remember(id,mode,allowMotion,values,design){
+  try{
+   design=design||null;
+   const key=[id,mode,allowMotion,design||'',chrome.runtime.getManifest().version].join('|');
+   if(localStorage.getItem(SAVED_KEY)===key)return;
+   localStorage.setItem(SAVED,JSON.stringify({id,mode,allowMotion,design,values}));
+   localStorage.setItem(SAVED_KEY,key);
+  }catch(_){}
  }
  // Load the packs from the themes/ folder. Invalid packs are skipped; if no valid
  // default pack is found the baked-in GCC theme stays in use.
- // On portal pages, hold the first paint until packs load (max 400 ms) so a
- // holiday theme doesn't flash GCC first. Skipped when the extension is off.
- let hold=null;
- try{if(!ownUI && JSON.parse(localStorage.getItem('gccx-settings')||'{}').enabled!==false){
-  hold=document.createElement('style');hold.textContent='html{visibility:hidden!important}';
-  (document.head||root).appendChild(hold);setTimeout(()=>hold&&hold.remove(),400);
+ // On portal pages a holiday theme must not flash GCC first: paint the theme saved on
+ // the last visit until the packs load. With nothing saved (first visit), hold the
+ // first paint instead (max 400 ms). The saved theme is used only while it still fits: the same
+ // light or dark mode now, and the same chosen design. Skipped when the extension is off.
+ let hold=null, early=false, earlyMode=null, packsLoaded=false;
+ try{const s0=JSON.parse(localStorage.getItem('gccx-settings')||'{}');if(!ownUI && s0.enabled!==false){
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(SAVED)||'null');}catch(_){}
+  const mode0=modeOf(s0);
+  if(saved && saved.values && typeof saved.values==='object' && typeof saved.id==='string' && saved.mode===mode0 && (saved.design||null)===(s0.designTheme||null)){
+   paint(saved.id,mode0,!!saved.allowMotion,saved.values);early=true;earlyMode=mode0;
+  }else{
+   hold=document.createElement('style');hold.textContent='html{visibility:hidden!important}';
+   (document.head||root).appendChild(hold);setTimeout(()=>hold&&hold.remove(),400);
+  }
  }}catch(_){}
- const release=()=>{if(hold){hold.remove();hold=null;}};
+ const release=()=>{early=false;if(hold){hold.remove();hold=null;}};
  const ready=new Promise(resolve=>{
   try{chrome.runtime.sendMessage({type:'gccx-themes'},res=>{
    void chrome.runtime.lastError;
    const loaded=[];
-   for(const pack of (res&&res.packs)||[]){try{loaded.push(validate(pack));}catch(e){console.warn('[themes] skipped '+(pack&&pack.id)+': '+e.message);}}
+   for(const pack of (res&&res.packs)||[]){try{loaded.push(validate(pack,true));}catch(e){console.warn('[themes] skipped '+(pack&&pack.id)+': '+e.message);}}
    if(loaded.length)builtins=loaded;
    if(!builtins.some(t=>t.type==='default'))builtins=[baked,...builtins];
    api.builtins=builtins;
-   stamp='';apply();release();
+   packsLoaded=true;release();
+   stamp='';apply();
    window.dispatchEvent(new CustomEvent('gccx-themes-loaded'));
    resolve(builtins);
-  });}catch(_){release();resolve(builtins);}
+  });}catch(_){release();stamp='';apply();resolve(builtins);}
  });
  const api={choose,apply,validate,activeHoliday,pickable,manifest,builtins,ready};
  window.GCCXThemes=api;

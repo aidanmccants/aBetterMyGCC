@@ -96,12 +96,14 @@
   const AI_BACKGROUND_STATES = ['none', 'needs-permission', 'needs-model', 'ready'];
 
   // ---------- dashboard data (content.js): one of these per data source ----------
-  //   loading  being fetched
-  //   ready    fresh data (or a saved copy still within its time limit)
-  //   empty    myGCC answered and there is nothing to show (no classes, registration not open...)
-  //   stale    the refresh failed, so a saved copy is shown, with a note saying how old it is
-  //   error    the refresh failed and there is no saved copy
-  // ARRIVED: data that turns up outside the loader (chapel numbers come from a frame, via storage).
+  //   loading  the saved copy is being read (or, for the menu, fetched from Nutrislice)
+  //   ready    a saved copy is shown
+  //   empty    nothing saved yet (the card offers Load, or links to the page that fills it in), or nothing to show
+  //   stale    a saved copy shown after a failed refresh (a Refresh button, or GCC Wrapped's loaders)
+  //   error    a load failed with nothing saved to show (the menu, or a Load button)
+  // Opening My Info reads nothing from myGCC: copies are saved when the student opens the page they come
+  // from. The schedule and degree cards read their page only when the student presses Load or Refresh.
+  // ARRIVED: data that turns up after the dashboard was drawn (chapel numbers come from a frame, via storage).
   const CARDS = ['schedule', 'degree', 'standing', 'registration', 'chapel', 'balance', 'menu', 'forums'];
   const card = {
     loading: { LOADED: 'ready', EMPTY: 'empty', STALE: 'stale', FAILED: 'error', ARRIVED: 'ready' },
@@ -120,7 +122,7 @@
     if (key === 'menu' && !data) return 'FAILED'; // the background answers null when the menu request failed
     return info.failed ? 'FAILED' : 'EMPTY';
   }
-  // One status for a card drawn from several sources, and for the footer.
+  // One status for a card drawn from several sources.
   function cardsStatus(list) {
     if (list.includes('loading')) return 'loading';
     if (list.includes('stale')) return 'stale';
@@ -128,7 +130,6 @@
     if (list.includes('error')) return 'error';
     return 'empty';
   }
-  const cardsFooter = (list) => (list.includes('loading') ? 'loading' : list.some((s) => s === 'stale' || s === 'error') ? 'problem' : 'ok');
   // "2 h ago" for the stale note
   function ago(ts, now) {
     const min = Math.max(0, Math.round(((now || Date.now()) - ts) / 60000));
@@ -138,6 +139,18 @@
     if (h < 48) return `${h} h ago`;
     return `${Math.round(h / 24)} days ago`;
   }
+
+  // ---------- search index (content.js "Index all pages") ----------
+  //   none     never built: search matches page names only, Ask AI waits
+  //   running  reading pages one at a time, with a progress bar in the palette
+  //   paused   stopped part way (Stop, a link pressed, an error); progress is saved, Continue resumes
+  //   built    finished; never refreshed on its own (Refresh in the palette)
+  const pageIndex = {
+    none: { START: 'running' },
+    running: { DONE: 'built', PAUSE: 'paused' },
+    paused: { START: 'running' },
+    built: { START: 'running' },
+  };
 
   // ---------- AI runs: Plan with AI (builder.js) and Ask AI (content.js) ----------
   //   idle      nothing has run
@@ -166,5 +179,5 @@
     return run;
   }
 
-  X.machines = { JOB_MODES, jobStates, jobActive, upgradeJob, jobCourse, aiSetup, AI_BACKGROUND_STATES, CARDS, card, cardEvent, cardsStatus, cardsFooter, ago, aiRun, aiBusy, restoreAiRun };
+  X.machines = { JOB_MODES, jobStates, jobActive, upgradeJob, jobCourse, aiSetup, AI_BACKGROUND_STATES, CARDS, card, cardEvent, cardsStatus, ago, pageIndex, aiRun, aiBusy, restoreAiRun };
 })(typeof window !== 'undefined' ? window : globalThis);

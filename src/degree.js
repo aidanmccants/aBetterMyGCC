@@ -1,13 +1,13 @@
 // aBetterMyGCC: degree roadmap on myGCC's My Degree Progress page.
-// Reads the signed-in person's own requirement pages (same origin, their session)
-// and caches the result in chrome.storage.local for 24 hours.
+// The summary comes from the page itself. Each requirement's course list takes one more read of
+// myGCC per requirement, so those are read only when the student presses Show requirement details
+// (or Refresh), and the result is kept in chrome.storage.local until they do it again.
 (function () {
   'use strict';
 
   const PAGE = '/ICS/Academics/Home.jnz?portlet=My_Degree_Progress';
   const ADD_DROP = '/ICS/Academics/Home.jnz?portlet=AddDrop_Courses';
   const CACHE_KEY = 'degreeMap';
-  const TTL = 24 * 3600e3;
   const PREFILL_KEY = 'gccx-prefill';
   const ROOT_ID = 'gccx-degree';
   const HIDDEN_ATTR = 'data-gccx-degree-hidden';
@@ -41,10 +41,11 @@
 
   // ---------- myGCC requests ----------
   const REQUEST_MS = 20000; // a myGCC request that never answers must not leave the roadmap loading forever
+  let why = 'Show requirement details';
   async function getDoc(url, init) {
     const limit = AbortSignal.timeout(REQUEST_MS);
     const signal = ctl ? AbortSignal.any([ctl.signal, limit]) : limit;
-    const res = await fetch(url, { credentials: 'include', signal, ...init });
+    const res = await window.GCCX.readPage(url, { signal, ...init }, why);
     if (!res.ok) throw new Error(`${res.status} ${url}`);
     return new DOMParser().parseFromString(await res.text(), 'text/html');
   }
@@ -291,11 +292,11 @@
   function reqHTML(q) {
     const st = q.met ? { text: 'Complete', done: true } : stateOf(q);
     const body = q.detail ? detailHTML(q.detail) : '';
-    const waiting = partial && q.hasDetail && !q.loaded; // still being read from myGCC
+    const waiting = (partial || summaryOnly) && q.hasDetail && !q.loaded; // not read from myGCC yet
     return `<details class="gx-req${q.met ? ' is-met' : ''}" data-key="${esc(q.name)}"${q.met ? '' : ' open'}>`
       + `<summary><span class="gx-name">${esc(q.name)}</span>`
       + `<span class="gx-state${st.done ? ' is-done' : ''}">${st.done ? `<span class="gx-tick" aria-hidden="true">${CHECK}</span> ` : ''}${esc(st.text)}</span></summary>`
-      + `<div class="gx-body">${body || `<p class="gx-empty">${waiting ? 'Loading courses from myGCC...' : 'No course detail for this requirement.'}</p>`}</div>`
+      + `<div class="gx-body">${body || `<p class="gx-empty">${waiting ? (busy ? 'Loading courses from myGCC...' : 'Courses not loaded.') : 'No course detail for this requirement.'}</p>`}</div>`
       + `</details>`;
   }
 
@@ -323,6 +324,7 @@
   let hiddenEls = [];   // portlet children we hid
   let current = null;   // { data, ts } currently rendered
   let partial = false;  // current is a first load still filling in requirement details
+  let summaryOnly = false; // current came from the open page; no requirement details read yet
   let step = null;      // { done, total } while details are loading
   let busy = false;
   let note = '';
@@ -344,12 +346,13 @@
 
   function footHTML() {
     const bits = [];
-    if (current && !partial) bits.push(`Updated ${new Date(current.ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`);
+    if (current && !partial && !summaryOnly) bits.push(`Updated ${new Date(current.ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`);
     const count = step && step.total ? ` (${step.done} of ${step.total} requirements)` : '';
     bits.push(busy ? (partial ? `Loading course details from myGCC...${count}` : `Updating from myGCC...${count}`) : note);
     const msg = bits.filter(Boolean).join(' · ');
+    const label = !current ? 'Show degree roadmap' : summaryOnly ? 'Show requirement details' : 'Refresh';
     return `<div class="gx-foot"><span>${esc(msg)}</span>`
-      + `<button type="button" class="gx-refresh" data-gccx-refresh${busy ? ' disabled' : ''}>Refresh</button></div>`;
+      + `<button type="button" class="gx-refresh" data-gccx-refresh${busy ? ' disabled' : ''}>${label}</button></div>`;
   }
 
   // myGCC's own page stays visible until the roadmap has something to show in its place.
@@ -363,10 +366,12 @@
     // keep whatever the reader opened or closed across re-renders
     const open = new Map([...root.querySelectorAll('details[data-key]')].map((d) => [d.dataset.key, d.open]));
     root.innerHTML = current
-      ? heroHTML(current.data.credits, current.data.gpa)
+      // before details are loaded the button sits under the summary, next to what it fills in
+      ? heroHTML(current.data.credits, current.data.gpa) + (summaryOnly ? footHTML() : '')
         + `<div class="gx-reqs">${current.data.reqs.map(reqHTML).join('') || '<p class="gx-empty">No requirements listed.</p>'}</div>`
-        + footHTML()
-      : '<p class="gx-status">Building your degree roadmap from myGCC...</p>';
+        + (summaryOnly ? '' : footHTML())
+      : summaryOnly && !busy ? footHTML() // nothing saved and no summary on this view: myGCC's page stays, with the button above it
+        : '<p class="gx-status">Building your degree roadmap from myGCC...</p>';
     root.querySelectorAll('details[data-key]').forEach((d) => {
       if (open.has(d.dataset.key)) d.open = open.get(d.dataset.key);
     });
@@ -395,12 +400,13 @@
     const g = gen;
     busy = true;
     note = '';
+    why = !current ? 'Show degree roadmap' : summaryOnly ? 'Show requirement details' : 'Refresh degree roadmap';
     paint();
     let error = null;
     let data = null;
     // With nothing saved, show the summary as soon as it is read and fill in details as they arrive.
     // A saved roadmap stays on screen until the new one is complete.
-    const firstLoad = !current;
+    const firstLoad = !current || summaryOnly;
     const onStep = (summary, done, total) => {
       if (g !== gen) return;
       step = { done, total };
@@ -416,6 +422,7 @@
     step = null;
     partial = false;
     if (data) {
+      summaryOnly = false;
       current = { data, ts: Date.now() };
       try { await store.set(CACHE_KEY, { ts: current.ts, user: userKey(), data }); } catch (e) { /* cache is optional */ }
       if (g !== gen) return;
@@ -453,8 +460,13 @@
       try { hit = await store.get(CACHE_KEY); } catch (e) { /* no cache */ }
       if (g !== gen) return;
       const usable = !!(hit && hit.user === user && hit.data);
-      if (usable) { current = { data: hit.data, ts: hit.ts }; paint(); }
-      if (!usable || Date.now() - hit.ts >= TTL) await refresh();
+      if (usable) { current = { data: hit.data, ts: hit.ts }; paint(); return; }
+      // Nothing saved: show the summary this page already has. Course lists wait for the button.
+      let summary = null;
+      try { summary = document.querySelector(SUMMARY_SEL) ? parseSummary(document) : null; } catch (e) { summary = null; }
+      summaryOnly = true;
+      if (summary) current = { data: summary, ts: Date.now() };
+      paint();
     } catch (e) {
       warn(`roadmap failed; restored the original page: ${String(e && e.message || e)}`, { stack: e && e.stack });
       if (g === gen) restoreOriginal();
@@ -497,6 +509,7 @@
     busy = false;
     current = null;
     partial = false;
+    summaryOnly = false;
     step = null;
     note = '';
     undos.splice(0).reverse().forEach((u) => { try { u(); } catch (e) { warn('teardown step failed', { error: String(e && e.message || e) }); } });

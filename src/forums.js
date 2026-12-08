@@ -393,7 +393,7 @@
       warn('build failed', { error: String(e && e.message || e) });
     } finally {
       // always reveal the body (CSS hides it until ready); teardown removes the class again
-      try { addCls(body, 'gccx-fx-ready'); } catch (e) { /* CSS fallback reveals after 1.5s */ }
+      try { GCCX.mark && GCCX.mark(); addCls(body, 'gccx-fx-ready'); } catch (e) { /* CSS fallback reveals after 1.5s */ }
     }
   }
 

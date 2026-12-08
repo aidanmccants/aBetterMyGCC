@@ -103,7 +103,6 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 }
 .gw-overlay .gw-menu button:hover, .gw-overlay .gw-menu button:focus-visible { background: var(--x-ground-muted); outline: none; }
 .gw-overlay .gw-menu button:disabled { color: var(--x-muted); cursor: progress; }
-.gw-overlay .gw-menu__note { margin: 4px 0 0; padding: 8px 12px 6px; border-top: 1px solid var(--x-rule); max-width: 260px; font-size: 12px; line-height: 1.4; color: var(--x-muted); }
 
 /* the last card: "Share & compare your stats online" and its notice */
 .gw-end { gap: 9cqw; }
@@ -280,7 +279,6 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 }
 /* title on top; the stats sit together on the bottom, one gap between every box */
 .gw-card__stats { margin-top: auto; display: flex; flex-direction: column; gap: var(--gw-step); }
-.gw-card__head { display: flex; justify-content: space-between; align-items: center; }
 .gw-card__by { margin: 0; font: 500 2.7cqw/1.2 var(--x-sans); color: var(--x-muted); text-align: center; }
 .gw-card__title { font-size: 8.4cqw; }
 .gw-card .gw-tile__v { font-size: 6.4cqw; }

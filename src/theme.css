@@ -29,7 +29,7 @@ html.gccx body {
   -webkit-font-smoothing: antialiased;
   font-feature-settings: normal;
 }
-html.gccx body :is(p, li, td, th, label, span, div, input, select, textarea, button, h1, h2, h3, h4, h5, h6, a):not(.fa):not([class*="glyphicon"]):not([class*="fa-"]):not([class*="ui-icon"]) {
+html.gccx body :is(p, li, td, th, label, span, div, input, select, textarea, button, h1, h2, h3, h4, h5, h6, a):not(.fa):not([class*="glyphicon"]):not([class*="fa-"]):not([class*="ui-icon"]):not([class*="fc-icon"]) {
   font-family: var(--x-sans) !important;
 }
 /* display face for headings (same specificity as the rule above, so it must stay after it) */
@@ -39,7 +39,10 @@ html.gccx body :is(h1, h2, h3, h4, .portlet-header-bar h3 a, #PageBar_pageTitle 
 html.gccx a { color: var(--x-accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 html.gccx a:hover { color: var(--x-accent-hover); }
 html.gccx :is(h1, h2, h3, h4) { color: var(--x-ink) !important; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; }
-html.gccx ::selection { background: var(--x-selection-bg, var(--x-accent-soft)); color: var(--x-selection-ink, var(--x-ink)); }
+/* Set on the root only: Chrome passes ::selection colours down to every element. A
+   descendant rule (html.gccx ::selection) makes Chrome work out a selection style for
+   each element on every style recalc, which more than doubled recalc time on My Info. */
+html.gccx::selection { background: var(--x-selection-bg, var(--x-accent-soft)); color: var(--x-selection-ink, var(--x-ink)); }
 html.gccx :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--x-accent) !important;
   outline-offset: 2px !important;
@@ -135,7 +138,7 @@ html.gccx #slide-menu-toggle-btns a::after, html.gccx #slide-menu-toggle-btns li
 html.gccx #PageBar_pageTitleButtons { background: transparent !important; }
 /* Home: the page-title bar is hidden, so JICS's -26px pull-up (meant to tuck the buttons beside the title) slid the
    print/settings buttons under the fixed nav bar. Give them their own right-aligned row above the dashboard instead. */
-html.gccx:has(#gccx-dash) #PageBar_pageTitleButtons {
+html.gccx.gccx-home #PageBar_pageTitleButtons {
   float: none !important;
   margin: 8px 0 0 !important;
   height: auto !important;
@@ -268,7 +271,7 @@ html.gccx .portlet td[class*="activeTimeBlock"] {
 html.gccx .portlet td[class*="activeTimeBlock"] * { color: inherit !important; }
 html.gccx .portlet :is(tr, tbody, thead, table, .groupedGrid, .alternatingRow, .alt, .even, .odd) { background: transparent !important; }
 html.gccx .portlet :is(td, th) { color: var(--x-ink) !important; }
-html.gccx .portlet td a:not(.btn) { color: var(--x-accent) !important; }
+html.gccx .portlet td a:not(.btn):not(.ux-btn) { color: var(--x-accent) !important; }
 /* JICS link-buttons (btn-success, btn-info...) keep a legible label on their own fill */
 html.gccx a.btn:is(.btn-success, .btn-info, .btn-warning, .btn-danger) { color: var(--x-bar-ink) !important; text-decoration: none !important; }
 html.gccx :is(.btn-success, .btn-info, .btn-warning, .btn-danger) { border-radius: var(--x-radius-control) !important; white-space: normal !important; height: auto !important; }
@@ -420,23 +423,23 @@ html.gccx .ui-dialog:has(> #twModal) {
   max-height: calc(100% - 32px);
   z-index: 100001 !important;
 }
-html.gccx .ui-dialog:has(> #twModal) #twModal { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; width: auto !important; }
-html.gccx .ui-dialog:has(> #twModal) .ui-resizable-handle { display: none !important; }
-html.gccx .ui-dialog:has(> #twModal) .ui-dialog-buttonset button { flex: 0 1 auto; min-width: 0; }
-html.gccx .ui-dialog:has(> #twModal) .ui-dialog-buttonset button:last-child:not(:first-child) {
+html.gccx .ui-dialog > #twModal { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; width: auto !important; }
+html.gccx #twModal ~ .ui-resizable-handle { display: none !important; }
+html.gccx #twModal ~ .ui-dialog-buttonpane .ui-dialog-buttonset button { flex: 0 1 auto; min-width: 0; }
+html.gccx #twModal ~ .ui-dialog-buttonpane .ui-dialog-buttonset button:last-child:not(:first-child) {
   order: -1;
   background: var(--x-surface) !important;
   color: var(--x-ink) !important;
   border-color: var(--x-rule-strong) !important;
   font-weight: 500 !important;
 }
-html.gccx .ui-dialog:has(> #twModal) .ui-dialog-buttonset button:last-child:not(:first-child):hover {
+html.gccx #twModal ~ .ui-dialog-buttonpane .ui-dialog-buttonset button:last-child:not(:first-child):hover {
   background: var(--x-ground-muted) !important;
   border-color: var(--x-faint) !important;
   color: var(--x-ink) !important;
 }
 @media (max-width: 420px) {
-  html.gccx .ui-dialog:has(> #twModal) .ui-dialog-buttonset button { flex: 1 1 100%; }
+  html.gccx #twModal ~ .ui-dialog-buttonpane .ui-dialog-buttonset button { flex: 1 1 100%; }
 }
 
 /* dark-mode fixes for JICS surfaces that hard-code white */
@@ -449,8 +452,6 @@ html.gccx.gccx-dark img:not([src*="logo" i]) { filter: brightness(0.92); }
 html.gccx.gccx-dark iframe { color-scheme: light; }
 
 /* ===================== aBetterMyGCC components ===================== */
-
-#gccx-chapel-frame { position: absolute; width: 1px; height: 1px; left: -9999px; top: 0; border: 0; visibility: hidden; }
 
 /* ---------- search (Ctrl+K) ---------- */
 html.gccx #siteNavBar_searchBox_SearchButton { visibility: hidden; }
@@ -495,31 +496,31 @@ html.gccx .gccx-save:hover { border-color: var(--x-accent); }
 html.gccx .gccx-save:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
 html.gccx .gccx-save[aria-pressed="true"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
 /* Course details action row: title left, Back / Save to plan / Add Course in one aligned, wrapping row */
-html.gccx .row:has(> .col-xs-2 > .gccx-save-detail) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-html.gccx .row:has(> .col-xs-2 > .gccx-save-detail)::before,
-html.gccx .row:has(> .col-xs-2 > .gccx-save-detail)::after { display: none; }
-html.gccx .row:has(> .col-xs-2 > .gccx-save-detail) > .col-xs-8 { flex: 1 1 240px; width: auto; float: none; padding: 0; }
-html.gccx .row:has(> .col-xs-2 > .gccx-save-detail) > .col-xs-2:empty { display: none; }
-html.gccx .row > .col-xs-2:has(> .gccx-save-detail) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; width: auto; float: none; padding: 0; margin-left: auto; }
+html.gccx .row.gxh-detail-row.gxh-detail-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+html.gccx .row.gxh-detail-row.gxh-detail-row::before,
+html.gccx .row.gxh-detail-row.gxh-detail-row::after { display: none; }
+html.gccx .row.gxh-detail-row.gxh-detail-row > .col-xs-8 { flex: 1 1 240px; width: auto; float: none; padding: 0; }
+html.gccx .row.gxh-detail-row.gxh-detail-row > .col-xs-2:empty { display: none; }
+html.gccx .row > .col-xs-2.gxh-detail-col { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; width: auto; float: none; padding: 0; margin-left: auto; }
 html.gccx .col-xs-2 > .gccx-save-detail,
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkBack"],
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkAddCourse"] {
+html.gccx .col-xs-2.gxh-detail-col > a[id$="lnkBack"],
+html.gccx .col-xs-2.gxh-detail-col > a[id$="lnkAddCourse"] {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 36px; margin: 0; padding: 0 16px; font: 600 14px/1 var(--x-sans); text-decoration: none; white-space: nowrap;
   border: 1px solid var(--x-rule-strong); border-radius: var(--x-radius-control); background: transparent; color: var(--x-ink);
   cursor: pointer; transition: background-color .15s, border-color .15s, color .15s;
 }
 html.gccx .col-xs-2 > .gccx-save-detail { color: var(--x-accent); }
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a img { width: 16px; height: 16px; }
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkAddCourse"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
+html.gccx .col-xs-2.gxh-detail-col > a img { width: 16px; height: 16px; }
+html.gccx .col-xs-2.gxh-detail-col > a[id$="lnkAddCourse"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
 html.gccx .col-xs-2 > .gccx-save-detail:hover,
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkBack"]:hover { border-color: var(--x-accent); background: var(--x-accent-soft); }
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a[id$="lnkAddCourse"]:hover { background: var(--x-accent-hover); border-color: var(--x-accent-hover); }
+html.gccx .col-xs-2.gxh-detail-col > a[id$="lnkBack"]:hover { border-color: var(--x-accent); background: var(--x-accent-soft); }
+html.gccx .col-xs-2.gxh-detail-col > a[id$="lnkAddCourse"]:hover { background: var(--x-accent-hover); border-color: var(--x-accent-hover); }
 html.gccx .col-xs-2 > .gccx-save-detail:active,
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a:active { transform: translateY(1px); }
+html.gccx .col-xs-2.gxh-detail-col > a:active { transform: translateY(1px); }
 html.gccx .col-xs-2 > .gccx-save-detail[aria-pressed="true"] { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-ink); }
-html.gccx .col-xs-2:has(> .gccx-save-detail) > a:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { html.gccx .col-xs-2 > .gccx-save-detail, html.gccx .col-xs-2:has(> .gccx-save-detail) > a { transition: none; } }
+html.gccx .col-xs-2.gxh-detail-col > a:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { html.gccx .col-xs-2 > .gccx-save-detail, html.gccx .col-xs-2.gxh-detail-col > a { transition: none; } }
 
 /* Badges: fit tag and seat badge. The shape rule comes before the fit white-space rule so clash lists can wrap. */
 html.gccx .gccx-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
@@ -562,11 +563,11 @@ html.gccx .gccx-save.gccx-save-row[aria-pressed="true"] { background: var(--x-ac
 html.gccx .gccx-save.gccx-save-row[aria-pressed="true"]:hover { background: var(--x-accent-hover); border-color: var(--x-accent-hover); }
 
 /* Add course label (plain text, ink, never accent) */
-html.gccx .pt_CourseSchedules td:has(> .gccx-addlbl) { white-space: nowrap; }
+html.gccx .pt_CourseSchedules td.gxh-addcell { white-space: nowrap; }
 html.gccx .gccx-addlbl { display: inline; margin: 0 0 0 6px; font: 400 14px/1.4 var(--x-sans); color: var(--x-ink); cursor: pointer; text-decoration: none; }
 html.gccx .gccx-addlbl:hover { color: var(--x-ink); text-decoration: underline; text-underline-offset: 2px; }
-html.gccx .pt_CourseSchedules td:has(> .gccx-addlbl) input[type="checkbox"] { accent-color: var(--x-ink); width: 16px; height: 16px; vertical-align: middle; }
-html.gccx .pt_CourseSchedules td:has(> .gccx-addlbl) input[type="checkbox"]:focus-visible { outline: 2px solid var(--x-ink); outline-offset: 2px; }
+html.gccx .pt_CourseSchedules td.gxh-addcell input[type="checkbox"] { accent-color: var(--x-ink); width: 16px; height: 16px; vertical-align: middle; }
+html.gccx .pt_CourseSchedules td.gxh-addcell input[type="checkbox"]:focus-visible { outline: 2px solid var(--x-ink); outline-offset: 2px; }
 
 /* Search form: More filters disclosure, pinned Search row */
 html.gccx #gccx-more-filters { margin: 8px 0 12px; padding: 0; border: 0; }
@@ -696,9 +697,6 @@ html.gccx select.gccx-term-select { font-weight: 600 !important; border-color: c
 }
 #gccx-plan .x-ai .x-primary[disabled] { background: var(--x-ground-muted); color: var(--x-faint); cursor: not-allowed; }
 #gccx-plan .x-ai-note { margin-top: 8px; font-size: 13px !important; }
-#gccx-plan .x-ai-log { list-style: none; margin: 12px 0 0; padding: 0; font-size: 14px; color: var(--x-muted); }
-#gccx-plan .x-ai-log li { padding: 2px 0; }
-#gccx-plan .x-ai-log li.x-bad { color: var(--x-accent); }
 #gccx-plan .x-ai-summary { margin-top: 12px; padding: 10px 12px; background: var(--x-bg); border-radius: var(--x-radius-control); font-size: 14.5px; line-height: 1.5; }
 html.gccx .gccx-ai-btn {
   all: unset; cursor: pointer; display: inline-block; box-sizing: border-box;
@@ -759,20 +757,20 @@ html.gccx .pt_CourseSchedules .tabbox :is(select, input[type="text"]) {
   width: 100% !important; height: 38px; box-sizing: border-box; margin: 0 !important; font-size: 15px !important;
 }
 /* last row: Search button, More Search Options, Plan with AI */
-html.gccx .pt_CourseSchedules .tabbox > .row:has(input[type="submit"]) {
+html.gccx .pt_CourseSchedules .tabbox > .row.gxh-submitrow {
   display: flex !important; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 18px 0 4px !important;
 }
-html.gccx .pt_CourseSchedules .tabbox > .row:has(input[type="submit"]) > [class*="col-"] { display: flex; align-items: center; gap: 12px; }
+html.gccx .pt_CourseSchedules .tabbox > .row.gxh-submitrow > [class*="col-"] { display: flex; align-items: center; gap: 12px; }
 html.gccx .pt_CourseSchedules .tabbox input[type="submit"] { padding: 9px 20px !important; height: auto; }
 html.gccx .pt_CourseSchedules .gccx-ai-btn.is-inline { margin-left: 0; padding: 8px 14px; }
 
 /* Add by Reference #: two columns of numbered boxes */
-html.gccx .pt_CourseSchedules .tabbox:has([id$="tbRefNum1"]) > .row { grid-template-columns: repeat(2, minmax(0, 230px)); column-gap: 28px; }
-html.gccx .pt_CourseSchedules .tabbox:has([id$="tbRefNum1"]) > .row > [class*="col-sm-10"] { grid-column: auto; }
-html.gccx .pt_CourseSchedules .tabbox:has([id$="tbRefNum1"]) > .row > [class*="col-"]:has(input[type="text"]) {
+html.gccx .pt_CourseSchedules .tabbox.gxh-reftab > .row { grid-template-columns: repeat(2, minmax(0, 230px)); column-gap: 28px; }
+html.gccx .pt_CourseSchedules .tabbox.gxh-reftab > .row > [class*="col-sm-10"] { grid-column: auto; }
+html.gccx .pt_CourseSchedules .tabbox.gxh-reftab > .row > [class*="col-"]:has(input[type="text"]) {
   display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--x-muted);
 }
-html.gccx .pt_CourseSchedules .tabbox:has([id$="tbRefNum1"]) > .row > .col-xs-12:only-child { grid-column: 1 / -1; color: var(--x-ink); line-height: 1.5; }
+html.gccx .pt_CourseSchedules .tabbox.gxh-reftab > .row > .col-xs-12:only-child { grid-column: 1 / -1; color: var(--x-ink); line-height: 1.5; }
 
 /* term status box above the tabs */
 html.gccx .pt_CourseSchedules :is(.GrayBordered, [id$="divDropDowns"]) { line-height: 1.6; }
@@ -791,7 +789,7 @@ html.gccx .pt_CourseSchedules [id$="divHiddenForRegAgreement"] > br:first-child 
 html.gccx .pt_CourseSchedules [id$="divDropDowns"] { width: auto !important; max-width: 100%; box-sizing: border-box; }
 html.gccx .pt_CourseSchedules .tabbox > .row label:not(.sr-only) { margin: 0 !important; }
 html.gccx .pt_CourseSchedules .tabbox > .row > [class*="col-"]:first-child:not(:has(input, select)) { line-height: 38px; }
-html.gccx .pt_CourseSchedules .tabbox:has([id$="tbRefNum1"]) > .row > .col-xs-12:only-child { line-height: 1.5; }
+html.gccx .pt_CourseSchedules .tabbox.gxh-reftab > .row > .col-xs-12:only-child { line-height: 1.5; }
 /* full-width instruction rows wrap like normal text */
 html.gccx .pt_CourseSchedules .tabbox > .row > .col-xs-12:only-child { white-space: normal !important; font-weight: 400 !important; line-height: 1.55 !important; max-width: 640px; }
 /* "Reference Number" column headings repeat what the numbered boxes say */
@@ -799,19 +797,19 @@ html.gccx .pt_CourseSchedules [id$="tabRef_Panel2"] { display: none !important; 
 
 /* ---------- Add/Drop results header: aligned filter row ---------- */
 html.gccx .pt_CourseSchedules .addDropSearchResults > h4 { margin: 0 0 16px; padding: 0; text-indent: 0; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) {
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again {
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 20px; padding: 0;
 }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"])::before,
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"])::after { display: none; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > br { display: none; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div { float: none; width: auto; padding: 0; margin: 0; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> a[id$="glbSearchAgain"]),
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> .hint) { flex: 1 1 100%; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> select) { display: flex; flex-direction: column; gap: 6px; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) label { margin: 0 !important; font-size: 13px; color: var(--x-muted); line-height: 1.2; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) select { height: 40px; min-width: 200px; max-width: 100%; margin: 0; box-sizing: border-box; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) input[type="submit"] { height: 40px; padding: 0 20px !important; margin: 0; box-sizing: border-box; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again::before,
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again::after { display: none; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again > br { display: none; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again > div { float: none; width: auto; padding: 0; margin: 0; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again > div:has(> a[id$="glbSearchAgain"]),
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again > div:has(> .hint) { flex: 1 1 100%; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again > div:has(> select) { display: flex; flex-direction: column; gap: 6px; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again label { margin: 0 !important; font-size: 13px; color: var(--x-muted); line-height: 1.2; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again select { height: 40px; min-width: 200px; max-width: 100%; margin: 0; box-sizing: border-box; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again input[type="submit"] { height: 40px; padding: 0 20px !important; margin: 0; box-sizing: border-box; }
 html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"] {
   display: inline-flex; align-items: center; min-height: 32px; font-size: 13px; font-weight: 600; color: var(--x-muted); text-decoration: none; border-radius: var(--x-radius-control);
   transition: color var(--x-speed) var(--x-ease);
@@ -820,10 +818,10 @@ html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]::bef
 html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]:hover { color: var(--x-accent-hover); text-decoration: underline; }
 html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]:active { color: var(--x-accent); }
 html.gccx .pt_CourseSchedules .addDropSearchResults a[id$="glbSearchAgain"]:focus-visible { outline: 2px solid var(--x-ink); outline-offset: 2px; }
-html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) .hint { margin: 0; padding: 0; background: none; border: 0; font-size: 13px; color: var(--x-muted); line-height: 1.4; }
+html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again .hint { margin: 0; padding: 0; background: none; border: 0; font-size: 13px; color: var(--x-muted); line-height: 1.4; }
 @media (max-width: 520px) {
-  html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) > div:has(> select) { flex: 1 1 100%; }
-  html.gccx .pt_CourseSchedules .addDropSearchResults .row:has(> div > a[id$="glbSearchAgain"]) select { width: 100%; }
+  html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again > div:has(> select) { flex: 1 1 100%; }
+  html.gccx .pt_CourseSchedules .addDropSearchResults .row.gxh-again select { width: 100%; }
 }
 
 /* ---------- Student Schedule (Academics > Student_Schedule) ----------

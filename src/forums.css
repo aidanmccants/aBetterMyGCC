@@ -296,10 +296,10 @@ html.gccx .pt_ForumPortlet .gccx-fx-sub { font-size: 13px; color: var(--x-muted)
 html.gccx .pt_ForumPortlet .gccx-fx-line:not(.gccx-fx-has-latest) { grid-template-areas: "main stats"; }
 html.gccx .pt_ForumPortlet .gccx-fx-line:not(.gccx-fx-has-latest) .gccx-fx-latest { display: none; }
 /* action row: one line */
-html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row:has(.topic-options) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row:has(.topic-options)::before,
-html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row:has(.topic-options)::after { display: none; }
-html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row:has(.topic-options) > [class*="col-"] { width: auto; float: none; flex: 0 1 auto; }
+html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row.gxh-topicrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row.gxh-topicrow::before,
+html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row.gxh-topicrow::after { display: none; }
+html.gccx-forums-topicview .pt_ForumPortlet .pSection > .row.gxh-topicrow > [class*="col-"] { width: auto; float: none; flex: 0 1 auto; }
 html.gccx-forums-topicview .pt_ForumPortlet .topic-options { margin: 0 !important; gap: 8px; }
 html.gccx .pt_ForumPortlet .topic-options a.subscribe-link {
   display: inline-flex !important; align-items: center; min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 500;

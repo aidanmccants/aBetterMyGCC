@@ -223,8 +223,8 @@ html.gccx-acad .gccx-acad-records select {
   background-color: var(--x-surface) !important; color: var(--x-ink) !important; font: 500 14px var(--x-sans) !important; cursor: pointer;
 }
 /* a label beside a select does not fit a half-width card: stack them */
-html.gccx-acad .gccx-acad-records .gccx-rec-part tr:has(select) { display: grid !important; gap: 2px; }
-html.gccx-acad .gccx-acad-records .gccx-rec-part tr:has(select) > td { display: block; padding: 0 !important; }
+html.gccx-acad .gccx-acad-records .gccx-rec-part tr.gxh-selectrow { display: grid !important; gap: 2px; }
+html.gccx-acad .gccx-acad-records .gccx-rec-part tr.gxh-selectrow > td { display: block; padding: 0 !important; }
 html.gccx-acad .gccx-acad-records .gccx-rec-part table { width: 100% !important; }
 html.gccx-acad .gccx-acad-records select { max-width: 100%; }
 html.gccx-acad .gccx-acad-records select:hover { border-color: var(--x-faint) !important; }
