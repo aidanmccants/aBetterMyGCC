@@ -34,21 +34,27 @@ async function gccxReadPack(folder) {
   return pack;
 }
 
+// A load without errors is kept for the worker's life, so pages get the packs from memory.
+// A load with errors is not kept: the next request reads the files again. Otherwise one read that
+// failed (for example while the extension's files were being replaced) left every page on the
+// GCC theme until the worker restarted. tests/themepacks.test.js checks that every shipped pack
+// loads without errors, so a released build never re-reads on each page.
 function gccxLoadThemes() {
   if (!gccxThemeLoad) gccxThemeLoad = (async () => {
+    const packs = [], errors = [];
     let folders = [];
     try {
       const index = await (await fetch(chrome.runtime.getURL('themes/index.json'))).json();
       folders = Array.isArray(index.themes) ? index.themes : [];
     } catch (e) {
       console.warn('[themes] themes/index.json unreadable; using the built-in GCC theme', e);
+      errors.push('themes/index.json: ' + ((e && e.message) || e));
     }
-    const packs = [], errors = [];
     for (const folder of folders) {
       try { packs.push(await gccxReadPack(String(folder))); }
       catch (e) { errors.push(`${folder}: ${e.message}`); }
     }
-    if (errors.length) console.warn('[themes] skipped packs', errors);
+    if (errors.length) { console.warn('[themes] skipped packs', errors); gccxThemeLoad = null; }
     return { packs, errors };
   })();
   return gccxThemeLoad;

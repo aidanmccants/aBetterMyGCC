@@ -59,6 +59,8 @@ The theme runtime paints the last theme from `localStorage` (`gccx-theme-last`) 
 
 If either differs, it waits for the packs. If the mode changes during the early paint, it repaints the baked GCC theme in the new mode. `tests/themecache.test.js` covers these cases.
 
+The packs come from the background worker. If its reply never arrives (the worker restarted mid-request) or comes back with errors, the page keeps the saved theme and asks again, at most twice (after 250 ms, then 1 s). A reply that is not complete is never saved as the last theme. In 1.3.1 and earlier, one bad reply showed the GCC theme on that page and, once saved, at the start of the next page. The worker keeps a load in memory only when it had no errors; `tests/themepacks.test.js` checks that every shipped pack loads cleanly, so a released build never re-reads the packs on each page.
+
 ## 4. Measuring speed
 
 - Compare the same page with the extension on and off, several runs each. myGCC's own time varies by seconds, so one run means nothing.

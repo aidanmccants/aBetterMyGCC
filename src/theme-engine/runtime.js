@@ -183,19 +183,34 @@
   }
  }}catch(_){}
  const release=()=>{early=false;if(hold){hold.remove();hold=null;}};
+ // A reply can go missing (the background worker restarted mid-request) or arrive with errors
+ // (a pack file could not be read). Then the page keeps the theme it painted from the last visit
+ // and asks again, at most twice. A reply that is not complete is never saved as the last theme:
+ // before, one bad reply showed GCC on that page and, saved, at the start of the next page too.
+ // A complete reply on the first try (the usual case) takes the same path as before, no waiting.
+ const RETRY_MS=[250,1000];
+ function finish(res,complete){
+  const loaded=[];
+  for(const pack of (res&&res.packs)||[]){try{loaded.push(validate(pack,true));}catch(e){console.warn('[themes] skipped '+(pack&&pack.id)+': '+e.message);}}
+  if(!loaded.length && !complete && early){if(hold){hold.remove();hold=null;}return;} // keep the saved theme showing
+  if(loaded.length)builtins=loaded;
+  if(!builtins.some(t=>t.type==='default'))builtins=[baked,...builtins];
+  api.builtins=builtins;
+  packsLoaded=complete;release();
+  stamp='';apply();
+ }
  const ready=new Promise(resolve=>{
-  try{chrome.runtime.sendMessage({type:'gccx-themes'},res=>{
-   void chrome.runtime.lastError;
-   const loaded=[];
-   for(const pack of (res&&res.packs)||[]){try{loaded.push(validate(pack,true));}catch(e){console.warn('[themes] skipped '+(pack&&pack.id)+': '+e.message);}}
-   if(loaded.length)builtins=loaded;
-   if(!builtins.some(t=>t.type==='default'))builtins=[baked,...builtins];
-   api.builtins=builtins;
-   packsLoaded=true;release();
-   stamp='';apply();
-   window.dispatchEvent(new CustomEvent('gccx-themes-loaded'));
-   resolve(builtins);
-  });}catch(_){release();stamp='';apply();resolve(builtins);}
+  const ask=attempt=>{
+   try{chrome.runtime.sendMessage({type:'gccx-themes'},res=>{
+    const failed=!!chrome.runtime.lastError || !res || !Array.isArray(res.packs);
+    const complete=!failed && !(Array.isArray(res.errors) && res.errors.length);
+    if(!complete && attempt<RETRY_MS.length){setTimeout(()=>ask(attempt+1),RETRY_MS[attempt]);return;}
+    finish(failed?null:res,complete);
+    window.dispatchEvent(new CustomEvent('gccx-themes-loaded'));
+    resolve(builtins);
+   });}catch(_){release();stamp='';apply();resolve(builtins);}
+  };
+  ask(0);
  });
  const api={choose,apply,validate,activeHoliday,pickable,manifest,builtins,ready};
  window.GCCXThemes=api;
