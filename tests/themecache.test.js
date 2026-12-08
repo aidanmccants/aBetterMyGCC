@@ -14,7 +14,8 @@ const RUNTIME = src('runtime.js');
 
 function page(storage = {}, systemDark = false) {
   const props = new Map(), attrs = new Set(), head = [];
-  let packsReply = null;
+  let packsReply = null, asks = 0;
+  const timers = [];
   const root = {
     dataset: {},
     style: {
@@ -40,7 +41,7 @@ function page(storage = {}, systemDark = false) {
     runtime: {
       lastError: null,
       getManifest: () => ({ version: '9.9.9' }),
-      sendMessage: (msg, cb) => { packsReply = cb; },
+      sendMessage: (msg, cb) => { packsReply = cb; asks++; },
     },
     // chrome.storage holds the same settings as the page's copy (content.js keeps them in step)
     storage: { local: { get: (k, cb) => cb({ settings: JSON.parse(storage['gccx-settings'] || '{}') }) }, onChanged: { addListener() {} } },
@@ -48,7 +49,7 @@ function page(storage = {}, systemDark = false) {
   const ctx = {
     document, localStorage, chrome, location: new URL('https://my.gcc.edu/ICS/'),
     matchMedia: (q) => ({ matches: /dark/.test(q) && systemDark, addEventListener() {} }),
-    setTimeout: () => 0, setInterval: () => 0,
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, setInterval: () => 0,
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
     dispatchEvent() {}, Intl, JSON, console, atob,
     CSS: { supports: () => true },
@@ -60,7 +61,13 @@ function page(storage = {}, systemDark = false) {
   return {
     props, attrs, head, root, storage,
     hidden: () => head.some((el) => /visibility:hidden/.test(el.textContent)),
-    packsLoad: (packs = []) => packsReply({ packs }),
+    packsLoad: (packs = [], errors) => packsReply(errors ? { packs, errors } : { packs }),
+    // the reply never arrives: the worker restarted mid-request
+    packsDropped: () => { chrome.runtime.lastError = { message: 'The message port closed before a response was received.' }; try { packsReply(undefined); } finally { chrome.runtime.lastError = null; } },
+    // runs the retry the runtime scheduled (not the 400 ms hold, which tests leave alone)
+    retry: () => { const i = timers.findIndex((x) => x.ms !== 400); assert.notEqual(i, -1, 'a retry is scheduled'); timers.splice(i, 1)[0].fn(); },
+    retries: () => timers.filter((x) => x.ms !== 400).length,
+    asks: () => asks,
     apply: (settings) => ctx.GCCXThemes.apply(settings),
   };
 }
@@ -147,4 +154,62 @@ test('the mode changes before the packs load: GCC colours in the new mode, not t
   assert.equal(p.root.dataset.gccxTheme, 'gcc');
   assert.equal(p.root.dataset.gccxThemeMode, 'dark');
   assert.notEqual(p.props.get('--x-accent'), '#123456');
+});
+
+// The theme packs come from the background worker. A reply that never arrives, or one with
+// errors, must not replace the saved theme with GCC on this page or the next one.
+const SAVED_HOLIDAY = { id: 'christmas-pixels', mode: 'dark', allowMotion: true, design: 'gcc', values: { '--x-accent': '#c8102e' } };
+const holidayPage = () => page({ 'gccx-settings': '{"theme":"dark","designTheme":"gcc"}', 'gccx-theme-last': JSON.stringify(SAVED_HOLIDAY) });
+const quiet = (fn) => { const warn = console.warn; console.warn = () => {}; try { fn(); } finally { console.warn = warn; } };
+
+test('a complete first reply is used at once, with no retry', () => {
+  const p = holidayPage();
+  p.packsLoad();
+  assert.equal(p.retries(), 0);
+  assert.equal(p.asks(), 1);
+  assert.equal(p.root.dataset.gccxTheme, 'gcc');
+});
+
+test('a dropped reply keeps the saved theme and asks again; the next reply is used', () => {
+  const p = holidayPage();
+  p.packsDropped();
+  assert.equal(p.root.dataset.gccxTheme, 'christmas-pixels');
+  assert.equal(p.props.get('--x-accent'), '#c8102e');
+  assert.equal(JSON.parse(p.storage['gccx-theme-last']).id, 'christmas-pixels');
+  p.retry();
+  assert.equal(p.asks(), 2);
+  p.packsLoad();
+  assert.equal(p.root.dataset.gccxTheme, 'gcc');
+  assert.equal(JSON.parse(p.storage['gccx-theme-last']).id, 'gcc');
+});
+
+test('when every reply is dropped, the saved theme stays and nothing is saved over it', () => {
+  const p = holidayPage();
+  p.packsDropped(); p.retry();
+  p.packsDropped(); p.retry();
+  p.packsDropped();
+  assert.equal(p.retries(), 0, 'gives up after two retries');
+  assert.equal(p.asks(), 3);
+  assert.equal(p.root.dataset.gccxTheme, 'christmas-pixels');
+  assert.equal(JSON.parse(p.storage['gccx-theme-last']).id, 'christmas-pixels');
+});
+
+test('a reply with errors is retried, and if it stays incomplete it is shown but never saved', () => {
+  const p = holidayPage();
+  const errors = ['christmas-pixels: missing asset christmas-header.gif'];
+  quiet(() => { p.packsLoad([], errors); p.retry(); p.packsLoad([], errors); p.retry(); p.packsLoad([], errors); });
+  assert.equal(p.asks(), 3);
+  // no packs at all: the saved theme stays on screen
+  assert.equal(p.root.dataset.gccxTheme, 'christmas-pixels');
+  assert.equal(JSON.parse(p.storage['gccx-theme-last']).id, 'christmas-pixels');
+});
+
+test('first visit with every reply dropped: GCC is shown, the page is not held, nothing is saved', () => {
+  const p = page({ 'gccx-settings': '{}' });
+  p.packsDropped(); p.retry();
+  p.packsDropped(); p.retry();
+  p.packsDropped();
+  assert.equal(p.hidden(), false);
+  assert.equal(p.root.dataset.gccxTheme, 'gcc');
+  assert.equal(p.storage['gccx-theme-last'], undefined);
 });
