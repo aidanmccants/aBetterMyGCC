@@ -10,12 +10,12 @@ The extension's promo site: what it does, where to get it, the terms and the pri
 | `/chrome`, `/firefox` | redirects to the store pages (`public/_redirects`) |
 | anything else | `public/404.html` |
 
-`public/_headers` sets a strict CSP: no inline `<style>` or `<script>`, no scripts at all, no outside fonts or images. Styles: `public/tokens.css` (colours, type, spacing), `public/base.css` and `public/site.css`; bump `site.css?v=` in every page when any of them changes. Colours and fonts only through the tokens. Faces are the system sans stack because the CSP blocks web fonts.
+`public/_headers` sets a strict CSP: no inline `<style>` or `<script>`, no scripts at all, no outside fonts or images. Styles: `public/tokens.css` (colours, type, spacing), `public/base.css` and `public/site.css`; bump `site.css?v=` in every page when any of them changes. Colours and fonts only through the tokens. Type is General Sans, served from `public/fonts/`. Those files are not in git: Fontshare’s license allows self-hosting but not redistribution, so `fonts.mjs` fetches them before each deploy and `wrangler dev` (`build.command` in `wrangler.jsonc`). If the fetch fails, the pages fall back to the system sans stack.
 
-Screenshots are `public/shots/*.png` (1280 x 800, from `store/screenshots/`, demo data only). Replace a file with a new capture of the same name and size. Never publish a screenshot of a real student's myGCC.
+Screenshots are `public/shots/*.png`, 1280 x 800, captured from live myGCC with the extension, with the student’s details replaced in the page before capture (name and photo, classes, professors, rooms, advisor, major, chapel count, credits, and other students’ names in announcements and forums). Replace a file with a new capture of the same name and size. Never publish a screenshot with a real student’s details in it.
 
 ## Deploy
-Cloudflare Workers Builds deploys on every push to `master`. One-time setup in the Cloudflare dashboard:
+Cloudflare Workers Builds deploys on every push to `master` (connected). The setup, for reference:
 1. Workers & Pages > Create > Import a repository > `aidanmccants/aBetterMyGCC`.
 2. Project name `abettermygcc-site` (must match `name` in `wrangler.jsonc`).
 3. Build settings: root directory `site`, build command empty, deploy command `npx wrangler deploy`, production branch `master`.

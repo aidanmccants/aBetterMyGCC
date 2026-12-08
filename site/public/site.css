@@ -1,12 +1,16 @@
 /* Hallmark · shape: Feature Stack (swapped from Stat-Led: no real figures) · genre: modern-minimal · theme: Coral (deal 2/3, seed promo-abettermygcc-browser-extension-9917·878a6536·2026-12-08·r0) · job: try · draw: 46d772
- * hero: Stage (swapped from Banner: the screen is the strongest material) · nav: edge-aligned (swapped from search-led: a search box here would do nothing) · footer: mast · imagery: the product, real screenshots · signature: the My Info page in light and dark, laid on the desk as a sheet
+ * hero: Stage (swapped from Banner: the screen is the strongest material) · nav: edge-aligned (swapped from search-led: a search box here would do nothing) · footer: mast · imagery: the product, real screenshots · signature: the My Info page, captured live, laid on the desk as a sheet
  * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V4 · weakest: S, the screenshots are 1.2-era; slots are plain files in shots/ to swap for new captures */
-/* waive 48-font: General Sans is not loaded; the site CSP (_headers) allows no outside fonts, so --font-display is the system sans stack */
+/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V4 · weakest: S, every shot is dark mode; a light-mode capture would widen the themes section */
 /* answered: accent is GCC crimson by the owner's pick (utilitarian, crimson accent), spent on links and focus only */
 /* answered F4: the second action is the theme's cotton card, its secondary control; the ink card is the one primary */
 @import url("./tokens.css");
 @import url("./base.css");
+
+/* General Sans, self-hosted: fonts.mjs fetches the files at build time; the system sans stack covers a failed fetch */
+@font-face { font-family: "General Sans"; src: url("./fonts/GeneralSans-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "General Sans"; src: url("./fonts/GeneralSans-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "General Sans"; src: url("./fonts/GeneralSans-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
 
 /* ---- surfaces ---- */
 .desk { background-color: var(--color-desk); background-image: radial-gradient(90% 120% at 0% 30%, var(--color-cotton), transparent 62%), var(--tex-desk); }
