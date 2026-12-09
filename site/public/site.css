@@ -99,6 +99,7 @@ main p a, .doc a { color: var(--color-accent-2); text-decoration-color: currentC
 .foot nav { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-xl); margin-top: var(--space-xl); }
 .foot nav a { color: var(--color-ink-2); }
 .foot .legal { margin-top: var(--space-xl); font-size: var(--text-sm); color: var(--color-muted); max-width: none; }
+.foot .credit { margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-muted); }
 
 /* ---- documents: privacy, terms, 404 ---- */
 .doc { padding-block: var(--space-2xl) var(--section-gap-s); }
