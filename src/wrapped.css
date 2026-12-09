@@ -89,7 +89,8 @@ html.gw-lock, html.gw-lock body { overflow: hidden !important; }
 .gw-overlay .gw-tool svg { width: 18px; height: 18px; flex: none; }
 .gw-overlay .gw-tool:hover { background: var(--x-ground-muted); }
 .gw-overlay .gw-tool:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.gw-overlay .gw-tool--close { width: 40px; padding: 0; justify-content: center; }
+.gw-overlay :is(.gw-tool--close, .gw-tool--icon) { width: 40px; padding: 0; justify-content: center; }
+.gw-overlay .gw-tool[hidden] { display: none; }
 .gw-overlay .gw-tool--close svg { width: 20px; height: 20px; }
 .gw-menu {
   position: absolute; top: calc(100% + 8px); right: 0; min-width: 170px; padding: 6px; border-radius: 12px;

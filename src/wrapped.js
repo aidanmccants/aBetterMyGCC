@@ -603,6 +603,8 @@
   const ICON_SHARE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v10M6 6.5l4-4 4 4M4 11v5.5h12V11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ICON_PREV = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ICON_NEXT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const ICON_PLAY = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L15.8 10z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
   const ICON_CLOSE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
 
   function open(opts = {}) {
@@ -619,6 +621,7 @@
         <button class="gw-nav gw-nav--prev" data-act="prev" type="button" aria-label="Previous card" disabled>${ICON_PREV}</button>
         <div class="gw-col">
           <div class="gw-tools">
+            <button class="gw-tool gw-tool--icon" data-act="pause" type="button" aria-label="Pause" hidden>${ICON_PAUSE}</button>
             <div class="gw-share" hidden>
               <button class="gw-tool" data-act="share" type="button" aria-haspopup="menu" aria-expanded="false">${ICON_SHARE}<span>Share</span></button>
               <div class="gw-menu" role="menu" hidden>
@@ -1097,10 +1100,9 @@
     state.root.querySelector('.gw-nav--next').disabled = i === n - 1;
     state.stage.querySelector('.gw-live').textContent = sl.beat || sl.plain ? target.textContent.replace(/\s+/g, ' ').trim() : `Card ${i + 1} of ${n}: ${sl.name}`;
     state.root.querySelector('.gw-share').hidden = !!(sl.beat || sl.plain);
-    if (sl.beat && !sl.guess && !still && i > (state.from ?? -1)) {
-      state.beatTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, reduced() ? BEAT_MS + 1000 : BEAT_MS);
-    }
+    if (sl.beat && !sl.guess && !still && i > (state.from ?? -1) && !state.paused) startBeat(i);
     if (!sl.beat && !still && i < n - 1) startStory(i);
+    pauseButton();
     if (!still) countUp(target);
   }
 
@@ -1122,6 +1124,27 @@
       pill.classList.add('is-timed');
     }
     state.storyTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, STORY_MS);
+    if (state.paused) holdStory();
+  }
+  function startBeat(i) {
+    state.beatTimer = setTimeout(() => { if (state && state.idx === i) go(i + 1); }, reduced() ? BEAT_MS + 1000 : BEAT_MS);
+  }
+  // Play/pause: stops the cards moving on by themselves until Play, across cards. Nothing to
+  // pause on a guess (it waits for a tap) or the last card, so the button is not shown there.
+  const timedCard = () => { const sl = state.slides[state.idx]; return !!sl && !sl.guess && state.idx < state.slides.length - 1; };
+  function pauseButton() {
+    const b = state.root.querySelector('[data-act="pause"]');
+    b.hidden = !timedCard(); // like Share, it is not there on cards where it does nothing
+    b.setAttribute('aria-label', state.paused ? 'Play' : 'Pause');
+    b.innerHTML = state.paused ? ICON_PLAY : ICON_PAUSE;
+  }
+  function setPaused(on) {
+    state.paused = on;
+    const sl = state.slides[state.idx];
+    if (on) { holdStory(); clearTimeout(state.beatTimer); }
+    else if (sl && sl.beat && !sl.guess) startBeat(state.idx);
+    else resumeStory();
+    pauseButton();
   }
   function holdStory() {
     const st = state && state.story;
@@ -1134,7 +1157,7 @@
   }
   function resumeStory() {
     const st = state && state.story;
-    if (!st || !st.held || menuOpen()) return;
+    if (!st || !st.held || menuOpen() || state.paused) return;
     if (state.root.contains(document.activeElement) && document.activeElement.matches('.gw-pick__select')) return;
     st.held = false;
     st.at = Date.now();
@@ -1182,6 +1205,7 @@
       else if (act === 'guess') guess(btn);
       else if (act === 'thanks-menu') { const m = btn.nextElementSibling; m.hidden = !m.hidden; btn.setAttribute('aria-expanded', String(!m.hidden)); }
       else if (act === 'share') toggleMenu();
+      else if (act === 'pause') setPaused(!state.paused);
       else if (act === 'copy-image') shareImage('copy', btn);
       else if (act === 'download-image') shareImage('download', btn);
       else if (act === 'compare-online') compareOnline(btn);
